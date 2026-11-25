@@ -1,0 +1,15 @@
+{
+  "name": "balcao-omnichannel",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
+    "test": "npm --workspace=packages/shared run build && npm --workspace=apps/api run test"
+  }
+}

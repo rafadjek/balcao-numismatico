@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-balcao_seguro_2026}
+      POSTGRES_DB: balcao_numismatico
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./supabase/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    volumes:
+      - redis_data:/data
+
+  evolution-api:
+    image: atendai/evolution-api:v2.1.1
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      AUTHENTICATION_API_KEY: ${WHATSAPP_API_KEY:-troque_esta_chave_secreta}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://postgres:${POSTGRES_PASSWORD:-balcao_seguro_2026}@postgres:5432/balcao_numismatico?schema=evolution
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379/1
+      WEBHOOK_GLOBAL_ENABLED: "true"
+      WEBHOOK_GLOBAL_URL: http://api:3001/api/webhooks/evolution
+      WEBHOOK_EVENTS_MESSAGES_UPSERT: "true"
+    depends_on:
+      - postgres
+      - redis
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-balcao_seguro_2026}@postgres:5432/balcao_numismatico
+      REDIS_URL: redis://redis:6379
+      WHATSAPP_PROVIDER: evolution
+      WHATSAPP_API_URL: http://evolution-api:8080
+      WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-troque_esta_chave_secreta}
+      WHATSAPP_INSTANCE: ${WHATSAPP_INSTANCE:-balcao-numismatico}
+      GOOGLE_GEMINI_API_KEY: ${GOOGLE_GEMINI_API_KEY:-}
+    depends_on:
+      - postgres
+      - redis
+      - evolution-api
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+    depends_on:
+      - api
+
+volumes:
+  pg_data:
+  redis_data:

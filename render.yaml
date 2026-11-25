@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: balcao-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: WHATSAPP_PROVIDER
+        value: evolution
+      - key: WHATSAPP_INSTANCE
+        value: balcao-numismatico
+
+  - type: web
+    name: balcao-web
+    runtime: docker
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
