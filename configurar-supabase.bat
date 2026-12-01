@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
-cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0configurar-supabase.ps1"
+echo Este assistente foi desativado por seguranca em 01/12/2026.
+echo Ele criava tabelas antigas sem protecao de acesso. Nada foi alterado no banco.
 echo.
 pause
+exit /b 1

@@ -5,7 +5,7 @@ Ecossistema completo de numismática para **Vendedores**, **Colecionadores** e *
 ## Ficha rápida
 - **Testar:** `npm ci`, `npm test` (8 testes) e `npm run build`
 - **Abrir no PC:** `iniciar-balcao.bat` (tela em http://localhost:3000, API em http://localhost:3001)
-- **Onde roda:** só no PC. `render.yaml` está preparado, mas em 01/12/2026 `balcao-api.onrender.com` e `balcao-web.onrender.com` respondiam 404.
+- **Onde roda:** só no PC. nada publicado. O `render.yaml` e o compose antigo foram removidos em 01/12/2026. Antes, os endereços do Render respondiam 404, mas falta conferir no painel se há algum serviço vinculado.
 - **Código:** https://github.com/rafadjek/balcao-numismatico (público, ramo `main`)
 - **Variáveis (só nomes; valores no `.env`, fora do Git):** DATABASE_URL, SUPABASE_CA_CERT_PATH, SUPABASE_CA_CERT, PORT, WHATSAPP_PROVIDER, WHATSAPP_API_URL, WHATSAPP_API_KEY, WHATSAPP_INSTANCE, GOOGLE_GEMINI_API_KEY, META_PAGE_ID, META_ACCESS_TOKEN, NEXT_PUBLIC_API_URL
 - **Último teste validado:** 01/12/2026, testes e compilação sem usar o banco real
@@ -13,7 +13,8 @@ Ecossistema completo de numismática para **Vendedores**, **Colecionadores** e *
 ## Estado atual
 - Veio de `D:\Projetos Gemini` em 01/12/2026. Histórico e pendências: `docs/estado-atual.md`.
 - A tela mostra só anúncios de exemplo (`ANUNCIOS_SEED`); ainda não consulta a API.
-- A gravação no PostgreSQL está escrita, mas a conexão com o Supabase não foi validada.
+- A gravação no PostgreSQL do MVP não foi validada e será substituída. **Não iniciar a API antiga com `DATABASE_URL` preenchida.**
+- Novo projeto: `docs/spec.md` (96 critérios), `docs/branding.md` e `docs/plano-tecnico.md`. Lote L0a (contenção) feito; próximos: L0b (banco), L0c (sessão) e L0d (fotos).
 - **Não publicar a API ainda:** qualquer pessoa pode marcar anúncio como vendido, ver os telefones dos alertas em `/api/radar` e chamar os webhooks, porque não há login, verificação de origem nem limite de uso. O CORS aceita qualquer site.
 - `npm audit` (01/12/2026): 6 alertas (2 críticos na cadeia do Vitest, usado nos testes; altos em PostCSS/Next e Zod). As correções sugeridas mudam a versão principal dos pacotes.
 
@@ -32,8 +33,4 @@ npm run dev:web   # http://localhost:3000
 ```
 
 ## Supabase
-No Windows, abra o Supabase e copie a URI de **Session pooler** em **Connect**. Baixe o certificado em **Database → Settings → SSL Configuration → Download certificate**. Dê dois cliques em `configurar-supabase.bat`, cole a URI mantendo `[YOUR-DATABASE-PASSWORD]` e digite a senha nova. Se o certificado estiver em Downloads com o nome `prod-ca-2021.crt`, o assistente o encontra sozinho; caso contrário, pede o caminho do arquivo. A senha não aparece na tela.
-
-Com `DATABASE_URL` configurada, anúncios, alertas de Radar e sessões do WhatsApp são carregados do PostgreSQL ao iniciar e gravados no banco. O catálogo de referência usa os dados existentes no banco ou os exemplos locais enquanto a tabela estiver vazia.
-
-O endpoint `/health` informa se a API está no modo de demonstração ou conectada ao banco. A gravação dos dados já está escrita, mas ainda falta validá-la com o Supabase real.
+**Não aplique as migrações 001 e 002.** Elas criam tabelas com telefones sem RLS (a proteção que controla quem pode ler cada linha). O assistente antigo foi desativado em 01/12/2026, e não se sabe se ele já tinha sido usado. O próximo passo no banco remoto é um inventário **somente de leitura** (seção 14 de `docs/plano-tecnico.md`), sem apagar nem alterar dados.

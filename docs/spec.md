@@ -103,7 +103,7 @@ Estados: `rascunho`, `pendente`, `ativo`, `recusado`, `pausado`, `vendido`, `rem
 |---|---|---|---|
 | (novo) | rascunho | Dono; IA; robô (após consentimento) | Conta ativa |
 | rascunho | pendente | Dono envia | Validação completa: campos, fotos mínimas, declarações |
-| rascunho | removido | Dono descarta | Apaga de fato |
+| rascunho | removido | Dono descarta | Apaga de fato se nunca houve decisão, denúncia ou contestação. Se houve, fica `removido`, invisível ao público, e só o registro necessário é mantido (seção 9) |
 | pendente | ativo | Moderador (diferente do dono) | Checklist ok |
 | pendente | recusado | Moderador | Motivo obrigatório (lista) + nota |
 | pendente | rascunho | Dono retira para editar | - |
@@ -112,13 +112,15 @@ Estados: `rascunho`, `pendente`, `ativo`, `recusado`, `pausado`, `vendido`, `rem
 | ativo | pausado | Dono; moderador; sistema (3 denúncias de contas distintas, 60 dias parado, conta suspensa) | Motivo registrado |
 | pausado | ativo | Dono (pausa dele, sem edição sensível desde a aprovação); moderador (qualquer pausa) | Pausa por denúncia/suspensão só moderador |
 | ativo ou pausado | pendente | Sistema, por edição sensível | Ver abaixo |
-| ativo ou pausado | vendido | Dono | Opcional indicar comprador |
+| ativo ou pausado | vendido | Dono | Opcional indicar comprador. De `pausado`, só se **nenhuma** pausa aberta for de denúncia, moderador, suspensão ou exclusão (senão 409) |
 | vendido | estado anterior à venda (ativo ou pausado) | Dono, até 7 dias (hipótese) | Comprador não confirmou. O motivo e a origem da pausa são preservados: anúncio pausado por denúncia, moderador ou suspensão volta **pausado**, e só moderador o reativa. Conta suspensa ou em carência de exclusão não desfaz venda |
 | qualquer, menos removido | removido | Dono; moderador (motivo); exclusão da conta | Terminal, exceto remoção por moderação contestada (linha abaixo) |
 | removido (por moderação) | ativo | Moderador diferente | Contestação procedente |
 
 Edição de anúncio aprovado: **sensível** = fotos, título, descrição, tipo/categoria, campos de domínio, réplica, quantidade → volta a `pendente` e sai do ar até nova aprovação (evita trocar a peça depois de aprovada). **Não sensível** = preço, "a combinar", pausa → continua ativo; cada mudança de preço fica no histórico visível ao moderador. Conta confiável (se regra ligada): edição sensível continua ao ar e entra na revisão por amostragem.
 **Moderador único:** quando a tabela exige "moderador diferente" e não há outro moderador ou admin ativo apto, quem decidiu pode revisar a contestação somente após 24 h (hipótese), com nova justificativa obrigatória, marca "revisão sem segundo moderador" na auditoria e aviso ao dono. Havendo outro apto, a regra normal vale. Ninguém, em nenhum caso, aprova ou revisa anúncio, denúncia ou sanção **próprios**: aguardam outro moderador, e o painel avisa.
+**Vendido não contorna a moderação:** se um anúncio vendido receber pausa de denúncia, moderador, suspensão ou exclusão, o link público passa a dar 404 enquanto ela existir.
+**Limite e contestação:** o limite de 30 anúncios (A19) não impede restaurar um anúncio por contestação procedente; novos envios continuam bloqueados até haver vaga.
 **Carência de exclusão da conta:** ao pedir a exclusão, os anúncios ativos são pausados com origem "exclusão", o contato deixa de ser revelado e nada novo é publicado. Cancelar restaura só o que essa pausa mudou, nunca pausas de outra origem. No fim da carência, tudo vira `removido`, sem volta.
 Transição fora da tabela: erro 409, nada muda. Somente `ativo` aparece em listas; `vendido` abre por link com faixa "Vendida" e sai da lista; os demais estados dão 404 a quem não é dono ou moderador.
 
@@ -142,7 +144,7 @@ WhatsApp, riscos já avisados ao Rafael: protocolo não oficial, chip pode ser b
 
 - Coletar o mínimo: e-mail, nome de exibição, UF; telefone e cidade opcionais. Sem dado sensível. Sem rastreadores de terceiros.
 - Consentimentos separados e com versão: termos, privacidade, IA por foto (avisa que o Google pode usar e revisar o conteúdo nas cotas gratuitas; texto exato a validar (jurídico)), alertas por WhatsApp, divulgação no Facebook, autoria em grupo.
-- Retenção inicial (hipótese; prazos legais a validar (jurídico)): conta ativa = enquanto existir; após exclusão, dados pessoais somem em até 30 dias (backups expiram em até 30 dias); anúncio removido = 90 dias e depois apagado, salvo denúncia/disputa aberta; denúncias, decisões e auditoria = 12 meses após o encerramento, com identificadores pseudonimizados se a conta foi excluída; registros de revelação de contato = 6 meses; captação de grupo sem confirmação = 7 dias; exportação = 24 h; logs de aplicação = 30 dias sem telefone/e-mail completos; marca "não contatar" (hash) enquanto necessária para não reenviar a quem saiu; ids de webhook = 7 dias.
+- Retenção inicial (hipótese; prazos legais a validar (jurídico)): conta ativa = enquanto existir; após exclusão, dados pessoais somem em até 30 dias (backups expiram em até 30 dias); anúncio removido = 90 dias e depois apagado, salvo denúncia/disputa aberta (na exclusão da conta, textos, versões e fotos são apagados na execução final, sem esperar os 90 dias; em caso aberto, fica só o mínimo necessário, com acesso restrito); denúncias, decisões e auditoria = 12 meses após o encerramento, com identificadores pseudonimizados se a conta foi excluída; registros de revelação de contato = 6 meses; captação de grupo sem confirmação = 7 dias; exportação = 24 h; logs de aplicação = 30 dias sem telefone/e-mail completos; marca "não contatar" (hash) enquanto necessária para não reenviar a quem saiu; ids de webhook = 7 dias.
 - Segurança: privilégio mínimo; validação de entrada por schema; saída escapada; upload conferido por conteúdo, recodificado, sem EXIF; limites por conta e por IP; proteção contra spam (CAPTCHA gratuito é **hipótese**; WCAG 2.2 3.3.8 proíbe teste cognitivo na autenticação, então só desafio invisível); cookies HttpOnly/Secure/SameSite; CORS só do site; cabeçalhos de segurança; segredos só em ambiente; repositório é público: nunca dado pessoal nem segredo nele nem em artefato de CI.
 - Backup (Supabase Free não tem): dump diário criptografado, destino privado, fora do PC do Rafael, nunca artefato público, teste de restauração, retenção 30 dias.
 
@@ -155,7 +157,7 @@ Cada item termina com marco e tipo de teste. Total e contagem por marco na seç�
 - **A01** (M1) Cadastro só conclui com aceite de Termos e Privacidade (versão e data gravadas) e declaração de maioridade; sem isso não cria conta. Teste: L
 - **A02** (M1) Anúncio só é criado por conta com e-mail confirmado; erro de login não revela se o e-mail existe. Teste: L
 - **A03** (M1) Mais de 5 cadastros/hora por IP, ou 10 falhas de login em 15 min por conta/IP, retornam 429 com Retry-After (valores configuráveis). Teste: L
-- **A04** (M1) Visitante vê lista, busca e detalhe de anúncios ativos sem login. Rascunho, pendente, recusado, pausado e removido dão 404 para quem não é dono/moderador; vendido abre com faixa "Vendida" e não está na lista. Teste: L
+- **A04** (M1) Visitante vê lista, busca e detalhe de anúncios ativos sem login. Rascunho, pendente, recusado, pausado e removido dão 404 para quem não é dono/moderador; vendido abre com faixa "Vendida" e não está na lista, mas dá 404 se tiver pausa aberta de denúncia, moderador, suspensão ou exclusão. Teste: L
 - **A05** (M1) Telefone nunca aparece: nenhuma ocorrência de número, `wa.me` ou campo telefone no HTML, JSON, sitemap ou metadados de lista, detalhe e perfil, para anônimo e para logado que ainda não revelou o contato. Teste: L
 - **A06** (M1) "Ver contato" exige login, respeita o limite de 20/dia/conta (o 21º recebe 429 com mensagem clara) e grava quem, qual anúncio e quando. Teste: L
 - **A07** (M1) Busca em português ignora acento e caixa ("reis" acha "Réis"), com filtros tipo, país/período, material, conservação, UF e preço, paginada; p95 abaixo de 1 s com 5 mil anúncios (hipótese de meta). Teste: L
@@ -172,7 +174,7 @@ Cada item termina com marco e tipo de teste. Total e contagem por marco na seç�
 - **A18** (M1) Editar anúncio ativo: foto, título, descrição, tipo, campos da peça, réplica ou quantidade voltam a pendente e tiram do ar; mudar preço mantém ativo e grava histórico. Teste: L
 - **A19** (M1) Conta nova: no máximo 10 criações em 24 h e 30 anúncios ativos+pendentes (valores configuráveis); excedeu, mensagem clara. Teste: L
 - **A20** (M1) Mesma foto (pHash) do mesmo vendedor em dois anúncios não encerrados é avisada e bloqueada. Teste: L
-- **A21** (M1) "Marcar vendido" tira o anúncio da lista, mantém o detalhe com faixa, permite indicar comprador entre os interessados e permite desfazer em até 7 dias se o comprador não confirmou. Desfazer devolve o estado anterior: anúncio pausado por denúncia, moderador ou suspensão **nunca** volta a ativo por essa via (teste específico). Teste: L
+- **A21** (M1) "Marcar vendido" tira o anúncio da lista, mantém o detalhe com faixa, permite indicar comprador entre os interessados e permite desfazer em até 7 dias se o comprador não confirmou. Desfazer devolve o estado anterior: anúncio pausado por denúncia, moderador ou suspensão **nunca** volta a ativo por essa via, e anúncio com uma dessas pausas não pode ser marcado como vendido (testes específicos). Teste: L
 - **A22** (M1) Papel de moderador/admin só existe na tabela do servidor: forjar papel em corpo, token ou metadado do cliente não dá acesso; só admin concede papel. Teste: L
 - **A23** (M1) Fila mostra pendentes do mais antigo ao mais novo; aprovar publica; recusar exige motivo da lista (nota opcional) e o vendedor o vê; moderador não aprova o próprio anúncio. Teste: L
 - **A24** (M1) Toda ação de moderador/admin (aprovar, recusar, remover, suspender, papel, canal, contestação) grava auditoria com quem, o quê, alvo, antes/depois e quando; a aplicação não consegue alterar nem apagar esses registros. Teste: L

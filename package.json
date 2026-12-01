@@ -9,7 +9,6 @@
   "scripts": {
     "dev:api": "npm --workspace=apps/api run dev",
     "dev:web": "npm --workspace=apps/web run dev",
-    "db:migrate": "npm --workspace=apps/api run build && npm --workspace=apps/api run migrate",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
     "test": "npm --workspace=packages/shared run build && npm --workspace=apps/api run test"
   }
