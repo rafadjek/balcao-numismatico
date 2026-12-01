@@ -1,6 +1,6 @@
 @echo off
 title Balcao Numismatico Omnichannel
-cd /d "d:\Projetos Gemini\numismatica\balcao-omnichannel"
+cd /d "%~dp0"
 
 echo Iniciando API (porta 3001)...
 start "Balcao API" cmd /k "npm run dev:api"

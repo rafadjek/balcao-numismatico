@@ -52,6 +52,7 @@ export class WhatsAppBotFSM {
       }
       const { count } = this.debounce.enqueue(msg, async (buf) => {
         await this.processarBufferMidia(buf);
+        await store.aguardarPersistencia();
       });
       return {
         buffered: true,
@@ -168,6 +169,7 @@ export class WhatsAppBotFSM {
     if (msg.imageUrl || msg.imageBase64) {
       const { count } = this.debounce.enqueue(msg, async (buf) => {
         const res = await this.processarBufferMidia(buf);
+        await store.aguardarPersistencia();
         await this.evolution.sendOutbound(res.outbound);
       });
       return {

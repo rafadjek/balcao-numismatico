@@ -5,3 +5,18 @@ dist/
 .env.local
 *.log
 .DS_Store
+supabase-ca.crt
+
+# Segredos e certificados (repositorio publico)
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+
+# Skills ligadas por atalho local
+.claude/skills/
+.claude/settings.local.json

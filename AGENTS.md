@@ -1,6 +1,6 @@
 # Balcão Numismático Omnichannel — AGENTS.md
 
-Projeto em `D:\Projetos Gemini\numismatica\balcao-omnichannel`.
+Projeto em `D:\Projetos Claude\numismatica\balcao-omnichannel`.
 
 ## O que é
 Ecossistema omnichannel de compra, venda e revenda de numismática (moedas e cédulas) com núcleo único (PostgreSQL + IA Multimodal Gemini Flash + Processamento de Imagem) conectado a WhatsApp, PWA Next.js e Espelho no Facebook.

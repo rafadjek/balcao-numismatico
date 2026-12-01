@@ -1,16 +1,22 @@
 # Estado Atual — Balcão Numismático Omnichannel
 
-- **Data:** 2026-11-25
-- **Status:** MVP Arquitetural e Aplicação Implementados e Validados (`npm test` + `npm run build`)
+- **Data:** 2026-11-26
+- **Status:** Persistência PostgreSQL implementada; aguardando validar conexão com a URI Session pooler e o certificado SSL do projeto.
 
 ## O que foi entregue
-1. **Banco de Dados (`infra/supabase/migrations/001_initial_schema.sql`):**
-   - Tabelas `vendedores`, `grupos_parceiros`, `catalogo_referencia`, `anuncios`, `itens_identificados`, `historico_precos`, `radar_alertas`, `avaliacoes_p2p` e `sessoes_whatsapp`.
-   - `custo_medio_unitario_centavos` gerado automaticamente, FTS em português (`unaccent`), `pgvector` para busca visual e índice único anti-duplicidade por `pHash`.
-2. **Pacote Compartilhado (`packages/shared`):**
-   - Schemas Zod, prompt de sistema e JSON Schema do Gemini Flash, utilitários (`#NUM-XXXX`, Hamming pHash, `wa.me`), e seed realista.
-3. **API & Workers (`apps/api`):**
-   - Servidor Fastify, debounce de 120s, máquina de estados WhatsApp (grupo silencioso vs privado dual), integração Gemini Vision + fallback, recorte por `bounding_box`, espelho Facebook + gatilho Messenger e catálogo HTML/PDF diário.
-   - 7 testes unitários aprovados em `apps/api/tests/core.test.ts`.
-4. **PWA Web (`apps/web`):**
-   - Interface *Mesa de Exposição Numismática* fiel ao layout enviado, com Modo Veludo (`#111215`) e Papel de Catálogo (`#F8F7F4`), Lupa Digital 4x, Pinos Interativos, Mesa Lado a Lado, Termômetro de Mercado, Radar de Garimpo e Calculadora de Margem para Revenda.
+1. **Banco de Dados (`infra/supabase/migrations/001_initial_schema.sql`)** — schema completo.
+2. **Pacote Compartilhado (`packages/shared`)** — schemas, prompts, utilitários, seed.
+3. **API & Workers (`apps/api`)** — Fastify, debounce, FSM WhatsApp, Gemini Vision + fallback, sharp, Facebook mirror, catálogo PDF. 8 testes.
+4. **PWA Web (`apps/web`)** — Mesa de Exposição Numismática, Lupa 4x, Pinos, Mesa Lado a Lado, Radar, Calculadora.
+5. **Deploy** — render.yaml com API + Web e variáveis de ambiente documentadas.
+
+## Mudança de pasta (2026-12-01)
+- Projeto trazido de `D:\Projetos Gemini` para `D:\Projetos Claude\numismatica\balcao-omnichannel`, com as alterações pendentes e o `.env`. 8 testes e compilação validados.
+
+## Próximos passos
+- Ligar a tela à API: `apps/web/src/app/page.tsx` usa só `ANUNCIOS_SEED`.
+- Proteger a API antes de publicar: login, autenticação dos webhooks, CORS restrito, limite de uso e validação das entradas.
+- Tratar os alertas do `npm audit`.
+- Executar `configurar-supabase.bat` com a URI de **Session pooler**, a senha nova e o certificado SSL baixado de Database > Settings > SSL Configuration. O assistente aplica as migrações `001` e `002`.
+- Validar reinício da API e leitura/escrita de anúncios, alertas de Radar e sessões no banco.
+- Configurar as credenciais Google Gemini, Evolution API e Meta Graph API antes de ativar esses canais.

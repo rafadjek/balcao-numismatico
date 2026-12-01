@@ -6,6 +6,8 @@ import { WhatsAppBotFSM } from './services/whatsapp-fsm';
 import { EvolutionClient, EvolutionWebhookPayload, parseEvolutionWebhook } from './services/evolution-client';
 import { montarCarrosselFacebook, processarComentarioGatilhoFacebook } from './services/facebook-mirror';
 import { gerarCatalogoDiarioHTML } from './services/pdf-catalog';
+import { databasePool, verificarConexaoBanco } from './db/pool';
+import { inicializarPersistenciaPostgres } from './store/postgres-persistence';
 
 export function buildServer() {
   const app = Fastify({ logger: true });
@@ -14,7 +16,14 @@ export function buildServer() {
 
   app.register(cors, { origin: true });
 
-  app.get('/health', async () => ({ status: 'ok', service: 'balcao-numismatico-api' }));
+  app.get('/health', async (_req, reply) => {
+    try {
+      const database = await verificarConexaoBanco();
+      return { status: 'ok', service: 'balcao-numismatico-api', database: database ? 'connected' : 'demo' };
+    } catch {
+      return reply.code(503).send({ status: 'error', service: 'balcao-numismatico-api', database: 'disconnected' });
+    }
+  });
 
   app.get('/api/anuncios', async (req) => {
     const query = req.query as Record<string, string | undefined>;
@@ -44,6 +53,7 @@ export function buildServer() {
     const code = codigo.startsWith('#') ? codigo : `#${codigo}`;
     const res = store.marcarVendido(code);
     if (!res.ok) return reply.code(404).send({ error: res.erro });
+    await store.aguardarPersistencia();
     return { ok: true, anuncio: res.anuncio };
   });
 
@@ -72,6 +82,7 @@ export function buildServer() {
       ativo: true,
       criado_em: new Date().toISOString()
     });
+    await store.aguardarPersistencia();
     return { ok: true, alerta: novo };
   });
 
@@ -85,6 +96,7 @@ export function buildServer() {
     const parsed = WhatsAppInboundSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const res = await bot.handleInbound(parsed.data);
+    await store.aguardarPersistencia();
     await evolution.sendOutbound(res.outbound);
     return res;
   });
@@ -93,6 +105,7 @@ export function buildServer() {
     const inbound = parseEvolutionWebhook(req.body as EvolutionWebhookPayload);
     if (!inbound) return { ignored: true, reason: 'Evento não processável' };
     const res = await bot.handleInbound(inbound);
+    await store.aguardarPersistencia();
     await evolution.sendOutbound(res.outbound);
     return res;
   });
@@ -115,8 +128,14 @@ export function buildServer() {
 if (require.main === module) {
   const port = Number(process.env.PORT ?? 3001);
   const server = buildServer();
-  server.listen({ port, host: '0.0.0.0' }).catch((err) => {
-    server.log.error(err);
-    process.exit(1);
-  });
+  inicializarPersistenciaPostgres()
+    .then(() => server.listen({ port, host: '0.0.0.0' }))
+    .catch((err) => {
+      server.log.error(err);
+      process.exit(1);
+    });
+
+  const closePool = () => databasePool?.end().catch((err) => console.error('Erro ao encerrar pool PostgreSQL:', err));
+  process.once('SIGINT', closePool);
+  process.once('SIGTERM', closePool);
 }

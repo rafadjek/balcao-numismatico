@@ -22,6 +22,19 @@ export interface SessaoWhatsApp {
   ultima_interacao_em: string;
 }
 
+export type MutacaoPersistivel =
+  | { tipo: 'anuncio'; valor: AnuncioCompleto }
+  | { tipo: 'radar'; valor: RadarAlerta }
+  | { tipo: 'sessao'; valor: SessaoWhatsApp };
+
+export interface EstadoPersistido {
+  anuncios: AnuncioCompleto[];
+  catalogo?: CatalogoReferencia[];
+  radares: RadarAlerta[];
+  sessoes: SessaoWhatsApp[];
+  gruposParceiros: string[];
+}
+
 class BalcaoStore {
   private anuncios: AnuncioCompleto[] = structuredClone(ANUNCIOS_SEED);
   private catalogo: CatalogoReferencia[] = structuredClone(CATALOGO_REFERENCIA_SEED);
@@ -38,6 +51,48 @@ class BalcaoStore {
   private sessoes = new Map<string, SessaoWhatsApp>();
   private gruposParceiros = new Set<string>(['120363000000001@g.us', '120363000000002@g.us']);
   private seqNumero = 1005;
+  private gravador?: (mutacao: MutacaoPersistivel) => Promise<void>;
+  private filaGravacao: Promise<void> = Promise.resolve();
+  private erroGravacao: unknown;
+
+  configurarPersistencia(gravador: (mutacao: MutacaoPersistivel) => Promise<void>): void {
+    this.gravador = gravador;
+  }
+
+  hidratar(estado: EstadoPersistido): void {
+    this.anuncios = structuredClone(estado.anuncios);
+    this.catalogo = structuredClone(estado.catalogo ?? this.catalogo);
+    this.radares = structuredClone(estado.radares);
+    this.sessoes = new Map(estado.sessoes.map((sessao) => [sessao.telefone_e164, structuredClone(sessao)]));
+    this.gruposParceiros = new Set(estado.gruposParceiros);
+    const maiorCodigo = this.anuncios.reduce((max, anuncio) => {
+      const numero = Number(anuncio.codigo_num.match(/\d+$/)?.[0] ?? 0);
+      return Math.max(max, numero);
+    }, 1004);
+    this.seqNumero = maiorCodigo + 1;
+  }
+
+  async aguardarPersistencia(): Promise<void> {
+    await this.filaGravacao;
+    if (this.erroGravacao) {
+      const erro = this.erroGravacao;
+      this.erroGravacao = undefined;
+      throw erro;
+    }
+  }
+
+  private enfileirar(mutacao: MutacaoPersistivel): void {
+    if (!this.gravador) return;
+    const snapshot = structuredClone(mutacao);
+    this.filaGravacao = this.filaGravacao.then(async () => {
+      try {
+        await this.gravador?.(snapshot);
+      } catch (erro) {
+        this.erroGravacao = erro;
+        console.error('Falha ao persistir dados no PostgreSQL:', erro);
+      }
+    });
+  }
 
   proximoCodigoNum(): string {
     return `#NUM-${this.seqNumero++}`;
@@ -139,6 +194,7 @@ class BalcaoStore {
     } else {
       this.anuncios.unshift(anuncio);
     }
+    this.enfileirar({ tipo: 'anuncio', valor: anuncio });
     return anuncio;
   }
 
@@ -150,6 +206,7 @@ class BalcaoStore {
     }
     anuncio.status = 'vendido';
     anuncio.vendedor.vendas_concluidas += 1;
+    this.salvarAnuncio(anuncio);
     return { ok: true, anuncio };
   }
 
@@ -164,6 +221,7 @@ class BalcaoStore {
 
   adicionarRadar(alerta: RadarAlerta): RadarAlerta {
     this.radares.push(alerta);
+    this.enfileirar({ tipo: 'radar', valor: alerta });
     return alerta;
   }
 
@@ -194,6 +252,7 @@ class BalcaoStore {
       ultima_interacao_em: new Date().toISOString()
     };
     this.sessoes.set(telefone, nova);
+    this.enfileirar({ tipo: 'sessao', valor: nova });
     return nova;
   }
 
@@ -205,6 +264,7 @@ class BalcaoStore {
       ultima_interacao_em: new Date().toISOString()
     };
     this.sessoes.set(telefone, atualizada);
+    this.enfileirar({ tipo: 'sessao', valor: atualizada });
     return atualizada;
   }
 }
