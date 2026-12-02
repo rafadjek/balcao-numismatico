@@ -68,7 +68,12 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
   const coleta: Coleta = { problemas: [], externas: [] };
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') coleta.problemas.push(`console ${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => coleta.problemas.push(`pageerror: ${e.message}`));
-  page.on('requestfailed', (r) => coleta.problemas.push(`rede falhou: ${r.url()}`));
+  // Cancelamento pelo próprio navegador (troca de página no meio do carregamento) não é falha: arquivo ausente
+  // aparece como http 404 abaixo. Qualquer outra falha de rede continua sendo problema.
+  page.on('requestfailed', (r) => {
+    if (/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) return;
+    coleta.problemas.push(`rede falhou: ${r.url()} (${r.failure()?.errorText ?? 'sem detalhe'})`);
+  });
   page.on('response', (r) => { if (r.status() >= 400) coleta.problemas.push(`http ${r.status()}: ${r.url()}`); });
   page.on('request', (r) => { if (!r.url().startsWith(url) && !r.url().startsWith('data:')) coleta.externas.push(r.url()); });
   await page.addInitScript(() => {

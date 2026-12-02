@@ -113,7 +113,7 @@ describe('carga de 5 mil anúncios (A07)', () => {
       expect(pct(rpc, 0.95), `RPC ${nome}`).toBeLessThan(1000);
       expect(pct(web, 0.95), `HTTP ${nome}`).toBeLessThan(1000);
     }
-  });
+  }, 180_000); // teste de MEDIÇÃO (8 consultas × 120 chamadas): leva ~50–60 s com o PC ocupado; o critério A07 (p95 < 1 s) não muda (CTO, 02/12/2026)
 
   it('paginação funda por cursor (200 páginas de 24) mantém o tempo e passa por todos os anúncios sem repetir', async () => {
     const banco = a.bancoNovo();
