@@ -8,6 +8,7 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
 
-# Cron DESLIGADO neste lote. Ligar só em L6B/L9:
+# Cron DESLIGADO até a publicação (L9): o tick já funciona (L6B2: assinatura + valor único no banco, 0161).
+# No L9, com autorização do CTO, descomentar (a cada minuto, plano 11):
 # [triggers]
 # crons = ["* * * * *"]

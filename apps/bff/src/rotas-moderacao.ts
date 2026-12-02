@@ -3,12 +3,12 @@
  * Papel, conflito de interesse, JA_DECIDIDO, VERSAO_ALTERADA, moderador único e reautenticação são decididos SÓ pelo banco (RPCs):
  * aqui entram sessão, CSRF, validação pelo contrato, mapeamento da resposta e links de foto. Nenhuma resposta traz e-mail nem telefone;
  * motivo e prazo da sanção só chegam à própria pessoa (/auth/sessao, /decisoes, /notificacoes) e à moderação.
- * Fora desta etapa (contrato v3 as tem, o lote não): dados-contato, auditoria, saúde, canais e configuração.
+ * L6B2: saúde do admin e liga/desliga de canal (A46/A47). Fora ainda (contrato v3 as tem, o lote não): dados-contato, auditoria e configuração.
  */
 import type { Hono } from 'hono';
 import {
-  Aceito, CODIGOS_ERRO, Contestacao, DecisaoRegistrada, DetalheModeracao, FilaAnuncios, FilaContestacoes, FilaDenuncias, ListaContestacoes, ListaDecisoes,
-  ListaNotificacoes, ListaSancoes, PapelConcedido, ROTAS_M1, SancaoRegistrada, type CodigoErro
+  Aceito, CanalAtualizado, CODIGOS_ERRO, Canal, Contestacao, DecisaoRegistrada, DetalheModeracao, FilaAnuncios, FilaContestacoes, FilaDenuncias, ListaContestacoes, ListaDecisoes,
+  ListaNotificacoes, ListaSancoes, PapelConcedido, ROTAS_M1, SancaoRegistrada, SaudeAdmin, type CodigoErro, type EstadoCanal
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
@@ -60,6 +60,18 @@ const MOTIVOS: Record<string, string> = {
   replica_sem_marca: 'réplica sem marca', fora_do_tema: 'fora do tema', abuso: 'abuso', fraude: 'fraude', outro: 'outro motivo'
 };
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * Estado do canal no banco → estado do contrato. "Sem dado" nunca vira verde: um canal 'ok' sem nenhuma checagem é 'sem_dado'.
+ * Ligado e ainda sem a primeira checagem boa fica 'degradado' (a fila do canal está pausada).
+ */
+export function estadoCanal(k: { ligado?: unknown; estado?: unknown; ultima_checagem?: unknown }): z.infer<typeof EstadoCanal> {
+  if (k.estado === 'aguardando_credencial') return 'aguardando_credencial';
+  if (k.ligado !== true || k.estado === 'desligado') return 'desligado';
+  if (k.estado === 'ok') return typeof k.ultima_checagem === 'string' ? 'ligado' : 'sem_dado';
+  return 'degradado';
+}
+const percentual = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null);
 const dataBr = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** Título e texto do aviso. Só entram valores conhecidos (motivo da lista, data ISO): nada livre do banco chega à tela. */
@@ -238,6 +250,28 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     const r = ok(await rpc('papel_conceder', hash, ctx, { conta_id: p.contaId, papel: p.papel, motivo: b.motivo }), 200);
     return c.json(PapelConcedido.parse({ conta_id: r.conta_id, papel: r.papel, concedido: r.concedido, concedido_em: r.concedido_em ?? null }));
   });
+  // ---------------------------------------------------------------- admin: saúde e canais (L6B2). Ligar/desligar exige reautenticação (banco) e fica na auditoria.
+  app.get('/api/admin/saude', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const r = ok(await rpc('admin_saude', hash, ctx), 200);
+    const nomes = new Set<string>(Canal.options);
+    const canais = (r.canais as Obj[]).filter((k) => nomes.has(k.nome)).map((k) => ({ nome: k.nome, estado: estadoCanal(k) }));
+    const cota = (rec: string): number | null => percentual((r.cotas as Obj[]).find((x) => x.recurso === rec)?.percentual);
+    return c.json(SaudeAdmin.parse({
+      canais, uso: { banco_percentual: cota('banco'), arquivos_percentual: cota('arquivos') },
+      ultimo_backup: { estado: 'sem_dado', em: null } // backup é do L7: até lá, nunca "ok"
+    }));
+  });
+  app.patch('/api/admin/canais/:nome', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const p = paramsDe(c, 'PATCH /admin/canais/:nome');
+    const b = corpoDe(c, 'PATCH /admin/canais/:nome');
+    const r = await rpc('canal_definir', hash, ctx, { nome: p.nome, ligado: b.ligado, versao: b.versao });
+    if (r.status === 409 && r.corpo.codigo === 'CANAL_SEM_CREDENCIAL') throw new ErroApi('CONFLITO', 'Falta cadastrar a credencial deste canal no servidor.');
+    const k = ok(r, 200);
+    return c.json(CanalAtualizado.parse({ nome: k.nome, estado: estadoCanal(k), versao: k.versao }));
+  });
+
   app.delete('/api/admin/papeis/:contaId/:papel', async (c) => {
     const { hash, ctx } = await entrada(c, true);
     const p = paramsDe(c, 'DELETE /admin/papeis/:contaId/:papel');

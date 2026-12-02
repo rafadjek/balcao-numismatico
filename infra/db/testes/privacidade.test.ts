@@ -126,7 +126,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161']);
   const l = await abrirLogins(adm, banco, 'service_role', 6);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -162,8 +162,12 @@ describe('exportação (A35)', () => {
     expect(d.anuncios.map((x: { id: string }) => x.id)).toContain(adA);
     expect(d.anuncios.every((x: { id: string }) => x.id !== c.adAtivo)).toBe(true);
     expect(d.interesses).toHaveLength(1);
+    expect(d.interesses[0].anuncio_codigo).toMatch(/^#NUM-\d+$/);   // 0161: formato do contrato (código, não id)
     expect(d.consentimentos.map((x: { tipo: string }) => x.tipo)).toEqual(['privacidade']);
-    expect(d.avaliacoes.recebidas).toHaveLength(1);
+    // 0161: avaliações feitas e recebidas numa lista só; a recebida sai sem o comentário (texto de terceiro)
+    expect(d.avaliacoes).toHaveLength(1);
+    expect(d.avaliacoes[0].comentario).toBeNull();
+    expect(d.anuncios.find((x: { id: string }) => x.id === adA)).not.toHaveProperty('procedencia');
     const texto = JSON.stringify(lido.corpo);
     for (const proibido of ['alfa@exemplo', ...c.agulhas, 'Beltrano', 'Segredo do terceiro', 'cifra', 'telefone', 'Fulana']) expect(texto).not.toContain(proibido);
     // token só em hash

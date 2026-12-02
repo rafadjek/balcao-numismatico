@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -132,7 +132,7 @@ const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'lim
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
 const TABELAS_0120 = ['anuncio', 'item', 'foto', 'anuncio_versao', 'preco_historico', 'pausa', 'decisao', 'anuncio_evento', 'evento_seguranca', 'idempotencia', 'denuncia', 'contestacao', 'sancao', 'notificacao', 'auditoria']; // 0120 + idempotencia (0121)
 const TABELAS_0140 = ['favorito', 'interesse', 'bloqueio', 'negociacao', 'avaliacao', 'revelacao_contato'];
-const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota']; // 0150 e 0160
+const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota', 'nonce_interno']; // 0150, 0160 e 0161
 const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120, ...TABELAS_0140, ...TABELAS_0150]; // 0111, 0112, 0120, 0140, 0150 e 0160
 const FUNCOES_API = [
   'abrir_sessao', 'abrir_sessao_restrita', 'concluir_cadastro', 'concluir_recuperacao', 'concluir_tentativa', 'encerrar_sessao',
@@ -156,6 +156,8 @@ const FUNCOES_API = [
   // 0150 e 0160
   'exportacao_criar', 'exportacao_ler', 'exclusao_pedir', 'exclusao_cancelar', 'outbox_enfileirar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar',
   'canal_definir', 'canal_checagem', 'cota_medir', 'cota_verificar', 'supressoes_exportadas', 'admin_saude', 'tick_interno',
+  // 0161
+  'nonce_usar',
 ];
 const PUBLICAS_LEITURA = ['anuncios_publicos', 'anuncio_publico'];
 
@@ -176,7 +178,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2 + 3); // + leitura_sel em anuncio, item e foto
   });
 
-  it('as 95 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121, 18 da 0130, 2 da 0131, 12 da 0140, 4 da 0150 e 11 da 0160): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
+  it('as 96 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121, 18 da 0130, 2 da 0131, 12 da 0140, 4 da 0150, 11 da 0160 e 1 da 0161): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
     const f = await q<{ esq: string; nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
       `SELECT n.nspname AS esq, p.proname AS nome, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg, pg_get_userbyid(p.proowner) AS dono,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
@@ -973,7 +975,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

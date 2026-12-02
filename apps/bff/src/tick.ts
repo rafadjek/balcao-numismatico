@@ -1,0 +1,86 @@
+/**
+ * O que POST /api/interno/tick faz depois de a assinatura valer (L6B2, plano 11 e 12). Cada passo é independente:
+ * a falha de um não impede os outros, e nada aqui devolve dado pessoal (só contagens).
+ *   1. api.tick_interno: fila vencida, sanções que terminaram, exclusões (fase 1 e etapas da fase 2), retenções e atividade diária.
+ *   2. Jobs internos da fila: hoje só `apagar_auth` (etapa 4 da exclusão: apagar o usuário no Auth). Tipo desconhecido falha com código.
+ *   3. Fotos na fila do Storage (L3B1b).
+ */
+import { ErroApi } from './erros.ts';
+import { limparFotos } from './rotas-anuncios.ts';
+import type { ArmazenamentoPort, AuthPort, Banco } from './portas.ts';
+
+export interface DepsTick {
+  banco: Banco;
+  auth?: AuthPort;
+  armazenamento?: ArmazenamentoPort;
+  log: (e: Record<string, unknown>) => void;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHAVE = /^[a-z_]{2,40}$/;
+const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+
+/** Achata a resposta do banco em contagens (o contrato ContagensTick só aceita inteiros >= 0 com chave a-z_). */
+export function contagensDoBanco(corpo: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  const por = (chave: string, v: unknown): void => {
+    const n = inteiro(v);
+    if (n !== null && CHAVE.test(chave)) out[chave] = n;
+  };
+  for (const k of ['outbox_liberadas', 'sancoes_expiradas', 'exclusoes_processadas', 'exclusoes_concluidas', 'canais_a_verificar', 'cadastros_a_limpar']) por(k, corpo[k]);
+  const fila = corpo.fila as Record<string, unknown> | undefined;
+  if (fila && typeof fila === 'object') for (const k of ['pendentes', 'falhou', 'incertas']) por(`fila_${k}`, fila[k]);
+  const ret = corpo.retencao as Record<string, unknown> | undefined;
+  if (ret && typeof ret === 'object') for (const [k, v] of Object.entries(ret)) por(`retencao_${k}`.slice(0, 40), v);
+  out.erros = Array.isArray(corpo.erros) ? corpo.erros.length : 0;
+  return out;
+}
+
+async function jobsInternos(d: DepsTick & { auth: AuthPort }, reqId: string, lote: number): Promise<{ feitos: number; falhos: number }> {
+  const ctx = { req_id: reqId };
+  const executor = `bff-${reqId}`.slice(0, 64);
+  const r = await d.banco.chamar('outbox_reservar', null, ctx, { executor, limite: lote, canais: ['interno'] });
+  if (r.status !== 200 || !Array.isArray(r.corpo.itens)) throw new Error('reserva sem resposta válida');
+  let feitos = 0;
+  let falhos = 0;
+  for (const j of r.corpo.itens as Array<{ id: number; tipo: string; alvo_id: string | null }>) {
+    let codigo: string | null = null;
+    if (j.tipo === 'apagar_auth' && typeof j.alvo_id === 'string' && UUID.test(j.alvo_id)) {
+      if (!(await d.auth.apagarUsuario(j.alvo_id))) codigo = 'AUTH_INDISPONIVEL';
+    } else {
+      codigo = 'TIPO_DESCONHECIDO';
+    }
+    const fim = codigo === null
+      ? await d.banco.chamar('outbox_concluir', null, ctx, { id: j.id, executor })
+      : await d.banco.chamar('outbox_falhar', null, ctx, { id: j.id, executor, codigo });
+    if (codigo === null && fim.status === 200) feitos++;
+    else falhos++;
+  }
+  return { feitos, falhos };
+}
+
+export async function executarTick(d: DepsTick, reqId: string, lote: number): Promise<Record<string, number>> {
+  let r;
+  try {
+    r = await d.banco.chamar('tick_interno', null, { req_id: reqId }, { lote });
+  } catch {
+    d.log({ evento: 'banco_indisponivel', fn: 'tick_interno' });
+    throw new ErroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
+  }
+  if (r.status !== 200) throw new ErroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
+  // Outro tick está rodando (trava consultiva): este volta sem fazer nada, nem os passos de fora do banco.
+  if (r.corpo.ocupado === true) return { ocupado: 1 };
+  const contagens: Record<string, number> = { ocupado: 0, ...contagensDoBanco(r.corpo) };
+  if (d.auth) {
+    try {
+      const j = await jobsInternos({ ...d, auth: d.auth }, reqId, lote);
+      contagens.auth_apagados = j.feitos;
+      contagens.jobs_falhos = j.falhos;
+    } catch {
+      d.log({ evento: 'jobs_internos_falharam' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
+  }
+  if (d.armazenamento) contagens.fotos_apagadas = await limparFotos(d.banco, d.armazenamento, d.log);
+  return contagens;
+}

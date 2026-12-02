@@ -15,7 +15,17 @@ export type FuncaoRpc =
   | 'papel_conceder' | 'papel_retirar' | 'papeis_listar'
   | 'favorito_definir' | 'favoritos_listar' | 'interesse_registrar' | 'interesse_remover' | 'interesses_listar' | 'bloqueio_definir' | 'bloqueios_listar'
   | 'contato_revelar' | 'negociacao_confirmar' | 'negociacoes_minhas' | 'avaliacao_criar' | 'perfil_reputacao'
-  | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado';
+  | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado'
+  | 'exportacao_criar' | 'exportacao_ler' | 'exclusao_pedir' | 'exclusao_cancelar' | 'admin_saude' | 'canal_definir'
+  | FuncaoInterna;
+
+/**
+ * RPCs internas (L6B2): assinatura `api.<fn>(ctx, dados)`, SEM sessão. Só o BFF as chama, depois de conferir a assinatura HMAC
+ * da chamada interna (tick) ou por conta própria. O adaptador do banco usa a forma de dois argumentos para estas.
+ */
+export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar'] as const;
+export type FuncaoInterna = (typeof RPC_INTERNAS)[number];
+export const ehInterna = (fn: FuncaoRpc): fn is FuncaoInterna => (RPC_INTERNAS as readonly string[]).includes(fn);
 
 /** Envelope devolvido pelas RPCs do schema api: {status, corpo}. */
 export interface RespostaRpc {
@@ -24,7 +34,7 @@ export interface RespostaRpc {
 }
 
 export interface Banco {
-  /** Chama api.<fn>(sessao_hash, ctx, dados). Lança se o banco não responder. */
+  /** Chama api.<fn>(sessao_hash, ctx, dados); para as de RPC_INTERNAS, api.<fn>(ctx, dados) (sessaoHash é ignorado). Lança se o banco não responder. */
   chamar(fn: FuncaoRpc, sessaoHash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown>): Promise<RespostaRpc>;
 }
 
@@ -51,6 +61,8 @@ export interface AuthPort {
   definirSenha(userId: string, senha: string): Promise<boolean>;
   /** Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. */
   trocarEmail(userId: string, novoEmail: string): Promise<boolean>;
+  /** Apaga o usuário no Auth (exclusão da conta, plano 12 etapa 4). true = não existe mais (apagado agora ou já ausente). */
+  apagarUsuario(userId: string): Promise<boolean>;
 }
 
 /** Resultado do processador de fotos (plano 8). Os dois arquivos saem recodificados, sem metadados. */

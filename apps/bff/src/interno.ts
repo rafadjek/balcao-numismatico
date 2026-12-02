@@ -1,9 +1,11 @@
 /**
  * Chamadas internas assinadas (plano 10: versão, método, caminho, horário, valor único e SHA-256 do corpo).
- * L1g: só verificação + resposta sem efeito de negócio. O formato é igual ao de apps/agendador/src/assinatura.ts.
+ * O formato é igual ao de apps/agendador/src/assinatura.ts. O valor único vai para o banco (api.nonce_usar, 0161):
+ * o Worker não guarda estado entre requisições, então a memória só serve aos testes unitários.
  */
 import { dobase64url, sha256Hex, verificarHmac } from './cripto.ts';
 import { ErroApi } from './erros.ts';
+import type { Banco } from './portas.ts';
 import type { ArmazemNonces, Contexto } from './tipos.ts';
 
 export const JANELA_MS = 60_000;
@@ -27,10 +29,31 @@ export async function verificarAssinatura(c: Contexto, chave: string, agora: num
   if (!(await verificarHmac(chave, msg, assinatura))) throw falha();
   // Só depois de a assinatura valer o valor único é gasto (um atacante sem chave não o consome).
   if (!nonces) throw new ErroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
-  if (!(await nonces.usar(nonce, agora + VALOR_UNICO_VIDA_MS))) throw falha();
+  let novo: boolean;
+  try {
+    novo = await nonces.usar(nonce, agora + VALOR_UNICO_VIDA_MS);
+  } catch {
+    throw new ErroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.'); // sem gravar o valor único, nada roda
+  }
+  if (!novo) throw falha();
 }
 
-/** Armazém em memória, só para testes. Em produção o valor único vai para o banco (L6B). */
+/**
+ * Armazém no banco (0161): 201 = gasto agora; 409 = já usado. Qualquer outra resposta ou falha do banco LANÇA
+ * (o tick responde 503): nunca aceitar um valor único que não foi gravado.
+ */
+export function criarNoncesNoBanco(banco: Banco): ArmazemNonces {
+  return {
+    async usar(nonce) {
+      const r = await banco.chamar('nonce_usar', null, { req_id: `nonce-${nonce.slice(0, 16)}` }, { nonce });
+      if (r.status === 201) return true;
+      if (r.status === 409) return false;
+      throw new Error('nonce_usar sem resposta válida');
+    }
+  };
+}
+
+/** Armazém em memória, só para testes unitários. */
 export function criarNoncesEmMemoria(agora: () => number = Date.now): ArmazemNonces {
   const usados = new Map<string, number>();
   return {

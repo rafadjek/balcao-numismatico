@@ -11,7 +11,7 @@ import { abrirAdmin, limparPapeisSeLivres, prepararBanco, removerBanco } from '.
 import { abrirLogins, conectarAdmin, conectarMigrador } from '../../../infra/db/testes/suporte.ts';
 import { iniciarBff, type Servidor } from '../../../apps/bff/src/node/servidor.ts';
 import { criarAuthSimulado } from '../../../apps/bff/src/auth-simulado.ts';
-import type { AuthPort, Banco, FuncaoRpc, RespostaRpc } from '../../../apps/bff/src/portas.ts';
+import { ehInterna, type AuthPort, type Banco, type FuncaoRpc, type RespostaRpc } from '../../../apps/bff/src/portas.ts';
 import * as authSim from '../../simuladores/auth/servidor.ts';
 import * as procSim from '../../simuladores/processador/servidor.ts';
 import * as storSim from '../../simuladores/storage/servidor.ts';
@@ -48,7 +48,9 @@ export class PoolBanco implements Banco {
     if (fn === 'reservar_email' && !flags.canalReal) await admGlobal?.query('DELETE FROM balcao.canal');
     const c = await this.pegar();
     try {
-      const r = await c.query<{ r: RespostaRpc }>(`SELECT api.${fn}($1, $2::jsonb, $3::jsonb) AS r`, [sessaoHash, JSON.stringify(ctx), JSON.stringify(dados)]);
+      const r = ehInterna(fn)
+        ? await c.query<{ r: RespostaRpc }>(`SELECT api.${fn}($1::jsonb, $2::jsonb) AS r`, [JSON.stringify(ctx), JSON.stringify(dados)])
+        : await c.query<{ r: RespostaRpc }>(`SELECT api.${fn}($1, $2::jsonb, $3::jsonb) AS r`, [sessaoHash, JSON.stringify(ctx), JSON.stringify(dados)]);
       return (r.rows[0] as { r: RespostaRpc }).r;
     } finally {
       this.soltar(c);

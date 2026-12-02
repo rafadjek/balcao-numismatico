@@ -1,6 +1,6 @@
 /**
- * Worker agendador (plano D7): SEM rota pública (workers_dev=false) e, neste lote, sem cron ativo.
- * Quando o cron for ligado (L6B), `scheduled` chama POST {BFF_URL}/api/interno/tick com HMAC.
+ * Worker agendador (plano D7): SEM rota pública (workers_dev=false). `scheduled` faz POST {BFF_URL}/api/interno/tick com HMAC;
+ * o BFF já executa o tick (L6B2). O cron (a cada minuto) só é ligado na publicação (L9): até lá fica comentado no exemplo.
  */
 import { z } from 'zod';
 import { assinarChamada } from './assinatura.ts';

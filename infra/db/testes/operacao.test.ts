@@ -47,7 +47,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161']);
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -451,5 +451,37 @@ describe('tick interno', () => {
     for (const dados of [{ lote: 0 }, { lote: 6 }, { lote: 1.5 }, { lote: '1' }, {}, { lote: 1, extra: 1 }]) expect((await RI('tick_interno', dados)).status, JSON.stringify(dados)).toBe(400);
     const r = await bff[0]!.query(`SELECT api.tick_interno('{"req_id":"x"}'::jsonb, '{"lote":1}'::jsonb) AS r`);
     expect((r.rows[0] as { r: Resp }).r.status).toBe(400);
+  });
+});
+
+describe('0161: valor único das chamadas internas e filtro de canais na fila', () => {
+  it('nonce_usar: gasta uma vez só (também em corrida), recusa formato inválido e limpa os vencidos', async () => {
+    const nonce = crypto.randomBytes(16).toString('base64url');
+    const rs = await Promise.all(bff.slice(0, 6).map((c) => RI('nonce_usar', { nonce }, c)));
+    expect(rs.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409, 409]);
+    expect(await n(`SELECT count(*) AS n FROM balcao.nonce_interno WHERE nonce_hash = $1`, [sha(`nonce:${nonce}`)])).toBe(1);
+    for (const dados of [{}, { nonce: 'curto' }, { nonce: 'a'.repeat(65) }, { nonce: 'com espaço aqui 1234567890' }, { nonce: 123 }, { nonce, extra: 1 }]) {
+      expect((await RI('nonce_usar', dados)).status, JSON.stringify(dados)).toBe(400);
+    }
+    // vencido: a próxima chamada apaga
+    await adm.query(`UPDATE balcao.nonce_interno SET expira_em = now() - interval '1 second' WHERE nonce_hash = $1`, [sha(`nonce:${nonce}`)]);
+    expect((await RI('nonce_usar', { nonce: crypto.randomBytes(16).toString('base64url') })).status).toBe(201);
+    expect(await n(`SELECT count(*) AS n FROM balcao.nonce_interno WHERE nonce_hash = $1`, [sha(`nonce:${nonce}`)])).toBe(0);
+    for (const papel of ['anon', 'authenticated']) expect((await comoPapel(adm, papel, `SELECT api.nonce_usar('{"req_id":"req-12345678"}'::jsonb, '{"nonce":"${nonce}"}'::jsonb)`)).code).toBe('42501');
+  });
+
+  it('outbox_reservar com `canais`: cada executor só pega os jobs do seu canal; filtro inválido dá 400', async () => {
+    await ligarCanal('filtro_a');
+    await ligarCanal('filtro_b');
+    const a = await job('filtro_a');
+    const b = await job('filtro_b');
+    const r = await RI('outbox_reservar', { executor: 'so-b', limite: 5, canais: ['filtro_b'] });
+    expect(r.status).toBe(200);
+    expect((r.corpo.itens as { id: number }[]).map((x) => x.id)).toEqual([b]);
+    expect((await jobDe(a)).estado).toBe('pendente');
+    for (const canais of [[], ['A'], [1], 'filtro_a', Array.from({ length: 11 }, () => 'x')]) {
+      expect((await RI('outbox_reservar', { executor: 'x', canais })).status, JSON.stringify(canais)).toBe(400);
+    }
+    await adm.query(`DELETE FROM balcao.outbox WHERE id = ANY ($1::bigint[])`, [[a, b]]);
   });
 });

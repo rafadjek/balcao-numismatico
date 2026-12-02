@@ -1,7 +1,7 @@
 /**
  * Entrada do Cloudflare Pages (_worker.js). O IP confiável é o cf-connecting-ip, que a própria
  * Cloudflare injeta (e sobrescreve). Fora do Pages este arquivo não é usado.
- * Sem armazém de valor único: /api/interno/tick responde 503 até o L6B ligar o banco.
+ * Sem banco ainda (adaptador real na L2B2): /api/interno/tick responde 503, porque o valor único só é gravado no banco.
  */
 import { criarApp } from './app.ts';
 import type { Env } from './config.ts';

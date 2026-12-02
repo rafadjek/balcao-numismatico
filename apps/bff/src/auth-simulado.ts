@@ -76,6 +76,10 @@ export function criarAuthSimulado(base: string, op: { timeoutMs?: number } = {})
     async trocarEmail(userId, novoEmail) {
       const r = await chamar('POST', '/email-change', { user_id: userId, new_email: novoEmail });
       return r?.status === 200;
+    },
+    async apagarUsuario(userId) {
+      const r = await chamar('DELETE', `/admin/users/${userId}`);
+      return r?.status === 200 || r?.status === 404; // 404: já não existe (repetir a etapa é seguro)
     }
   };
 }

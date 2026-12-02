@@ -7,14 +7,15 @@ import { z } from 'zod';
 import { ContagensTick, Saude, montarErro, statusDoCodigo, type CodigoErro } from '@balcao/shared/contratos';
 import { lerConfig, type Config, type Env } from './config.ts';
 import { ErroApi, respostaErro } from './erros.ts';
-import { verificarAssinatura } from './interno.ts';
+import { criarNoncesNoBanco, verificarAssinatura } from './interno.ts';
+import { executarTick } from './tick.ts';
 import { protecoesDeEscrita } from './protecoes.ts';
 import { corpoValidado } from './validar.ts';
 import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
 import { ipHmac } from './ip.ts';
 import type { ArmazenamentoPort, AuthPort, Banco, ProcessadorPort } from './portas.ts';
 import { registrarRotasContas } from './rotas-contas.ts';
-import { limparFotos, registrarRotasAnuncios } from './rotas-anuncios.ts';
+import { registrarRotasAnuncios } from './rotas-anuncios.ts';
 import { registrarRotasModeracao } from './rotas-moderacao.ts';
 import { registrarRotasNegociacao } from './rotas-negociacao.ts';
 
@@ -99,17 +100,19 @@ export function criarApp(op: OpcoesApp) {
 
   app.get('/api/saude', (c) => c.json(Saude.parse({ estado: 'ok', versao: c.get('config').versao })));
 
+  // Valor único no banco quando houver banco (o Worker não guarda estado); memória só quando o teste passar a sua.
+  const nonces = op.nonces ?? (op.banco ? criarNoncesNoBanco(op.banco) : undefined);
   app.post('/api/interno/tick', async (c) => {
-    await verificarAssinatura(c, c.get('config').tickHmac, agora(), op.nonces);
+    await verificarAssinatura(c, c.get('config').tickHmac, agora(), nonces);
     const { lote } = corpoValidado(c, z.strictObject({ lote: z.number().int().min(1).max(5) }));
-    void lote; // sem efeito de negócio em L1g
-    const contagens: Record<string, number> = { processados: 0 };
-    if (op.banco && op.armazenamento) contagens.fotos_apagadas = await limparFotos(op.banco, op.armazenamento, op.log ?? (() => undefined));
+    const contagens: Record<string, number> = op.banco
+      ? await executarTick({ banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined) }, c.get('reqId'), lote)
+      : { processados: 0 };
     return c.json(ContagensTick.parse({ contagens }));
   });
 
   if (op.banco && op.auth) {
-    registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined) });
+    registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined), agora });
   }
 
   if (op.banco) {

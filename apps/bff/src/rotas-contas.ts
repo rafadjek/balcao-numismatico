@@ -6,13 +6,14 @@
 import type { Hono } from 'hono';
 import {
   CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, TrocaEmailConfirmada, ContaResumo,
-  ContaPropria, Consentimentos, TextoVigente, TipoTexto, type CodigoErro
+  ContaPropria, Consentimentos, TextoVigente, TipoTexto, Exclusao, Exportacao, LinkExportacao, type CodigoErro
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
 import { bytes, cifrarAes, decifrarAes, hex, hmacHex, sha256Hex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { ipHmac } from './ip.ts';
+import { montarLink } from './midia.ts';
 import type { AuthPort, Banco, FuncaoRpc, RespostaRpc } from './portas.ts';
 import { TEXTOS_RASCUNHO } from './textos-legais.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
@@ -31,6 +32,7 @@ export interface DepsContas {
   tempoMinimoMs: number;
   /** Eventos sem dado pessoal (nunca corpo, cookie, e-mail ou token). */
   log: (e: Record<string, unknown>) => void;
+  agora?: () => number;
 }
 
 const MSG_CREDENCIAL = 'E-mail ou senha incorretos.';
@@ -50,7 +52,9 @@ const MENSAGENS: Partial<Record<CodigoErro, string>> = {
   LIMITE_ATINGIDO: MSG_LIMITE,
   REAUTENTICACAO_NECESSARIA: 'Confirme sua senha para continuar.',
   CONTA_BANIDA: 'Esta ação não está disponível para a sua conta.',
-  CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.'
+  CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.',
+  EXCLUSAO_EXECUTANDO: 'A exclusão da conta já começou e não pode mais ser cancelada.',
+  CSRF_INVALIDO: 'Não foi possível confirmar a requisição.'
 };
 
 type App = Hono<{ Bindings: Env; Variables: Variaveis }>;
@@ -524,6 +528,72 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const t = TEXTOS_RASCUNHO[tipo.data]?.[versao];
     if (!t) throw new ErroApi('INDISPONIVEL', MSG_INDISP); // sem o conteúdo desta versão: falha fechada
     return c.json(TextoVigente.parse({ tipo: tipo.data, versao, vigente_desde: r.corpo.vigente_desde, titulo: t.titulo, conteudo: t.conteudo }));
+  });
+
+  // ---------------------------------------------------------------- L6B2: exportação (A35) e exclusão (A36)
+  /** Próxima meia-noite de Brasília (UTC-3, sem horário de verão): quando vale o próximo pedido de exportação. */
+  const proximoDiaBr = (agoraMs: number): string => {
+    const br = new Date(agoraMs - 3 * 3600_000);
+    return new Date(Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate() + 1, 3)).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  };
+
+  app.post('/api/conta/exportacoes', async (c) => {
+    semConsulta(c);
+    const s = await sessao(c, { csrf: true });
+    const r = await rpc('exportacao_criar', s.hash, s.ctx);
+    if (r.status === 429) throw new ErroApi('LIMITE_ATINGIDO', MSG_LIMITE, undefined, { tentarEm: proximoDiaBr((d.agora ?? Date.now)()) });
+    exigirOk(r, 201);
+    return c.json(LinkExportacao.parse({ link: `/api/conta/exportacoes/${texto(r.corpo.token) as string}`, expira_em: r.corpo.expira_em }), 201);
+  });
+
+  /**
+   * O arquivo guardado no banco não tem e-mail nem telefone (nem cifrados). O perfil sai da conta ATUAL (mesma sessão do dono),
+   * com o e-mail e o telefone mascarado decifrados aqui. Fotos: links do dono, que valem 2 min (o arquivo é de dados, não de imagens).
+   */
+  app.get('/api/conta/exportacoes/:token', async (c) => {
+    semConsulta(c);
+    const token = c.req.param('token') ?? '';
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new ErroApi('NAO_ENCONTRADO', MENSAGENS.NAO_ENCONTRADO as string);
+    const s = await sessao(c, { csrf: false });
+    const r = await rpc('exportacao_ler', s.hash, s.ctx, { token });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', MENSAGENS.NAO_ENCONTRADO as string);
+    exigirOk(r, 200);
+    const chave = c.get('config').midiaHmac;
+    if (!chave) throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+    const dados = r.corpo.dados as Record<string, unknown>;
+    const perfil = await contaPropria(c, exigirOk(await rpc('conta_ler', s.hash, s.ctx), 200).corpo);
+    const agora = (d.agora ?? Date.now)();
+    const anuncios = await Promise.all((dados.anuncios as Array<Record<string, unknown>>).map(async (a) => ({
+      ...a,
+      fotos: await Promise.all((a.fotos as Array<Record<string, unknown>>).map(async (f) => ({ ...f, url_privada: (await montarLink(chave, f.id as string, '1600', 'd', agora, s.hash)).url })))
+    })));
+    const arquivo = Exportacao.safeParse({
+      gerada_em: r.corpo.gerada_em, perfil, anuncios, interesses: dados.interesses, avaliacoes: dados.avaliacoes, consentimentos: dados.consentimentos
+    });
+    if (!arquivo.success) {
+      d.log({ evento: 'exportacao_fora_do_contrato' });
+      throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+    }
+    c.header('Content-Disposition', `attachment; filename="balcao-meus-dados-${(r.corpo.gerada_em as string).slice(0, 10)}.json"`);
+    return c.json(arquivo.data);
+  });
+
+  app.post('/api/conta/exclusao', async (c) => {
+    semConsulta(c);
+    const s = await sessao(c, { csrf: true });
+    const r = await rpc('exclusao_pedir', s.hash, s.ctx);
+    // O banco responde REAUTENTICACAO_INCOMPLETA (403) quando falta a senha recente. No contrato esse código é o 503 de
+    // "sessão encerrada"; aqui nada foi encerrado: a resposta certa é pedir a senha (REAUTENTICACAO_NECESSARIA).
+    if (r.status === 403 && r.corpo.codigo === 'REAUTENTICACAO_INCOMPLETA') throw new ErroApi('REAUTENTICACAO_NECESSARIA', MENSAGENS.REAUTENTICACAO_NECESSARIA as string);
+    exigirOk(r, 200);
+    return c.json(Exclusao.parse({ executar_em: r.corpo.executar_em }));
+  });
+
+  app.delete('/api/conta/exclusao', async (c) => {
+    semConsulta(c);
+    const s = await sessao(c, { csrf: true });
+    exigirOk(await rpc('exclusao_cancelar', s.hash, s.ctx), 204);
+    return c.body(null, 204);
   });
 
   app.post('/api/conta/email', async (c) => {
