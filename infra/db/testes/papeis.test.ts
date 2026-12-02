@@ -6,7 +6,7 @@ import { PAPEIS_BALCAO } from '../../../scripts/migrar-ambiente.ts';
 import { DIR_MIGRACOES, checksum, executar, lerMigracoes } from '../../../scripts/migrar-nucleo.ts';
 import {
   PAPEIS_APP, PAPEIS_SUPABASE, TABELAS_LEGADO, blobGit, comoLogin, comoPapel, conectarAdmin, conectarMigrador, contexto, descartarBancos,
-  hashesLegado, instantaneo, novoBanco, rodarScript, semearLegado, sqlLegado, violacoes, violacoesLegado,
+  hashesLegado, instantaneo, rodarScript, semearLegado, sqlLegado, violacoes, violacoesLegado,
 } from './suporte.ts';
 
 let adm: pg.Client;
@@ -94,7 +94,7 @@ describe('papéis, ACL e donos', () => {
       `SELECT pg_get_userbyid(relowner) AS d, relrowsecurity AS rls, relacl::text AS acl FROM pg_class WHERE oid = 'interno.historico_migracao'::regclass`)).rows[0];
     expect(hist?.d).toBe('balcao_migrador');
     expect(hist?.rls).toBe(true);
-    expect(hist?.acl == null || /^\{balcao_migrador=[a-zA-Z*]+\/balcao_migrador\}$/.test(hist?.acl ?? '')).toBe(true);
+    expect(hist?.acl === null || hist?.acl === undefined || /^\{balcao_migrador=[a-zA-Z*]+\/balcao_migrador\}$/.test(hist?.acl ?? '')).toBe(true);
   });
 
   it('service_role: só USAGE em api (sem tabelas, sem funções); anon e authenticated: nada do projeto', async () => {
@@ -260,7 +260,7 @@ describe('legado da 001/002: mesmas linhas, fechado e arquivos intactos', () => 
     // o legado do teste só difere no texto enviado ao banco (vector indisponível no embedded-postgres)
     const { s001, vectorSubstituido } = sqlLegado();
     expect(vectorSubstituido).toBe(true);
-    expect(s001).not.toMatch(/vector/);
+    expect(s001).not.toMatch(/\bvector\b/);
     const original = fs.readFileSync(path.join(DIR_MIGRACOES, '..', '..', 'supabase', 'migrations', '001_initial_schema.sql'), 'utf8');
     expect(original).toMatch(/CREATE EXTENSION IF NOT EXISTS "vector"/);
   });

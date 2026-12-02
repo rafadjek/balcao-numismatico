@@ -10,16 +10,17 @@
     "dev:api": "npm --workspace=apps/api run dev",
     "dev:web": "npm --workspace=apps/web run dev",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/robo run build && npm --workspace=apps/web run build",
-    "test": "npm --workspace=packages/shared run build && npm --workspace=apps/api run test && npm --workspace=apps/robo run test",
-    "test:unit": "npm --workspace=packages/shared run build && npm --workspace=apps/api run test && npm --workspace=apps/robo run test && vitest run --config tests/integracao/banco-local/vitest.config.ts recusa",
+    "test": "npm --workspace=packages/shared run build && npm --workspace=packages/shared run test && npm --workspace=apps/api run test && npm --workspace=apps/robo run test",
+    "test:unit": "npm --workspace=packages/shared run build && npm --workspace=packages/shared run test && npm --workspace=apps/api run test && npm --workspace=apps/robo run test && vitest run --config tests/integracao/banco-local/vitest.config.ts recusa",
     "test:integracao": "vitest run --config tests/integracao/banco-local/vitest.config.ts servidor",
-    "lint": "eslint scripts tests/integracao apps/robo",
-    "types": "npm --workspace=packages/shared run build && tsc -p packages/shared --noEmit && tsc -p apps/api --noEmit && tsc -p apps/robo --noEmit && tsc -p scripts --noEmit && tsc -p tests/integracao --noEmit",
+    "lint": "eslint scripts tests/integracao infra/db/testes apps/robo packages/shared/src/dominio packages/shared/src/texto packages/shared/src/formatos packages/shared/tests",
+    "types": "npm --workspace=packages/shared run build && tsc -p packages/shared --noEmit && tsc -p packages/shared/tsconfig.tests.json && tsc -p apps/api --noEmit && tsc -p apps/robo --noEmit && tsc -p scripts --noEmit && tsc -p tests/integracao --noEmit && tsc -p infra/db/testes --noEmit",
     "pg:iniciar": "node scripts/pg-iniciar.ts",
     "pg:parar": "node scripts/pg-parar.ts",
     "db:migrar": "node scripts/migrar.ts",
     "db:inventario": "node scripts/inventario.ts",
-    "test:db": "vitest run --config infra/db/testes/vitest.config.ts"
+    "test:db": "vitest run --config infra/db/testes/vitest.config.ts",
+    "simular:contrato": "npm --workspace=packages/shared run build && node tests/simuladores/contrato/servidor.ts"
   },
   "devDependencies": {
     "@embedded-postgres/windows-x64": "17.12.0-beta.19",

@@ -48,5 +48,14 @@
   - Bloqueio de host: 152 testes de recusa, sem conexão nem DNS (espião = 0). Integração: 3/3. Iniciar duas vezes não duplica.
   - Comandos com código 0: `ci`, `lint`, `types`, `test:unit` (21 + 33 + 152), `test`, `build` e dois ciclos iniciar/parar. ESLint 10.16.0 e typescript-eslint 8.74.0 (MIT). Até L1i, `apps/api`, `apps/web` e `packages/shared` ficam fora do lint, e `apps/web` fora do `types`.
   - **Atenção:** os scripts de banco recusam qualquer variável `PG*`, `SUPABASE_*`, `POSTGRES_*` ou de URL de banco, mesmo vazia. Rode-os sem essas variáveis.
-- **L1d** (executor de migrações e 0100, só local): em andamento. Provas remotas R0 a R5 e inventário somente de leitura quando houver login e ambiente isolado. Detalhes em `docs/plano-tecnico.md`, seção 18.
+- **L1d (executor de migrações e 0100, só local): concluído** (01/12/2026, conferido pelo CTO). `db:migrar` usa trava, checksum, uma transação por arquivo, histórico e bloqueio de host. A 0100 cria os schemas e os 5 papéis e fecha o legado sem alterar linhas. `db:inventario` só lê.
+  - Correção do CTO: o executor recusa ANTES de executar COMMIT, ROLLBACK, BEGIN, SAVEPOINT, CALL, VACUUM, CONCURRENTLY etc. (102 casos; nenhum efeito no banco). 17 falsos positivos (comentários, strings, `$$`) aceitos.
+  - Comandos com código 0: `ci`, `lint`, `types`, `test:unit` (21 + 33 + 152), `test` (21 + 33), `build`, `test:db` (254), `db:migrar` duas vezes (a segunda não muda nada), `db:inventario` e `pg:parar`. 001/002 inalteradas.
+  - Inventário: anon, authenticated e service_role sem nenhuma tabela ou função; o `ADMIN OPTION` aparece como "RISCO CONHECIDO (NÃO RESOLVIDO)".
+  - Teste local sem `vector`: a linha da extensão sai e `vector(768)` vira `bytea` só no texto enviado ao banco de teste; os arquivos 001/002 não mudam.
+- **L1e (domínio, formatos e filtro de contato): concluído** (01/12/2026, conferido pelo CTO). Subcaminhos `@balcao/shared/dominio`, `/formatos` e `/texto` sem `node:`, testados também em bundle de navegador. 228 testes no shared; na raiz, `ci`, `lint`, `types`, `test:unit`, `test` e `build` com código 0.
+  - Transições: 49 pares (21 permitidos, 28 recusados) e condições de ator, pausa, venda, moderador único e descarte. O SQL do L3B precisa repetir essas regras.
+  - Filtro: 53 positivos e 53 negativos, linear (5 mil caracteres em menos de 50 ms), com limites documentados. Na sondagem do CTO, 16/17 casos do domínio deram certo (Réis, anos, séries, certificados, KM/Pick, preço).
+  - **Pendências leves (L3B ou L8):** passam celular de 9 dígitos por extenso sem DDD (o mesmo número em algarismos é bloqueado) e e-mail com espaços ("fulano @ gmail . com"). Incluí-los no filtro ou nos limites documentados. A moderação continua sendo a barreira.
+- **L1f** (contratos v1): em andamento. Provas remotas R0 a R5 e inventário somente de leitura quando houver login e ambiente isolado. Detalhes em `docs/plano-tecnico.md`, seção 18.
 - Antes de abrir ao público: definir o meio de contato quando não há telefone (C1), revisar os textos jurídicos e testar backup e restauração.

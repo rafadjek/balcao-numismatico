@@ -1,0 +1,272 @@
+/**
+ * Esquemas de entidades. Saídas separadas por audiência: PÚBLICO (sem nenhum dado pessoal),
+ * DONO (a própria pessoa) e MODERADOR (nunca e-mail nem telefone: só a rota de dados de
+ * contato, com reautenticação e auditoria, devolve o dado pedido).
+ */
+import { z } from 'zod';
+import { ESTADOS } from '../dominio';
+import {
+  Centavos, CodigoAnuncio, Cursor, Dia, Email, Id, Instante, PrecoFormatado, Telefone, Uf,
+  VersaoTexto, pagina, textoPublico
+} from './base';
+
+export const Estado = z.enum(ESTADOS);
+export const TipoPeca = z.enum(['moeda', 'cedula', 'selo']);
+export const Categoria = z.enum(['peca_avulsa', 'lote_colecao', 'lote']);
+export const Conservacao = z.enum(['FDC', 'SOB', 'MBC', 'BC', 'R']);
+export const PapelFoto = z.enum(['anverso', 'reverso', 'detalhe']);
+export const OrigemPausaS = z.enum(['dono', 'inatividade', 'denuncia', 'moderador', 'suspensao', 'exclusao']);
+export const Aceito = z.strictObject({ aceito: z.literal(true) });
+
+export const CamposDominio = z.record(
+  z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  z.union([textoPublico(1, 200), z.number(), z.boolean(), z.array(textoPublico(1, 60)).max(12)])
+);
+
+/* ---------- Público ---------- */
+export const FotoPublica = z.strictObject({
+  id: Id,
+  url: z.string().regex(/^\/midia\//).max(300),
+  alt: z.string().min(1).max(200),
+  largura: z.number().int().positive(),
+  altura: z.number().int().positive()
+});
+export const VendedorPublico = z.strictObject({ id: Id, nome: z.string().min(2).max(60), uf: Uf });
+export const CartaoAnuncio = z.strictObject({
+  codigo: CodigoAnuncio,
+  titulo: z.string().min(1).max(120),
+  tipo: TipoPeca,
+  categoria: Categoria,
+  preco_centavos: Centavos.nullable(),
+  preco_formatado: PrecoFormatado,
+  replica: z.boolean(),
+  estado: z.enum(['ativo', 'vendido']),
+  foto: FotoPublica.nullable(),
+  vendedor: VendedorPublico
+});
+export const ListaAnuncios = pagina(CartaoAnuncio);
+export const DetalheAnuncioPublico = CartaoAnuncio.extend({
+  descricao: z.string().max(2000),
+  quantidade: z.number().int().positive(),
+  campos_dominio: CamposDominio,
+  fotos: z.array(FotoPublica.extend({ papel: PapelFoto, ordem: z.number().int().min(0).max(7) })).max(8),
+  preco_por_peca: z.strictObject({ centavos: z.number().int().min(1), formatado: PrecoFormatado, rotulo: z.literal('por peça') }).nullable(),
+  publicado_em: Instante,
+  faixa: z.enum(['vendida']).nullable()
+});
+export const PerfilPublico = z.strictObject({
+  id: Id,
+  nome: z.string().min(2).max(60),
+  uf: Uf,
+  membro_desde: Dia,
+  negociacoes_confirmadas: z.number().int().min(0),
+  avaliacoes: z.strictObject({ quantidade: z.number().int().min(0), nota_media: z.number().min(1).max(5).nullable() }),
+  rotulo_reputacao: z.string().min(1).max(80)
+});
+export const UrlsMidia = z.strictObject({
+  urls: z.array(z.strictObject({ id: Id, url: z.string().regex(/^\/midia\//).max(300), expira_em: Instante })).max(24)
+});
+const CampoTipo = z.strictObject({
+  chave: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  rotulo: z.string().min(1).max(80),
+  tipo: z.enum(['texto', 'numero', 'lista']),
+  obrigatorio: z.boolean(),
+  unidade: z.string().max(10).optional(),
+  opcoes: z.array(z.string().min(1).max(60)).max(40).optional()
+});
+export const TiposPeca = z.strictObject({
+  tipos: z.array(z.strictObject({ tipo: TipoPeca, rotulo: z.string().max(40), fotos_minimas: z.number().int().min(0).max(8), campos: z.array(CampoTipo).max(40) })).max(3)
+});
+export const TipoTexto = z.enum(['termos', 'privacidade', 'regras', 'como-funciona', 'itens-proibidos']);
+export const TextoVigente = z.strictObject({
+  tipo: TipoTexto, versao: VersaoTexto, vigente_desde: Dia, titulo: z.string().max(120), conteudo: z.string().max(50_000)
+});
+export const Saude = z.strictObject({ estado: z.enum(['ok', 'degradado']), versao: z.string().min(1).max(40) });
+
+/* ---------- Sessão e conta (própria pessoa) ---------- */
+/** A28: motivo e prazo visíveis à própria pessoa; nunca quem decidiu. */
+export const Suspensao = z.strictObject({ motivo: z.string().min(1).max(500), fim: Instante.nullable() });
+export const EstadoConta = z.enum(['ativa', 'suspensa', 'banida', 'em_exclusao']);
+export const ContaResumo = z.strictObject({
+  id: Id, nome: z.string().min(2).max(60), uf: Uf, email: Email, email_confirmado: z.boolean(), estado: EstadoConta
+});
+export const PapelConta = z.enum(['usuario', 'moderador', 'admin']);
+export const Escopo = z.enum(['completo', 'cadastro', 'recuperacao']);
+export const Sessao = z.discriminatedUnion('visitante', [
+  z.strictObject({ visitante: z.literal(true) }),
+  z.strictObject({
+    visitante: z.literal(false),
+    conta: ContaResumo,
+    suspensao: Suspensao.nullable(),
+    papeis: z.array(PapelConta).min(1).max(3),
+    escopo: Escopo,
+    csrf: z.string().min(20).max(200),
+    reautenticado_ate: Instante.nullable()
+  })
+]);
+export const ContaPropria = ContaResumo.extend({
+  cidade: z.string().max(80).nullable(),
+  criada_em: Instante,
+  telefone_mascarado: z.string().max(30).nullable(),
+  suspensao: Suspensao.nullable()
+});
+export const Consentimento = z.strictObject({
+  tipo: z.enum(['termos', 'privacidade', 'contato']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']), em: Instante
+});
+export const Consentimentos = z.strictObject({ itens: z.array(Consentimento).max(200) });
+export const NegocioPendenteRevisao = z.strictObject({
+  escopo: z.enum(['cadastro', 'recuperacao']),
+  expira_em: Instante,
+  revisao: z.strictObject({ nome: z.string().max(60).nullable(), uf: Uf.nullable() }),
+  versoes_vigentes: z.strictObject({ termos: VersaoTexto, privacidade: VersaoTexto })
+});
+export const ReautenticacaoOk = z.strictObject({ reautenticado_ate: Instante, csrf: z.string().min(20).max(200) });
+export const ContatoRevelado = z.strictObject({ telefone: Telefone, link_externo: z.string().url().max(300) });
+
+/* ---------- Anúncio do dono ---------- */
+export const FotoDono = z.strictObject({
+  id: Id, papel: PapelFoto, ordem: z.number().int().min(0).max(7), alt: z.string().max(200),
+  url_privada: z.string().regex(/^\/midia\//).max(300), largura: z.number().int().positive(), altura: z.number().int().positive()
+});
+export const FotoUpload = z.strictObject({
+  id: Id, largura: z.number().int().positive(), altura: z.number().int().positive(), url_privada: z.string().regex(/^\/midia\//).max(300)
+});
+export const AnuncioDono = z.strictObject({
+  id: Id,
+  codigo: CodigoAnuncio.nullable(),
+  estado: Estado,
+  tipo: TipoPeca,
+  categoria: Categoria,
+  titulo: z.string().max(120),
+  descricao: z.string().max(2000),
+  preco_centavos: Centavos.nullable(),
+  preco_formatado: PrecoFormatado,
+  quantidade: z.number().int().positive(),
+  replica: z.boolean(),
+  campos_dominio: CamposDominio,
+  fotos: z.array(FotoDono).max(8),
+  pausas_abertas: z.array(z.strictObject({ origem: OrigemPausaS, desde: Instante })).max(6),
+  decisao_recente: z.strictObject({ tipo: z.enum(['recusa', 'remocao']), motivo: z.string().max(500), em: Instante }).nullable(),
+  versao: z.number().int().min(1),
+  criado_em: Instante,
+  atualizado_em: Instante
+});
+export const ListaAnunciosDono = pagina(
+  AnuncioDono.pick({ id: true, codigo: true, estado: true, titulo: true, preco_formatado: true, versao: true, atualizado_em: true, pausas_abertas: true, decisao_recente: true })
+);
+export const ResultadoAcao = z.strictObject({ id: Id, estado: Estado, versao: z.number().int().min(1) });
+export const Interessados = z.strictObject({
+  itens: z.array(z.strictObject({ conta_id: Id, nome: z.string().min(2).max(60), desde: Instante })).max(50)
+});
+export const ListaContasBloqueadas = Interessados;
+
+/* ---------- Negociações, denúncias, decisões ---------- */
+export const Negociacao = z.strictObject({
+  id: Id,
+  anuncio: z.strictObject({ codigo: CodigoAnuncio, titulo: z.string().max(120) }),
+  papel: z.enum(['vendedor', 'comprador']),
+  outra_parte: z.strictObject({ id: Id, nome: z.string().min(2).max(60) }),
+  estado: z.enum(['aguardando_confirmacao', 'confirmada', 'desfeita']),
+  valor_centavos: Centavos.nullable(),
+  criada_em: Instante,
+  confirmada_em: Instante.nullable(),
+  avaliada: z.boolean()
+});
+export const ListaNegociacoes = pagina(Negociacao);
+export const Avaliacao = z.strictObject({ id: Id, nota: z.number().int().min(1).max(5), comentario: z.string().max(300).nullable(), em: Instante });
+export const Decisao = z.strictObject({
+  id: Id, alvo_tipo: z.enum(['anuncio', 'conta']), alvo_resumo: z.string().max(200),
+  tipo: z.enum(['recusa', 'remocao', 'suspensao']), motivo: z.string().max(500), em: Instante,
+  contestavel_ate: Instante, contestada: z.boolean()
+});
+export const ListaDecisoes = pagina(Decisao);
+export const Contestacao = z.strictObject({
+  id: Id, decisao_id: Id, texto: z.string().max(1000), estado: z.enum(['aberta', 'procedente', 'improcedente']),
+  criada_em: Instante, resultado_em: Instante.nullable()
+});
+export const ListaContestacoes = pagina(Contestacao);
+export const Notificacao = z.strictObject({
+  id: Id, tipo: z.string().regex(/^[a-z_]{3,40}$/), titulo: z.string().max(120), texto: z.string().max(300), lida: z.boolean(), em: Instante
+});
+export const ListaNotificacoes = pagina(Notificacao);
+export const Exclusao = z.strictObject({ executar_em: Instante });
+export const LinkExportacao = z.strictObject({ link: z.string().regex(/^\/api\/conta\/exportacoes\//).max(300), expira_em: Instante });
+export const Exportacao = z.strictObject({
+  gerada_em: Instante,
+  perfil: ContaPropria,
+  anuncios: z.array(AnuncioDono),
+  interesses: z.array(z.strictObject({ anuncio_codigo: CodigoAnuncio, desde: Instante })),
+  avaliacoes: z.array(Avaliacao),
+  consentimentos: z.array(Consentimento)
+});
+
+/* ---------- Moderação ---------- */
+export const ItemFilaAnuncio = z.strictObject({
+  id: Id, codigo: CodigoAnuncio.nullable(), titulo: z.string().max(120), estado: Estado, enviado_em: Instante,
+  pausas_abertas: z.array(OrigemPausaS).max(6)
+});
+export const ItemFilaDenuncia = z.strictObject({
+  id: Id, alvo_tipo: z.enum(['anuncio', 'conta', 'avaliacao']), alvo_id: Id, motivo: z.string().max(80), criada_em: Instante
+});
+export const ItemFilaContestacao = z.strictObject({ id: Id, decisao_id: Id, criada_em: Instante });
+export const FilaAnuncios = pagina(ItemFilaAnuncio);
+export const FilaDenuncias = pagina(ItemFilaDenuncia);
+export const FilaContestacoes = pagina(ItemFilaContestacao);
+const EventoHistorico = z.strictObject({ em: Instante, tipo: z.string().max(60), resumo: z.string().max(300) });
+export const DetalheModeracao = z.discriminatedUnion('tipo', [
+  z.strictObject({
+    tipo: z.literal('anuncios'),
+    anuncio: AnuncioDono,
+    dono: z.strictObject({ id: Id, nome: z.string().max(60), uf: Uf, conta_nova: z.boolean() }),
+    historico: z.array(EventoHistorico).max(100),
+    historico_preco: z.array(z.strictObject({ em: Instante, preco_centavos: Centavos.nullable() })).max(100)
+  }),
+  z.strictObject({
+    tipo: z.literal('denuncias'), item: ItemFilaDenuncia, texto: z.string().max(1000).nullable(), historico: z.array(EventoHistorico).max(100)
+  }),
+  z.strictObject({
+    tipo: z.literal('contestacoes'), item: Contestacao, decisao: Decisao, decisor_anterior_e_voce: z.boolean(), historico: z.array(EventoHistorico).max(100)
+  })
+]);
+export const DecisaoRegistrada = z.strictObject({
+  decisao_id: Id, estado: z.string().min(1).max(40), versao: z.number().int().min(1), revisao_sem_segundo_moderador: z.boolean()
+});
+export const SancaoRegistrada = z.strictObject({
+  sancao_id: Id, tipo: z.enum(['suspensao', 'banimento']), fim: Instante.nullable(), encerrada: z.boolean(), versao: z.number().int().min(1)
+});
+export const DadoContatoPedido = z.strictObject({
+  dado: z.enum(['email', 'telefone']), valor: z.string().min(3).max(254), restantes_hoje: z.number().int().min(0)
+});
+
+/* ---------- Admin e interno ---------- */
+export const Canal = z.enum(['whatsapp', 'ia', 'facebook', 'email']);
+export const EstadoCanal = z.enum(['ligado', 'desligado', 'aguardando_credencial', 'degradado', 'sem_dado']);
+export const Auditoria = pagina(
+  z.strictObject({
+    id: Id, em: Instante, ator_id: Id, acao: z.string().max(80), alvo_tipo: z.string().max(40), alvo_id: z.string().max(80),
+    antes: z.record(z.string(), z.json()).nullable(), depois: z.record(z.string(), z.json()).nullable()
+  })
+);
+export const SaudeAdmin = z.strictObject({
+  canais: z.array(z.strictObject({ nome: Canal, estado: EstadoCanal })).max(10),
+  uso: z.strictObject({ banco_percentual: z.number().min(0).max(100).nullable(), arquivos_percentual: z.number().min(0).max(100).nullable() }),
+  ultimo_backup: z.strictObject({ estado: z.enum(['ok', 'falhou', 'sem_dado']), em: Instante.nullable() })
+});
+export const PapelAdmin = z.enum(['moderador', 'admin']);
+export const PapelConcedido = z.strictObject({ conta_id: Id, papel: PapelAdmin, concedido: z.boolean(), concedido_em: Instante.nullable() });
+export const CanalAtualizado = z.strictObject({ nome: Canal, estado: EstadoCanal, versao: z.number().int().min(1) });
+export const ConfigAtualizada = z.strictObject({ nome: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/), valor: z.json(), versao: z.number().int().min(1) });
+export const ContagensTick = z.strictObject({ contagens: z.record(z.string().regex(/^[a-z_]{2,40}$/), z.number().int().min(0)) });
+export const PlanoBackup = z.strictObject({
+  execucao_id: Id, modo: z.enum(['completo', 'diario', 'limpeza']),
+  plano: z.array(z.strictObject({ etapa: z.string().max(40), total: z.number().int().min(0) })).max(20)
+});
+export const LinhasDiario = z.strictObject({
+  linhas: z.array(z.strictObject({ tabela: z.string().regex(/^[a-z_]{2,60}$/), id: Id, hmac: z.string().regex(/^[0-9a-f]{64}$/).nullable(), metadados: z.record(z.string(), z.json()) })).max(500),
+  proximo_cursor: Cursor.nullable()
+});
+export const ObjetosBackup = z.strictObject({
+  objetos: z.array(z.strictObject({ id: Id, url: z.string().url().max(500), expira_em: Instante })).max(100)
+});
+export const BackupConcluido = z.strictObject({ confirmado: z.boolean() });
+export { Cursor };

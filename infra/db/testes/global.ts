@@ -24,7 +24,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   return async () => {
     const adm = abrirAdmin('postgres');
     await adm.connect();
-    let bancos: string[] = [];
+    let bancos: string[];
     try {
       bancos = (await adm.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE datname LIKE $1`, [`balcao\\_teste\\_${run}%`])).rows.map((r) => r.datname);
     } finally {

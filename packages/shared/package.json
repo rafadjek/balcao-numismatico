@@ -4,12 +4,52 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.8.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./dominio": {
+      "types": "./dist/dominio/index.d.ts",
+      "default": "./dist/dominio/index.js"
+    },
+    "./texto": {
+      "types": "./dist/texto/index.d.ts",
+      "default": "./dist/texto/index.js"
+    },
+    "./formatos": {
+      "types": "./dist/formatos/index.d.ts",
+      "default": "./dist/formatos/index.js"
+    },
+    "./contratos": {
+      "types": "./dist/contratos/index.d.ts",
+      "default": "./dist/contratos/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "dominio": [
+        "dist/dominio/index.d.ts"
+      ],
+      "texto": [
+        "dist/texto/index.d.ts"
+      ],
+      "formatos": [
+        "dist/formatos/index.d.ts"
+      ],
+      "contratos": [
+        "dist/contratos/index.d.ts"
+      ]
+    }
   }
 }

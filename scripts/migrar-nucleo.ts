@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type pg from 'pg';
+import { analisarSql } from './lib/analisar-sql.ts';
 import { RAIZ_PROJETO, caminhos } from './lib/caminhos.ts';
 import { BANCO_TESTE } from './lib/destino.ts';
 import { HOST_LOCAL, lerEstado } from './lib/estado.ts';
@@ -176,7 +177,16 @@ async function lerHistorico(c: pg.Client): Promise<Map<string, string>> {
   return new Map(r.rows.map((x) => [x.nome, x.checksum]));
 }
 
+/** Recusa, sem tocar no banco, arquivo com controle de transação ou instrução que não roda em transação. */
+export function exigirSemControleDeTransacao(a: ArquivoMigracao): void {
+  const v = analisarSql(a.sql)[0];
+  if (v) {
+    throw new ErroMigracao('TRANSACAO', `arquivo recusado antes de executar (${v.motivo}: ${v.instrucao}); migrações não podem fazer isso.`, a.nome);
+  }
+}
+
 async function aplicarArquivo(c: pg.Client, a: ArquivoMigracao, lockMs: number, stmtMs: number): Promise<void> {
+  exigirSemControleDeTransacao(a);
   await c.query('BEGIN');
   try {
     await c.query(`SET LOCAL lock_timeout = '${lockMs}ms'`);
@@ -212,6 +222,7 @@ export async function executar(c: pg.Client, o: OpcoesExecucao = {}): Promise<Re
   const espera = inteiroPositivo(o.esperaTravaMs ?? 60_000, 'espera');
   await exigirDestinoLocal(c);
   const arquivos = lerMigracoes(o.dir ?? DIR_MIGRACOES);
+  for (const a of arquivos) exigirSemControleDeTransacao(a);
   const esperouMs = await obterTrava(c, espera);
   const resultado: ResultadoExecucao = { aplicadas: [], puladas: [], esperouMs };
   try {

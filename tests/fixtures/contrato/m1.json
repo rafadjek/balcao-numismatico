@@ -1,0 +1,2711 @@
+{
+ "contrato_versao": 1,
+ "rotas": {
+  "GET /saude": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "estado": "ok",
+     "versao": "1.0.0"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /sessao": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "visitante": false,
+     "conta": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "email": "maria@exemplo.com.br",
+      "email_confirmado": true,
+      "estado": "suspensa"
+     },
+     "suspensao": {
+      "motivo": "Descumprimento das regras de publicação.",
+      "fim": "2026-12-08T15:00:00Z"
+     },
+     "papeis": [
+      "usuario"
+     ],
+     "escopo": "completo",
+     "csrf": "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo",
+     "reautenticado_ate": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/cadastro": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "email": "maria@exemplo.com.br",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "aceites": {
+       "termos": "2026-12-01",
+       "privacidade": "2026-12-01"
+      },
+      "maioridade": true,
+      "site": ""
+     }
+    },
+    "status": 202,
+    "saida": {
+     "aceito": true
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "email": "nao-e-email",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "aceites": {
+       "termos": "2026-12-01",
+       "privacidade": "2026-12-01"
+      },
+      "maioridade": true
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/confirmar": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "token_hash": "abcdef0123456789abcdef",
+      "tipo": "convite"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "escopo": "cadastro",
+     "expira_em": "2026-12-01T15:00:00Z",
+     "revisao": {
+      "nome": null,
+      "uf": null
+     },
+     "versoes_vigentes": {
+      "termos": "2026-12-01",
+      "privacidade": "2026-12-01"
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "token_hash": "curto",
+      "tipo": "convite"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/concluir": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "senha": "senha-segura-123",
+      "aceites": {
+       "termos": "2026-12-01",
+       "privacidade": "2026-12-01"
+      },
+      "maioridade": true
+     }
+    },
+    "status": 201,
+    "saida": {
+     "conta": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "email": "maria@exemplo.com.br",
+      "email_confirmado": true,
+      "estado": "ativa"
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "senha": "curta",
+      "aceites": {
+       "termos": "2026-12-01",
+       "privacidade": "2026-12-01"
+      },
+      "maioridade": true
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/login": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "email": "maria@exemplo.com.br",
+      "senha": "senha-segura-123"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "visitante": false,
+     "conta": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "email": "maria@exemplo.com.br",
+      "email_confirmado": true,
+      "estado": "suspensa"
+     },
+     "suspensao": {
+      "motivo": "Descumprimento das regras de publicação.",
+      "fim": "2026-12-08T15:00:00Z"
+     },
+     "papeis": [
+      "usuario"
+     ],
+     "escopo": "completo",
+     "csrf": "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo",
+     "reautenticado_ate": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "email": "maria@exemplo.com.br"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/logout": {
+   "valido": {
+    "entrada": {},
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "extra": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/logout-todas": {
+   "valido": {
+    "entrada": {},
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "extra": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/recuperar": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "email": "maria@exemplo.com.br"
+     }
+    },
+    "status": 202,
+    "saida": {
+     "aceito": true
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "email": ""
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/nova-senha": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "senha": "outra-senha-segura-9"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "senha": "123"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /auth/reautenticar": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "senha": "senha-segura-123"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "reautenticado_ate": "2026-12-08T15:00:00Z",
+     "csrf": "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {}
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /conta/email": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "novo_email": "nova@exemplo.com.br"
+     }
+    },
+    "status": 202,
+    "saida": {
+     "aceito": true
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "novo_email": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /conta": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000001",
+     "nome": "Maria Silva",
+     "uf": "SP",
+     "email": "maria@exemplo.com.br",
+     "email_confirmado": true,
+     "estado": "suspensa",
+     "cidade": "Campinas",
+     "criada_em": "2026-12-01T15:00:00Z",
+     "telefone_mascarado": "+55 ** *****-1234",
+     "suspensao": {
+      "motivo": "Descumprimento das regras de publicação.",
+      "fim": "2026-12-08T15:00:00Z"
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PATCH /conta": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "cidade": "Campinas"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000001",
+     "nome": "Maria Silva",
+     "uf": "SP",
+     "email": "maria@exemplo.com.br",
+     "email_confirmado": true,
+     "estado": "suspensa",
+     "cidade": "Campinas",
+     "criada_em": "2026-12-01T15:00:00Z",
+     "telefone_mascarado": "+55 ** *****-1234",
+     "suspensao": {
+      "motivo": "Descumprimento das regras de publicação.",
+      "fim": "2026-12-08T15:00:00Z"
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {}
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /conta/contato": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "telefone": "+5511987654321",
+      "consentimento_versao": "2026-12-01"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "telefone_mascarado": "+55 ** *****-4321"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "telefone": "11987654321",
+      "consentimento_versao": "2026-12-01"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /conta/contato": {
+   "valido": {
+    "entrada": {},
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /conta/consentimentos": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "tipo": "termos",
+       "versao": "2026-12-01",
+       "acao": "aceitou",
+       "em": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /conta/consentimentos": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "tipo": "termos",
+      "versao": "2026-12-01",
+      "acao": "revogou"
+     },
+     "cabecalhos": {
+      "idempotency-key": "a0000000-0000-4000-8000-000000000090"
+     }
+    },
+    "status": 201,
+    "saida": {
+     "itens": [
+      {
+       "tipo": "termos",
+       "versao": "2026-12-01",
+       "acao": "aceitou",
+       "em": "2026-12-01T15:00:00Z"
+      },
+      {
+       "tipo": "termos",
+       "versao": "2026-12-01",
+       "acao": "revogou",
+       "em": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "tipo": "cookies",
+      "versao": "1",
+      "acao": "aceitou"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /anuncios": {
+   "valido": {
+    "entrada": {
+     "query": {
+      "q": "real de prata",
+      "tipo": "moeda",
+      "uf": "RS",
+      "preco_min": "100",
+      "preco_max": "20000",
+      "limite": "12"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "codigo": "#NUM-1234",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "tipo": "moeda",
+       "categoria": "peca_avulsa",
+       "preco_centavos": 15000,
+       "preco_formatado": "R$ 150,00",
+       "replica": false,
+       "estado": "ativo",
+       "foto": {
+        "id": "a0000000-0000-4000-8000-000000000011",
+        "url": "/midia/a0000000-0000-4000-8000-000000000011/m",
+        "alt": "Anverso da moeda",
+        "largura": 800,
+        "altura": 800
+       },
+       "vendedor": {
+        "id": "a0000000-0000-4000-8000-000000000002",
+        "nome": "Colecionador Sul",
+        "uf": "RS"
+       }
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "preco_min": "9000",
+      "preco_max": "100"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /anuncios/:codigo": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "codigo": "NUM-1234"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "codigo": "#NUM-1234",
+     "titulo": "Moeda de 1000 réis de 1925, prata",
+     "tipo": "moeda",
+     "categoria": "peca_avulsa",
+     "preco_centavos": 15000,
+     "preco_formatado": "R$ 150,00",
+     "replica": false,
+     "estado": "ativo",
+     "foto": {
+      "id": "a0000000-0000-4000-8000-000000000011",
+      "url": "/midia/a0000000-0000-4000-8000-000000000011/m",
+      "alt": "Anverso da moeda",
+      "largura": 800,
+      "altura": 800
+     },
+     "vendedor": {
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "nome": "Colecionador Sul",
+      "uf": "RS"
+     },
+     "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+     "quantidade": 1,
+     "campos_dominio": {
+      "pais": "Brasil",
+      "periodo": "República",
+      "denominacao": "1000 réis",
+      "ano": 1925,
+      "material": "prata",
+      "conservacao": "MBC"
+     },
+     "fotos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "url": "/midia/a0000000-0000-4000-8000-000000000011/m",
+       "alt": "Anverso da moeda",
+       "largura": 800,
+       "altura": 800,
+       "papel": "anverso",
+       "ordem": 0
+      },
+      {
+       "id": "a0000000-0000-4000-8000-000000000012",
+       "url": "/midia/a0000000-0000-4000-8000-000000000012/m",
+       "alt": "Reverso da moeda",
+       "largura": 800,
+       "altura": 800,
+       "papel": "reverso",
+       "ordem": 1
+      }
+     ],
+     "preco_por_peca": null,
+     "publicado_em": "2026-12-01T15:00:00Z",
+     "faixa": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "codigo": "1234"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /perfis/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000002"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000002",
+     "nome": "Colecionador Sul",
+     "uf": "RS",
+     "membro_desde": "2026-03-10",
+     "negociacoes_confirmadas": 2,
+     "avaliacoes": {
+      "quantidade": 2,
+      "nota_media": null
+     },
+     "rotulo_reputacao": "2 avaliações"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "abc"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /midia/urls": {
+   "valido": {
+    "entrada": {
+     "query": {
+      "ids": "a0000000-0000-4000-8000-000000000011,a0000000-0000-4000-8000-000000000012"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "urls": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "url": "/midia/a0000000-0000-4000-8000-000000000011/m?t=abc",
+       "expira_em": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "ids": "nao-uuid"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /tipos-peca": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "tipos": [
+      {
+       "tipo": "moeda",
+       "rotulo": "Moeda",
+       "fotos_minimas": 2,
+       "campos": [
+        {
+         "chave": "pais",
+         "rotulo": "País",
+         "tipo": "texto",
+         "obrigatorio": true
+        },
+        {
+         "chave": "peso",
+         "rotulo": "Peso",
+         "tipo": "numero",
+         "obrigatorio": false,
+         "unidade": "g"
+        },
+        {
+         "chave": "material",
+         "rotulo": "Material",
+         "tipo": "lista",
+         "obrigatorio": true,
+         "opcoes": [
+          "prata",
+          "bronze",
+          "cuproníquel"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /textos/:tipo": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "tipo": "termos"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "tipo": "termos",
+     "versao": "2026-12-01",
+     "vigente_desde": "2026-12-01",
+     "titulo": "Termos de uso",
+     "conteudo": "O Balcão conecta pessoas. Não garantimos a autenticidade das peças."
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "tipo": "cookies"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /fotos": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "content-type": "image/jpeg",
+      "content-length": "204800"
+     }
+    },
+    "status": 201,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000011",
+     "largura": 800,
+     "altura": 800,
+     "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "content-type": "text/html",
+      "content-length": "2048"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /fotos/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /meus-anuncios": {
+   "valido": {
+    "entrada": {
+     "query": {
+      "estado": "pausado",
+      "limite": "24"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000003",
+       "codigo": "#NUM-1234",
+       "estado": "pausado",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "preco_formatado": "R$ 150,00",
+       "versao": 4,
+       "atualizado_em": "2026-12-01T15:00:00Z",
+       "pausas_abertas": [
+        {
+         "origem": "denuncia",
+         "desde": "2026-12-01T15:00:00Z"
+        }
+       ],
+       "decisao_recente": null
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "estado": "inexistente"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /meus-anuncios": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "tipo": "moeda",
+      "categoria": "peca_avulsa",
+      "titulo": "Moeda de 1000 réis de 1925, prata"
+     },
+     "cabecalhos": {
+      "idempotency-key": "a0000000-0000-4000-8000-000000000091"
+     }
+    },
+    "status": 201,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000003",
+     "codigo": null,
+     "estado": "rascunho",
+     "tipo": "moeda",
+     "categoria": "peca_avulsa",
+     "titulo": "Moeda de 1000 réis de 1925, prata",
+     "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+     "preco_centavos": 15000,
+     "preco_formatado": "R$ 150,00",
+     "quantidade": 1,
+     "replica": false,
+     "campos_dominio": {
+      "pais": "Brasil",
+      "periodo": "República",
+      "denominacao": "1000 réis",
+      "ano": 1925,
+      "material": "prata",
+      "conservacao": "MBC"
+     },
+     "fotos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "papel": "anverso",
+       "ordem": 0,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+       "largura": 800,
+       "altura": 800
+      },
+      {
+       "id": "a0000000-0000-4000-8000-000000000012",
+       "papel": "reverso",
+       "ordem": 1,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+       "largura": 800,
+       "altura": 800
+      }
+     ],
+     "pausas_abertas": [],
+     "decisao_recente": null,
+     "versao": 1,
+     "criado_em": "2026-12-01T15:00:00Z",
+     "atualizado_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "tipo": "figurinha",
+      "categoria": "lote"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /meus-anuncios/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000003",
+     "codigo": "#NUM-1234",
+     "estado": "pausado",
+     "tipo": "moeda",
+     "categoria": "peca_avulsa",
+     "titulo": "Moeda de 1000 réis de 1925, prata",
+     "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+     "preco_centavos": 15000,
+     "preco_formatado": "R$ 150,00",
+     "quantidade": 1,
+     "replica": false,
+     "campos_dominio": {
+      "pais": "Brasil",
+      "periodo": "República",
+      "denominacao": "1000 réis",
+      "ano": 1925,
+      "material": "prata",
+      "conservacao": "MBC"
+     },
+     "fotos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "papel": "anverso",
+       "ordem": 0,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+       "largura": 800,
+       "altura": 800
+      },
+      {
+       "id": "a0000000-0000-4000-8000-000000000012",
+       "papel": "reverso",
+       "ordem": 1,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+       "largura": 800,
+       "altura": 800
+      }
+     ],
+     "pausas_abertas": [
+      {
+       "origem": "denuncia",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "decisao_recente": null,
+     "versao": 4,
+     "criado_em": "2026-12-01T15:00:00Z",
+     "atualizado_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /meus-anuncios/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "titulo": "Moeda de 1000 réis de 1925, prata",
+      "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+      "tipo": "moeda",
+      "categoria": "peca_avulsa",
+      "preco_centavos": 15000,
+      "quantidade": 1,
+      "replica": false,
+      "campos_dominio": {
+       "pais": "Brasil",
+       "periodo": "República",
+       "denominacao": "1000 réis",
+       "ano": 1925,
+       "material": "prata",
+       "conservacao": "MBC"
+      },
+      "fotos": [
+       {
+        "id": "a0000000-0000-4000-8000-000000000011",
+        "papel": "anverso",
+        "ordem": 0,
+        "alt": "Anverso"
+       }
+      ],
+      "declaracao_itens_proibidos": true,
+      "versao": 4
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000003",
+     "codigo": "#NUM-1234",
+     "estado": "pausado",
+     "tipo": "moeda",
+     "categoria": "peca_avulsa",
+     "titulo": "Moeda de 1000 réis de 1925, prata",
+     "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+     "preco_centavos": 15000,
+     "preco_formatado": "R$ 150,00",
+     "quantidade": 1,
+     "replica": false,
+     "campos_dominio": {
+      "pais": "Brasil",
+      "periodo": "República",
+      "denominacao": "1000 réis",
+      "ano": 1925,
+      "material": "prata",
+      "conservacao": "MBC"
+     },
+     "fotos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "papel": "anverso",
+       "ordem": 0,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+       "largura": 800,
+       "altura": 800
+      },
+      {
+       "id": "a0000000-0000-4000-8000-000000000012",
+       "papel": "reverso",
+       "ordem": 1,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+       "largura": 800,
+       "altura": 800
+      }
+     ],
+     "pausas_abertas": [
+      {
+       "origem": "denuncia",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "decisao_recente": null,
+     "versao": 4,
+     "criado_em": "2026-12-01T15:00:00Z",
+     "atualizado_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "titulo": "Fale comigo no zap 11 98765-4321",
+      "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+      "tipo": "moeda",
+      "categoria": "peca_avulsa",
+      "preco_centavos": 15000,
+      "quantidade": 1,
+      "replica": false,
+      "campos_dominio": {
+       "pais": "Brasil",
+       "periodo": "República",
+       "denominacao": "1000 réis",
+       "ano": 1925,
+       "material": "prata",
+       "conservacao": "MBC"
+      },
+      "fotos": [],
+      "declaracao_itens_proibidos": true,
+      "versao": 4
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PATCH /meus-anuncios/:id/preco": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "preco_centavos": 12000,
+      "versao": 4
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000003",
+     "codigo": "#NUM-1234",
+     "estado": "pausado",
+     "tipo": "moeda",
+     "categoria": "peca_avulsa",
+     "titulo": "Moeda de 1000 réis de 1925, prata",
+     "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+     "preco_centavos": 12000,
+     "preco_formatado": "R$ 120,00",
+     "quantidade": 1,
+     "replica": false,
+     "campos_dominio": {
+      "pais": "Brasil",
+      "periodo": "República",
+      "denominacao": "1000 réis",
+      "ano": 1925,
+      "material": "prata",
+      "conservacao": "MBC"
+     },
+     "fotos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "papel": "anverso",
+       "ordem": 0,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+       "largura": 800,
+       "altura": 800
+      },
+      {
+       "id": "a0000000-0000-4000-8000-000000000012",
+       "papel": "reverso",
+       "ordem": 1,
+       "alt": "Anverso da moeda",
+       "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+       "largura": 800,
+       "altura": 800
+      }
+     ],
+     "pausas_abertas": [
+      {
+       "origem": "denuncia",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "decisao_recente": null,
+     "versao": 4,
+     "criado_em": "2026-12-01T15:00:00Z",
+     "atualizado_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "preco_centavos": 50,
+      "versao": 4
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /meus-anuncios/:id/acoes": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "acao": "vender",
+      "versao": 4,
+      "comprador_id": "a0000000-0000-4000-8000-000000000002",
+      "valor": 14000
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000003",
+     "estado": "vendido",
+     "versao": 5
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "acao": "enviar",
+      "versao": 4,
+      "valor": 14000
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /favoritos": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "codigo": "#NUM-1234",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "tipo": "moeda",
+       "categoria": "peca_avulsa",
+       "preco_centavos": 15000,
+       "preco_formatado": "R$ 150,00",
+       "replica": false,
+       "estado": "ativo",
+       "foto": {
+        "id": "a0000000-0000-4000-8000-000000000011",
+        "url": "/midia/a0000000-0000-4000-8000-000000000011/m",
+        "alt": "Anverso da moeda",
+        "largura": 800,
+        "altura": 800
+       },
+       "vendedor": {
+        "id": "a0000000-0000-4000-8000-000000000002",
+        "nome": "Colecionador Sul",
+        "uf": "RS"
+       }
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "limite": "500"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /favoritos/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /favoritos/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /anuncios/:id/interesse": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /anuncios/:id/interesse": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /meus-anuncios/:id/interessados": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "conta_id": "a0000000-0000-4000-8000-000000000002",
+       "nome": "Colecionador Sul",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /anuncios/:id/contato": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "telefone": "+5551987654321",
+     "link_externo": "https://wa.me/5551987654321"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "telefone": "+5551987654321"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /bloqueios": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "conta_id": "a0000000-0000-4000-8000-000000000002",
+       "nome": "Colecionador Sul",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /bloqueios/:contaId": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000002"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "contaId": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /bloqueios/:contaId": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000002"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "contaId": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /negociacoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000040",
+       "anuncio": {
+        "codigo": "#NUM-1234",
+        "titulo": "Moeda de 1000 réis de 1925, prata"
+       },
+       "papel": "comprador",
+       "outra_parte": {
+        "id": "a0000000-0000-4000-8000-000000000002",
+        "nome": "Colecionador Sul"
+       },
+       "estado": "aguardando_confirmacao",
+       "valor_centavos": 15000,
+       "criada_em": "2026-12-01T15:00:00Z",
+       "confirmada_em": null,
+       "avaliada": false
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "limite": "0"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /negociacoes/:id/confirmar": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000040"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000040",
+     "anuncio": {
+      "codigo": "#NUM-1234",
+      "titulo": "Moeda de 1000 réis de 1925, prata"
+     },
+     "papel": "comprador",
+     "outra_parte": {
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "nome": "Colecionador Sul"
+     },
+     "estado": "confirmada",
+     "valor_centavos": 15000,
+     "criada_em": "2026-12-01T15:00:00Z",
+     "confirmada_em": "2026-12-01T15:00:00Z",
+     "avaliada": false
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /negociacoes/:id/avaliacao": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000040"
+     },
+     "corpo": {
+      "nota": 5,
+      "comentario": "Negociação tranquila."
+     },
+     "cabecalhos": {
+      "idempotency-key": "a0000000-0000-4000-8000-000000000092"
+     }
+    },
+    "status": 201,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000041",
+     "nota": 5,
+     "comentario": "Negociação tranquila.",
+     "em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000040"
+     },
+     "corpo": {
+      "nota": 7
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /denuncias": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "alvo_tipo": "anuncio",
+      "alvo_id": "a0000000-0000-4000-8000-000000000003",
+      "motivo": "item_proibido",
+      "texto": "Parece uma cédula falsa."
+     }
+    },
+    "status": 202,
+    "saida": {
+     "aceito": true
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "alvo_tipo": "anuncio",
+      "alvo_id": "a0000000-0000-4000-8000-000000000003",
+      "motivo": "porque_sim"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /decisoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000030",
+       "alvo_tipo": "anuncio",
+       "alvo_resumo": "Moeda de 1000 réis de 1925",
+       "tipo": "recusa",
+       "motivo": "Fotos insuficientes",
+       "em": "2026-12-01T15:00:00Z",
+       "contestavel_ate": "2026-12-08T15:00:00Z",
+       "contestada": false
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /contestacoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000031",
+       "decisao_id": "a0000000-0000-4000-8000-000000000030",
+       "texto": "As fotos foram refeitas e enviadas de novo.",
+       "estado": "aberta",
+       "criada_em": "2026-12-01T15:00:00Z",
+       "resultado_em": null
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /contestacoes": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "decisao_id": "a0000000-0000-4000-8000-000000000030",
+      "texto": "As fotos foram refeitas e enviadas de novo."
+     }
+    },
+    "status": 201,
+    "saida": {
+     "id": "a0000000-0000-4000-8000-000000000031",
+     "decisao_id": "a0000000-0000-4000-8000-000000000030",
+     "texto": "As fotos foram refeitas e enviadas de novo.",
+     "estado": "aberta",
+     "criada_em": "2026-12-01T15:00:00Z",
+     "resultado_em": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "decisao_id": "a0000000-0000-4000-8000-000000000030",
+      "texto": "curto"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /notificacoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000070",
+       "tipo": "anuncio_recusado",
+       "titulo": "Anúncio recusado",
+       "texto": "Veja o motivo na tela Meus anúncios.",
+       "lida": false,
+       "em": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /notificacoes/lidas": {
+   "valido": {
+    "entrada": {
+     "corpo": {
+      "ids": [
+       "a0000000-0000-4000-8000-000000000070"
+      ]
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "ids": []
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /conta/exportacoes": {
+   "valido": {
+    "entrada": {},
+    "status": 201,
+    "saida": {
+     "link": "/api/conta/exportacoes/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+     "expira_em": "2026-12-08T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "extra": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /conta/exportacoes/:token": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "gerada_em": "2026-12-01T15:00:00Z",
+     "perfil": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "email": "maria@exemplo.com.br",
+      "email_confirmado": true,
+      "estado": "suspensa",
+      "cidade": "Campinas",
+      "criada_em": "2026-12-01T15:00:00Z",
+      "telefone_mascarado": "+55 ** *****-1234",
+      "suspensao": {
+       "motivo": "Descumprimento das regras de publicação.",
+       "fim": "2026-12-08T15:00:00Z"
+      }
+     },
+     "anuncios": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000003",
+       "codigo": "#NUM-1234",
+       "estado": "pausado",
+       "tipo": "moeda",
+       "categoria": "peca_avulsa",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+       "preco_centavos": 15000,
+       "preco_formatado": "R$ 150,00",
+       "quantidade": 1,
+       "replica": false,
+       "campos_dominio": {
+        "pais": "Brasil",
+        "periodo": "República",
+        "denominacao": "1000 réis",
+        "ano": 1925,
+        "material": "prata",
+        "conservacao": "MBC"
+       },
+       "fotos": [
+        {
+         "id": "a0000000-0000-4000-8000-000000000011",
+         "papel": "anverso",
+         "ordem": 0,
+         "alt": "Anverso da moeda",
+         "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+         "largura": 800,
+         "altura": 800
+        },
+        {
+         "id": "a0000000-0000-4000-8000-000000000012",
+         "papel": "reverso",
+         "ordem": 1,
+         "alt": "Anverso da moeda",
+         "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+         "largura": 800,
+         "altura": 800
+        }
+       ],
+       "pausas_abertas": [
+        {
+         "origem": "denuncia",
+         "desde": "2026-12-01T15:00:00Z"
+        }
+       ],
+       "decisao_recente": null,
+       "versao": 4,
+       "criado_em": "2026-12-01T15:00:00Z",
+       "atualizado_em": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "interesses": [
+      {
+       "anuncio_codigo": "#NUM-1234",
+       "desde": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "avaliacoes": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000041",
+       "nota": 5,
+       "comentario": "Negociação tranquila.",
+       "em": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "consentimentos": [
+      {
+       "tipo": "termos",
+       "versao": "2026-12-01",
+       "acao": "aceitou",
+       "em": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "token": "curto"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /conta/exclusao": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "executar_em": "2026-12-08T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "corpo": {
+      "extra": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /conta/exclusao": {
+   "valido": {
+    "entrada": {},
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /moderacao/anuncios": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000003",
+       "codigo": "#NUM-1234",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "estado": "pendente",
+       "enviado_em": "2026-12-01T15:00:00Z",
+       "pausas_abertas": []
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /moderacao/denuncias": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000050",
+       "alvo_tipo": "anuncio",
+       "alvo_id": "a0000000-0000-4000-8000-000000000003",
+       "motivo": "item_proibido",
+       "criada_em": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /moderacao/contestacoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000031",
+       "decisao_id": "a0000000-0000-4000-8000-000000000030",
+       "criada_em": "2026-12-01T15:00:00Z"
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /moderacao/:tipo/:id": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "tipo": "anuncios",
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "tipo": "anuncios",
+     "anuncio": {
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "codigo": "#NUM-1234",
+      "estado": "pendente",
+      "tipo": "moeda",
+      "categoria": "peca_avulsa",
+      "titulo": "Moeda de 1000 réis de 1925, prata",
+      "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+      "preco_centavos": 15000,
+      "preco_formatado": "R$ 150,00",
+      "quantidade": 1,
+      "replica": false,
+      "campos_dominio": {
+       "pais": "Brasil",
+       "periodo": "República",
+       "denominacao": "1000 réis",
+       "ano": 1925,
+       "material": "prata",
+       "conservacao": "MBC"
+      },
+      "fotos": [
+       {
+        "id": "a0000000-0000-4000-8000-000000000011",
+        "papel": "anverso",
+        "ordem": 0,
+        "alt": "Anverso da moeda",
+        "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+        "largura": 800,
+        "altura": 800
+       },
+       {
+        "id": "a0000000-0000-4000-8000-000000000012",
+        "papel": "reverso",
+        "ordem": 1,
+        "alt": "Anverso da moeda",
+        "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+        "largura": 800,
+        "altura": 800
+       }
+      ],
+      "pausas_abertas": [],
+      "decisao_recente": null,
+      "versao": 4,
+      "criado_em": "2026-12-01T15:00:00Z",
+      "atualizado_em": "2026-12-01T15:00:00Z"
+     },
+     "dono": {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "nome": "Maria Silva",
+      "uf": "SP",
+      "conta_nova": true
+     },
+     "historico": [
+      {
+       "em": "2026-12-01T15:00:00Z",
+       "tipo": "enviado",
+       "resumo": "Enviado para revisão"
+      }
+     ],
+     "historico_preco": [
+      {
+       "em": "2026-12-01T15:00:00Z",
+       "preco_centavos": 15000
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "tipo": "contas",
+      "id": "a0000000-0000-4000-8000-000000000003"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/anuncios/:id/decisao": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "acao": "aprovar",
+      "versao": 4,
+      "checklist": {
+       "fotos": true,
+       "texto": true,
+       "itens_proibidos": true,
+       "replica": true,
+       "sem_contato": true
+      }
+     }
+    },
+    "status": 200,
+    "saida": {
+     "decisao_id": "a0000000-0000-4000-8000-000000000060",
+     "estado": "ativo",
+     "versao": 5,
+     "revisao_sem_segundo_moderador": false
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000003"
+     },
+     "corpo": {
+      "acao": "recusar",
+      "versao": 4
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/denuncias/:id/decisao": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000050"
+     },
+     "corpo": {
+      "resultado": "procedente",
+      "acao": "pausar_anuncio",
+      "motivo": "item_proibido",
+      "justificativa": "A foto mostra uma réplica sem a marca.",
+      "versao": 1
+     }
+    },
+    "status": 200,
+    "saida": {
+     "decisao_id": "a0000000-0000-4000-8000-000000000060",
+     "estado": "ativo",
+     "versao": 5,
+     "revisao_sem_segundo_moderador": false
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000050"
+     },
+     "corpo": {
+      "resultado": "talvez",
+      "motivo": "item_proibido",
+      "justificativa": "Sem justificativa válida aqui.",
+      "versao": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/contestacoes/:id/decisao": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000031"
+     },
+     "corpo": {
+      "resultado": "procedente",
+      "acao": "restaurar",
+      "motivo": "outro",
+      "justificativa": "As novas fotos resolvem o problema.",
+      "versao": 1
+     }
+    },
+    "status": 200,
+    "saida": {
+     "decisao_id": "a0000000-0000-4000-8000-000000000060",
+     "estado": "ativo",
+     "versao": 5,
+     "revisao_sem_segundo_moderador": false
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000031"
+     },
+     "corpo": {
+      "resultado": "procedente",
+      "motivo": "outro",
+      "justificativa": "curta",
+      "versao": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/contas/:id/sancoes": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000001"
+     },
+     "corpo": {
+      "tipo": "suspensao",
+      "motivo": "abuso",
+      "fim": "2026-12-08T15:00:00Z"
+     }
+    },
+    "status": 201,
+    "saida": {
+     "sancao_id": "a0000000-0000-4000-8000-000000000061",
+     "tipo": "suspensao",
+     "fim": "2026-12-08T15:00:00Z",
+     "encerrada": false,
+     "versao": 1
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000001"
+     },
+     "corpo": {
+      "tipo": "suspensao",
+      "motivo": "abuso"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/sancoes/:id/encerrar": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000061"
+     },
+     "corpo": {
+      "motivo": "Prazo revisado após contestação.",
+      "versao": 1
+     }
+    },
+    "status": 200,
+    "saida": {
+     "sancao_id": "a0000000-0000-4000-8000-000000000061",
+     "tipo": "suspensao",
+     "fim": "2026-12-08T15:00:00Z",
+     "encerrada": true,
+     "versao": 2
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000061"
+     },
+     "corpo": {
+      "motivo": "ok",
+      "versao": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /moderacao/contas/:id/dados-contato": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000001"
+     },
+     "corpo": {
+      "caso_id": "a0000000-0000-4000-8000-000000000050",
+      "motivo": "Denúncia procedente exige contato.",
+      "dado": "email"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "dado": "email",
+     "valor": "maria@exemplo.com.br",
+     "restantes_hoje": 9
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "id": "a0000000-0000-4000-8000-000000000001"
+     },
+     "corpo": {
+      "caso_id": "a0000000-0000-4000-8000-000000000050",
+      "motivo": "Denúncia procedente exige contato.",
+      "dado": "cpf"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /admin/auditoria": {
+   "valido": {
+    "entrada": {
+     "query": {
+      "acao": "anuncio.aprovar",
+      "limite": "10"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000080",
+       "em": "2026-12-01T15:00:00Z",
+       "ator_id": "a0000000-0000-4000-8000-000000000004",
+       "acao": "anuncio.aprovar",
+       "alvo_tipo": "anuncio",
+       "alvo_id": "a0000000-0000-4000-8000-000000000003",
+       "antes": {
+        "estado": "pendente"
+       },
+       "depois": {
+        "estado": "ativo"
+       }
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "acao": "ACAO COM ESPAÇO"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /admin/saude": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "canais": [
+      {
+       "nome": "whatsapp",
+       "estado": "desligado"
+      },
+      {
+       "nome": "ia",
+       "estado": "aguardando_credencial"
+      },
+      {
+       "nome": "facebook",
+       "estado": "desligado"
+      }
+     ],
+     "uso": {
+      "banco_percentual": 12.5,
+      "arquivos_percentual": null
+     },
+     "ultimo_backup": {
+      "estado": "sem_dado",
+      "em": null
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "GET /admin/papeis/:contaId/:papel": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000004",
+      "papel": "moderador"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "conta_id": "a0000000-0000-4000-8000-000000000004",
+     "papel": "moderador",
+     "concedido": true,
+     "concedido_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000004",
+      "papel": "dono"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PUT /admin/papeis/:contaId/:papel": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000004",
+      "papel": "moderador"
+     },
+     "corpo": {
+      "motivo": "Nova pessoa na moderação."
+     }
+    },
+    "status": 200,
+    "saida": {
+     "conta_id": "a0000000-0000-4000-8000-000000000004",
+     "papel": "moderador",
+     "concedido": true,
+     "concedido_em": "2026-12-01T15:00:00Z"
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000004",
+      "papel": "moderador"
+     },
+     "corpo": {
+      "motivo": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "DELETE /admin/papeis/:contaId/:papel": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "contaId": "a0000000-0000-4000-8000-000000000004",
+      "papel": "moderador"
+     }
+    },
+    "status": 204,
+    "saida": null
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "contaId": "x",
+      "papel": "moderador"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PATCH /admin/canais/:nome": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "nome": "whatsapp"
+     },
+     "corpo": {
+      "ligado": false,
+      "versao": 2
+     }
+    },
+    "status": 200,
+    "saida": {
+     "nome": "whatsapp",
+     "estado": "desligado",
+     "versao": 3
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "nome": "telegram"
+     },
+     "corpo": {
+      "ligado": false,
+      "versao": 2
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "PATCH /admin/config/:nome": {
+   "valido": {
+    "entrada": {
+     "params": {
+      "nome": "exemplo_texto"
+     },
+     "corpo": {
+      "valor": "abc",
+      "versao": 1
+     }
+    },
+    "status": 200,
+    "saida": {
+     "nome": "exemplo_texto",
+     "valor": "abc",
+     "versao": 2
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "params": {
+      "nome": "Nome Inválido"
+     },
+     "corpo": {
+      "valor": "abc",
+      "versao": 1
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /interno/tick": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "lote": 3
+     }
+    },
+    "status": 200,
+    "saida": {
+     "contagens": {
+      "fila": 2,
+      "limpeza": 0
+     }
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "lote": 9
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /interno/backup/iniciar": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "modo": "diario"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "execucao_id": "a0000000-0000-4000-8000-000000000095",
+     "modo": "diario",
+     "plano": [
+      {
+       "etapa": "diario",
+       "total": 120
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "modo": "tudo"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /interno/backup/diario": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "a0000000-0000-4000-8000-000000000095"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "linhas": [
+      {
+       "tabela": "anuncio",
+       "id": "a0000000-0000-4000-8000-000000000003",
+       "hmac": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "metadados": {
+        "versao": 4
+       }
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "x"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /interno/backup/objetos": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "a0000000-0000-4000-8000-000000000095",
+      "ids": [
+       "a0000000-0000-4000-8000-000000000011"
+      ]
+     }
+    },
+    "status": 200,
+    "saida": {
+     "objetos": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000011",
+       "url": "https://armazenamento.exemplo.invalid/o/abc?assinatura=zzz",
+       "expira_em": "2026-12-01T15:00:00Z"
+      }
+     ]
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "a0000000-0000-4000-8000-000000000095",
+      "ids": []
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  },
+  "POST /interno/backup/concluir": {
+   "valido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "a0000000-0000-4000-8000-000000000095",
+      "hash_remoto": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    "status": 200,
+    "saida": {
+     "confirmado": true
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "cabecalhos": {
+      "x-balcao-versao": "1",
+      "x-balcao-horario": "2026-12-01T15:00:00Z",
+      "x-balcao-nonce": "AbCdEfGhIjKlMnOpQrStUv",
+      "x-balcao-assinatura": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+     },
+     "corpo": {
+      "execucao_id": "a0000000-0000-4000-8000-000000000095",
+      "hash_remoto": "xyz"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   }
+  }
+ }
+}
