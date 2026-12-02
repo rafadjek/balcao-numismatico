@@ -48,6 +48,14 @@ CREATE TABLE IF NOT EXISTS balcao.operacao (
   alterada_em timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
   CONSTRAINT operacao_restaurado CHECK (NOT restaurado OR restaurado_em IS NOT NULL)
 );
+-- Linhas do diário de fato entregues a uma execução: só elas viram "exportadas" na conclusão. Uma supressão gravada antes
+-- do início, mas confirmada depois da leitura das páginas, não está no arquivo e fica para o próximo diário (revisão do QA).
+CREATE TABLE IF NOT EXISTS balcao.backup_diario_lido (
+  execucao_id uuid NOT NULL REFERENCES balcao.backup_execucao (id) ON DELETE CASCADE,
+  supressao_id uuid NOT NULL,
+  PRIMARY KEY (execucao_id, supressao_id)
+);
+
 -- Semente só na primeira vez: dentro do DO o INSERT só é checado se rodar (balcao_app não tem INSERT depois da 1ª aplicação).
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM balcao.operacao) THEN INSERT INTO balcao.operacao (id) VALUES (true); END IF;
@@ -56,7 +64,7 @@ END $$;
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['backup_execucao','operacao'] LOOP
+  FOREACH t IN ARRAY ARRAY['backup_execucao','operacao','backup_diario_lido'] LOOP
     EXECUTE pg_catalog.format('ALTER TABLE balcao.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE pg_catalog.format('ALTER TABLE balcao.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE pg_catalog.format('REVOKE ALL ON TABLE balcao.%I FROM PUBLIC, anon, authenticated, service_role, balcao_leitura, balcao_contato, balcao_auditor, balcao_app', t);
@@ -69,6 +77,7 @@ BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE ON balcao.backup_execucao TO balcao_app;
 GRANT SELECT, UPDATE ON balcao.operacao TO balcao_app;
+GRANT SELECT, INSERT, DELETE ON balcao.backup_diario_lido TO balcao_app;
 
 -- ---------------------------------------------------------------------------
 -- 2. Funções de apoio
@@ -142,6 +151,7 @@ BEGIN
   UPDATE balcao.backup_execucao SET estado = 'falhou', concluida_em = pg_catalog.clock_timestamp(), erro_codigo = 'ABANDONADA'
    WHERE modo = v_modo AND estado = 'andamento' AND iniciada_em <= pg_catalog.clock_timestamp() - interval '2 hours';
   IF EXISTS (SELECT 1 FROM balcao.backup_execucao WHERE modo = v_modo AND estado = 'andamento') THEN RETURN interno.erro(409, 'EM_ANDAMENTO'); END IF;
+  DELETE FROM balcao.backup_diario_lido l USING balcao.backup_execucao e WHERE e.id = l.execucao_id AND e.estado <> 'andamento';
   SELECT COALESCE(max(tentativa), 0) + 1 INTO v_t FROM balcao.backup_execucao WHERE dia = v_dia AND modo = v_modo;
   IF v_t > 12 THEN RETURN interno.erro(429, 'LIMITE_TENTATIVAS'); END IF;
   INSERT INTO balcao.backup_execucao (dia, modo, tentativa) VALUES (v_dia, v_modo, v_t) RETURNING id INTO v_id;
@@ -187,6 +197,9 @@ BEGIN
                         || CASE WHEN p.referencia ~ '^[0-9a-f]{64}$' THEN '{}'::jsonb ELSE pg_catalog.jsonb_build_object('referencia', p.referencia) END)
          ORDER BY p.em, p.id), '[]'::jsonb), pg_catalog.count(*)
     INTO v_linhas, n FROM pagina p;
+  INSERT INTO balcao.backup_diario_lido (execucao_id, supressao_id)
+  SELECT (p_dados ->> 'execucao_id')::uuid, (x ->> 'id')::uuid FROM pg_catalog.jsonb_array_elements(v_linhas) x
+  ON CONFLICT DO NOTHING;
   IF n < 500 THEN
     RETURN interno.resp(200, pg_catalog.jsonb_build_object('linhas', v_linhas, 'proximo_cursor', NULL));
   END IF;
@@ -256,8 +269,10 @@ BEGIN
   IF x.estado <> 'andamento' THEN RETURN interno.erro(409, 'EXECUCAO_INVALIDA'); END IF;
   UPDATE balcao.backup_execucao SET estado = 'ok', concluida_em = pg_catalog.clock_timestamp(), manifesto_hash = p_dados ->> 'hash_remoto' WHERE id = v_id;
   IF x.modo = 'diario' THEN
-    UPDATE balcao.supressao SET exportado_em = pg_catalog.clock_timestamp() WHERE exportado_em IS NULL AND em <= x.iniciada_em;
+    UPDATE balcao.supressao SET exportado_em = pg_catalog.clock_timestamp()
+     WHERE exportado_em IS NULL AND id IN (SELECT supressao_id FROM balcao.backup_diario_lido WHERE execucao_id = v_id);
     GET DIAGNOSTICS n = ROW_COUNT;
+    DELETE FROM balcao.backup_diario_lido WHERE execucao_id = v_id;
   END IF;
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('confirmado', true, 'marcadas', n));
 END $f$;

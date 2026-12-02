@@ -11,7 +11,7 @@ Marketplace aberto de numismática: qualquer pessoa cadastrada anuncia e procura
 - **Variáveis:** só nomes, em `.env.example`. Valores reais nunca no Git.
 - **Backup (L7, só local):** `npm.cmd run test:backup`; restauração pelo CTO `npm.cmd run backup:restaurar -- --dump <arq> --diario <arq>` (chave privada digitada, banco local novo); diário manual `npm.cmd run diario:exportar`. Workflows `.github/workflows/backup.yml` e `verificar.yml` só com acionamento manual. pg_dump/pg_restore 17 em `D:\Arquivos de Programas\PostgreSQL17\bin`.
 - **Modo remoto e publicação:** `db:migrar --remoto`, `db:inventario --remoto` e `npm.cmd run publicar` recusam tudo até o L9 (`infra/db/remoto-esperado.json` e `infra/publicacao.json` estão nulos).
-- **Último teste validado:** 02/12/2026, noite (até L7: 480 testes de banco ×2, 3+134 de integração ×2, 133 no navegador, `verificar` e `test` completos, `db:migrar` ×2).
+- **Último teste validado:** 02/12/2026, noite (até L7: 481 testes de banco ×2, 3+134 de integração ×2, 133 no navegador, `verificar` e `test` completos, `db:migrar` ×2).
 
 ## Estado atual
 - Especificação (`docs/spec.md`, 96 critérios), identidade visual (`docs/branding.md`) e plano técnico (`docs/plano-tecnico.md`, v1.2). Detalhes e pendências: `docs/estado-atual.md`.

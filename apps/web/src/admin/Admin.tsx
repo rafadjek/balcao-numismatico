@@ -168,7 +168,7 @@ function Backup({ b }: { b: Saude['ultimo_backup'] }) {
     <div className={`adm-cota adm-cota--${nivel}`}>
       <div className="adm-cota__linha">
         <h3>Cópia completa</h3>
-        <p className="adm-cota__numero">{b.em ? dataHoraBr(b.em) : 'Sem dado'}</p>
+        <p className="adm-cota__numero">{b.em ? `${b.estado === 'falhou' ? 'última: ' : ''}${dataHoraBr(b.em)}` : 'Sem dado'}</p>
       </div>
       <p className="adm-cota__estado">
         <Icone nome={TEXTO_COTA[nivel].icone} tamanho={20} />
@@ -376,7 +376,7 @@ function Painel() {
       )}
       {s.operacao.cadastro_fechado && (
         <Aviso tom="aviso">
-          Novos cadastros fechados: há exclusão de conta esperando o diário de supressões há mais de 72 horas. Reabre sozinho quando o diário for enviado e conferido. Quem tenta se cadastrar vê só “cadastro indisponível”.
+          Novos cadastros fechados: há exclusão de conta esperando o diário de supressões há mais de 72 horas. Reabre sozinho quando o diário for enviado e conferido. Quem tenta se cadastrar vê a mensagem de serviço fora do ar.
         </Aviso>
       )}
       <CartelaConta icone="desligar" titulo="Canais" nivel={2} id="canais">

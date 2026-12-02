@@ -132,7 +132,7 @@ const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'lim
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
 const TABELAS_0120 = ['anuncio', 'item', 'foto', 'anuncio_versao', 'preco_historico', 'pausa', 'decisao', 'anuncio_evento', 'evento_seguranca', 'idempotencia', 'denuncia', 'contestacao', 'sancao', 'notificacao', 'auditoria']; // 0120 + idempotencia (0121)
 const TABELAS_0140 = ['favorito', 'interesse', 'bloqueio', 'negociacao', 'avaliacao', 'revelacao_contato'];
-const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota', 'nonce_interno', 'backup_execucao', 'operacao']; // 0150, 0160, 0161 e 0170
+const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota', 'nonce_interno', 'backup_execucao', 'operacao', 'backup_diario_lido']; // 0150, 0160, 0161 e 0170
 const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120, ...TABELAS_0140, ...TABELAS_0150]; // 0111, 0112, 0120, 0140, 0150 e 0160
 const FUNCOES_API = [
   'abrir_sessao', 'abrir_sessao_restrita', 'concluir_cadastro', 'concluir_recuperacao', 'concluir_tentativa', 'encerrar_sessao',

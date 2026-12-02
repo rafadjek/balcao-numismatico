@@ -99,6 +99,11 @@ describe('ciclo completo com pasta local', () => {
     expect(c?.estado).toBe('valido');
     if (c?.estado === 'valido') expect(c.manifesto.dump).toBeNull();
     expect((await dest.listar()).some((x) => x.nome.startsWith('dump-'))).toBe(false);
+    // destino que lista o final mas falha ao lê-lo: conjunto corrompido (trava a limpeza de fotos), nunca "incompleto"
+    const falho = Object.assign(Object.create(dest) as DestinoPasta, { ler: async () => null });
+    expect((await lerConjuntos(falho))[0]?.estado).toBe('corrompido');
+    const r2 = await executarLimpeza(deps(est, falho));
+    expect(r2.alertas).toContain('MANIFESTO_CORROMPIDO');
   });
 
   it('diário: cifrado, enviado, conferido e só então concluído', async () => {

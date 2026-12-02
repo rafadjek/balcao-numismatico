@@ -93,6 +93,8 @@ export async function lerConjuntos(destino: Destino): Promise<Conjunto[]> {
     if (!temM && !temF) { out.push({ estado: 'incompleto', ...g }); continue; }
     const m = temM ? await destino.ler(nomeDatado('manifesto', g.dia, g.exec)) : null;
     const f = temF ? await destino.ler(nomeDatado('final', g.dia, g.exec)) : null;
+    // Listado mas ilegível (falha de leitura no destino) nunca vira "incompleto": conta como corrompido e trava a limpeza de fotos.
+    if ((temM && m === null) || (temF && f === null)) { out.push({ estado: 'corrompido', ...g }); continue; }
     out.push(conferirConjunto(g.dia, g.exec, m, f, g.nomes));
   }
   return out;

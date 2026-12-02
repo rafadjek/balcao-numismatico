@@ -155,11 +155,39 @@ describe('diário de supressões', () => {
     const e = (await RI('backup_iniciar', { modo: 'diario' })).corpo.execucao_id as string;
     await adm.query(`INSERT INTO balcao.supressao (tipo, referencia, efeito) VALUES ('exclusao', $1, 'executada')`, [crypto.randomUUID()]);
     const h = 'b'.repeat(64);
+    expect((await RI('backup_diario', { execucao_id: e })).corpo.linhas).toHaveLength(1); // só o que foi entregue vira exportado
     expect((await RI('backup_concluir', { execucao_id: e, hash_remoto: 'xyz' })).status).toBe(400);
     expect((await RI('backup_concluir', { execucao_id: e, hash_remoto: h })).corpo).toEqual({ confirmado: true, marcadas: 1 });
     expect(await n(`SELECT count(*) AS n FROM balcao.supressao WHERE exportado_em IS NULL`)).toBe(1);
     expect((await RI('backup_concluir', { execucao_id: e, hash_remoto: h })).corpo.confirmado).toBe(true);
     expect((await RI('backup_concluir', { execucao_id: e, hash_remoto: 'c'.repeat(64) })).status).toBe(409);
+  });
+});
+
+describe('diário: corrida com gravação lenta (revisão do QA)', () => {
+  beforeEach(async () => {
+    await limparExecucoes();
+    await adm.query('DELETE FROM balcao.supressao');
+  });
+  it('supressão gravada antes do início mas confirmada depois da leitura não é marcada; entra no diário seguinte', async () => {
+    const outra = await conectarAdmin(banco);
+    try {
+      await outra.query('BEGIN');
+      const lenta = crypto.randomUUID();
+      await outra.query(`INSERT INTO balcao.supressao (tipo, referencia, efeito, em) VALUES ('exclusao', $1, 'executada', now() - interval '1 second')`, [lenta]);
+      const e = (await RI('backup_iniciar', { modo: 'diario' })).corpo.execucao_id as string;
+      const r = await RI('backup_diario', { execucao_id: e });
+      expect(r.corpo.linhas).toEqual([]); // ainda não confirmada
+      await outra.query('COMMIT');
+      expect((await RI('backup_concluir', { execucao_id: e, hash_remoto: 'e'.repeat(64) })).corpo).toEqual({ confirmado: true, marcadas: 0 });
+      expect((await q(`SELECT exportado_em FROM balcao.supressao WHERE referencia = $1`, [lenta]))[0]?.exportado_em).toBeNull();
+      const e2 = (await RI('backup_iniciar', { modo: 'diario' })).corpo.execucao_id as string;
+      expect((await RI('backup_diario', { execucao_id: e2 })).corpo.linhas.map((l: { metadados: { referencia: string } }) => l.metadados.referencia)).toEqual([lenta]);
+      expect((await RI('backup_concluir', { execucao_id: e2, hash_remoto: 'f'.repeat(64) })).corpo.marcadas).toBe(1);
+      expect(await n(`SELECT count(*) AS n FROM balcao.backup_diario_lido`)).toBe(0);
+    } finally {
+      await outra.end().catch(() => {});
+    }
   });
 });
 
