@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -130,13 +130,16 @@ afterAll(async () => {
 
 const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'limite_evento'];
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
-const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal'];
+const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato']; // 0111 e 0112
 const FUNCOES_API = [
   'abrir_sessao', 'abrir_sessao_restrita', 'concluir_cadastro', 'concluir_recuperacao', 'concluir_tentativa', 'encerrar_sessao',
   'iniciar_cadastro', 'iniciar_conclusao', 'marcar_cadastro_expirando', 'reautenticar_sessao', 'reservar_tentativa', 'resolver_sessao',
   'revogar_sessoes_da_conta', 'rotacionar_sessao', 'verificar_acao', 'vincular_auth_cadastro',
   // 0111
   'apagar_email_conta', 'caso_recuperacao', 'gravar_email_cifrado', 'reservar_email', 'revisao_cadastro', 'sessao_conta', 'versoes_vigentes',
+  // 0112
+  'canal_email_resultado', 'conta_atualizar', 'conta_ler', 'consentimento_registrar', 'consentimentos_listar', 'contato_definir', 'contato_remover',
+  'email_troca_confirmar', 'email_troca_pedir', 'reservar_confirmacao', 'texto_vigente',
 ];
 
 describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => {
@@ -147,7 +150,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'balcao' AND c.relkind = 'r' ORDER BY 1`);
     expect(t.map((x) => x.relname)).toEqual([...TABELAS, ...TABELAS_0111].sort());
     for (const x of t) {
-      expect([x.relname, x.dono, x.rls, x.forcada]).toEqual([x.relname, x.relname === 'conta_email' ? 'balcao_contato' : 'balcao_app', true, true]);
+      expect([x.relname, x.dono, x.rls, x.forcada]).toEqual([x.relname, ['conta_email', 'contato'].includes(x.relname) ? 'balcao_contato' : 'balcao_app', true, true]);
       expect(x.acl).not.toMatch(/service_role|anon|authenticated|(^|[{,])=/); // nada para PUBLIC nem para as três chaves
       expect(x.acl).toMatch(/balcao_backup=r\//);
     }
@@ -156,7 +159,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2);
   });
 
-  it('as 23 RPCs (16 da 0110 e 7 da 0111): dono balcao_app, SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
+  it('as 34 RPCs (16 da 0110, 7 da 0111 e 11 da 0112): dono balcao_app, SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
     const f = await q<{ esq: string; nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
       `SELECT n.nspname AS esq, p.proname AS nome, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg, pg_get_userbyid(p.proowner) AS dono,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
@@ -953,7 +956,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

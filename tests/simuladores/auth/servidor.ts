@@ -15,6 +15,7 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador & { estado:
   const usuarios = new Map<string, { id: string; senha: string }>(Object.entries(USUARIOS_FICTICIOS).map(([k, v]) => [k, { ...v }]));
   const sessoes = new Set<string>();
   const convites = new Map<string, string>();
+  const trocas = new Map<string, { id: string; novo: string }>(); // troca de e-mail: link enviado ao endereço NOVO
   const caixa: { para: string; link: string }[] = [];
   const contagem = { token: 0, logout: 0, invite: 0, apagar: 0 };
   // Comportamentos programáveis pelos testes (L2B1b). Só mudam o que o teste pede.
@@ -81,8 +82,29 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador & { estado:
       caixa.push({ para: email, link: `http://127.0.0.1/confirmar#th=${hash}&tipo=convite` });
       return responder(p.res, 200, { id });
     }
+    if (p.metodo === 'POST' && p.caminho === '/email-change') {
+      const id = String(j?.user_id ?? '');
+      const novo = String(j?.new_email ?? '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.invalid$/.test(novo) || ![...usuarios.values()].some((u) => u.id === id)) return responder(p.res, 422, { erro: 'pedido inválido' });
+      if (!usuarios.has(novo)) {
+        const hash = `th-troca-${randomUUID().replace(/-/g, '')}`;
+        trocas.set(hash, { id, novo });
+        caixa.push({ para: novo, link: `http://127.0.0.1/confirmar#th=${hash}&tipo=troca_email` });
+      }
+      return responder(p.res, 200, {}); // neutro: igual com endereço livre ou já usado
+    }
     if (p.metodo === 'POST' && p.caminho === '/verify') {
-      const id = convites.get(String(j?.token_hash ?? ''));
+      const th = String(j?.token_hash ?? '');
+      const troca = trocas.get(th);
+      if (troca) {
+        // o tipo precisa bater (link de troca nunca vale como convite ou recuperação) e o link vale uma vez
+        if (j?.type !== 'troca_email') return responder(p.res, 400, { erro: 'link inválido' });
+        trocas.delete(th);
+        for (const [k, v] of usuarios) if (v.id === troca.id) { usuarios.delete(k); usuarios.set(troca.novo, v); break; }
+        return responder(p.res, 200, { user: { id: troca.id } });
+      }
+      if (j?.type === 'troca_email') return responder(p.res, 400, { erro: 'link inválido' });
+      const id = convites.get(th);
       return id ? responder(p.res, 200, { user: { id } }) : responder(p.res, 400, { erro: 'link inválido' });
     }
     const apagar = /^\/admin\/users\/([0-9a-f-]{36})$/.exec(p.caminho);

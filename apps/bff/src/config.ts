@@ -35,7 +35,10 @@ const Esquema = z.object({
   MIDIA_HMAC_CHAVE: chave.optional(),
   // Contas (L2B1b). Formato "versão:valor", separados por vírgula; a primeira é a atual.
   EMAIL_HMAC_CHAVES: z.string().max(2000).optional(),
-  EMAIL_CIFRA_CHAVES: z.string().max(2000).optional()
+  EMAIL_CIFRA_CHAVES: z.string().max(2000).optional(),
+  // Contato (L2B1c): chaves PRÓPRIAS, separadas das do e-mail. Cifra AES-256-GCM (base64 de 32 bytes) e HMAC do telefone.
+  CONTATO_CHAVES: z.string().max(2000).optional(),
+  TELEFONE_HMAC_CHAVES: z.string().max(2000).optional()
 });
 
 export interface Config {
@@ -46,6 +49,8 @@ export interface Config {
   versao: string;
   /** Chaves das contas; ausentes = rotas de conta respondem 503. */
   contas?: { emailHmacChave: string; cifraAtual: number; cifra: Record<number, string> };
+  /** Chaves do telefone; ausentes = rotas de contato respondem 503. */
+  contato?: { cifraAtual: number; cifra: Record<number, string>; hmacAtual: number; hmac: Record<number, string> };
 }
 
 export type ResultadoConfig = { ok: true; config: Config } | { ok: false; motivo: string };
@@ -86,6 +91,15 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     const k = listaDeChaves(d.EMAIL_CIFRA_CHAVES, (v) => /^[A-Za-z0-9+/]{43}=$/.test(v)); // 32 bytes em base64
     if (!h || !k) return { ok: false, motivo: 'chaves de conta inválidas' };
     config.contas = { emailHmacChave: h.valores[h.atual] as string, cifraAtual: k.atual, cifra: k.valores };
+  }
+  if (d.CONTATO_CHAVES !== undefined || d.TELEFONE_HMAC_CHAVES !== undefined) {
+    const cf = listaDeChaves(d.CONTATO_CHAVES, (v) => /^[A-Za-z0-9+/]{43}=$/.test(v));
+    const hm = listaDeChaves(d.TELEFONE_HMAC_CHAVES, (v) => v.length >= 32 && v.length <= 256);
+    if (!cf || !hm) return { ok: false, motivo: 'chaves de contato inválidas' };
+    // chave própria: nenhum valor pode ser igual ao de outra finalidade
+    const outras = new Set([...Object.values(config.contas ? config.contas.cifra : {}), ...(config.contas ? [config.contas.emailHmacChave] : []), d.LIMITE_HMAC_CHAVE, d.TICK_HMAC]);
+    if ([...Object.values(cf.valores), ...Object.values(hm.valores)].some((v) => outras.has(v))) return { ok: false, motivo: 'chaves de contato repetidas' };
+    config.contato = { cifraAtual: cf.atual, cifra: cf.valores, hmacAtual: hm.atual, hmac: hm.valores };
   }
   return { ok: true, config };
 }

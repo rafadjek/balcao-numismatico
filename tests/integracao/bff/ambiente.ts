@@ -23,6 +23,10 @@ export const novoIp = (): string => `198.51.${100 + (seq % 100)}.${(Math.floor(M
 export const SENHA = 'senha-correta-123456';
 export const ERRADA = 'senha-errada-654321';
 
+/** Os testes antigos derrubam o Auth de propósito; o canal aberto (L2B1c) só vale quando o teste liga `canalReal`. */
+export const flags = { canalReal: false };
+let admGlobal: pg.Client | null = null;
+
 /** Banco do BFF: conexões reais como service_role (o papel do BFF), só pelas RPCs. */
 export class PoolBanco implements Banco {
   private livres: pg.Client[];
@@ -37,6 +41,7 @@ export class PoolBanco implements Banco {
     if (prox) prox(c); else this.livres.push(c);
   }
   async chamar(fn: FuncaoRpc, sessaoHash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown>): Promise<RespostaRpc> {
+    if (fn === 'reservar_email' && !flags.canalReal) await admGlobal?.query('DELETE FROM balcao.canal');
     const c = await this.pegar();
     try {
       const r = await c.query<{ r: RespostaRpc }>(`SELECT api.${fn}($1, $2::jsonb, $3::jsonb) AS r`, [sessaoHash, JSON.stringify(ctx), JSON.stringify(dados)]);
@@ -79,6 +84,7 @@ export async function montarAmbiente(): Promise<Ambiente> {
   const banco = `balcao_teste_${run}b`;
   await prepararBanco(banco);
   const adm = await conectarAdmin(banco);
+  admGlobal = adm;
   const m = await conectarMigrador(banco);
   await executar(m);
   await m.end();
@@ -91,7 +97,9 @@ export async function montarAmbiente(): Promise<Ambiente> {
     AMBIENTE: 'teste', SITE_ORIGIN: ORIGEM, LIMITE_HMAC_CHAVE: 'chave-de-teste-ip-0123456789abcdef0123456789ab',
     TICK_HMAC: 'chave-de-teste-tick-0123456789abcdef0123456789',
     EMAIL_HMAC_CHAVES: '1:chave-de-teste-email-0123456789abcdef012345678',
-    EMAIL_CIFRA_CHAVES: `1:${crypto.randomBytes(32).toString('base64')}`
+    EMAIL_CIFRA_CHAVES: `1:${crypto.randomBytes(32).toString('base64')}`,
+    CONTATO_CHAVES: `1:${crypto.randomBytes(32).toString('base64')}`,
+    TELEFONE_HMAC_CHAVES: '1:chave-de-teste-telefone-0123456789abcdef0123456'
   };
   let usados = 0;
   const post = (caminho: string, corpo: unknown) => fetch(`${simulador.url}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
@@ -119,7 +127,7 @@ export async function montarAmbiente(): Promise<Ambiente> {
       await adm.query(`UPDATE balcao.email_evento SET em = em - $1::interval`, [intervalo]);
       await adm.query(`UPDATE balcao.sessao SET criada_em = criada_em - $1::interval, usada_em = usada_em - $1::interval, reautenticada_em = reautenticada_em - $1::interval, expira_em = expira_em - $1::interval`, [intervalo]);
     },
-    async modo(mm) { await post('/__modo', mm); },
+    async modo(mm) { await post('/__modo', mm); await adm.query('DELETE FROM balcao.canal'); },
     async detalhe() { return (await (await fetch(`${simulador.url}/__detalhe`)).json()) as never; },
     async emitidos() { return ((await (await fetch(`${simulador.url}/__emitidos`)).json()) as { emitidos: string[] }).emitidos; },
     async caixa() { return ((await (await fetch(`${simulador.url}/__caixa`)).json()) as { caixa: Array<{ para: string; link: string }> }).caixa; },

@@ -6,7 +6,7 @@
 import type { Hono } from 'hono';
 import {
   CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, ContaResumo,
-  type CodigoErro
+  ContaPropria, Consentimentos, TextoVigente, TipoTexto, type CodigoErro
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
@@ -14,6 +14,7 @@ import { bytes, cifrarAes, decifrarAes, hex, hmacHex, sha256Hex } from './cripto
 import { ErroApi } from './erros.ts';
 import { ipHmac } from './ip.ts';
 import type { AuthPort, Banco, FuncaoRpc, RespostaRpc } from './portas.ts';
+import { TEXTOS_RASCUNHO } from './textos-legais.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
 import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
 import { corpoValidado } from './validar.ts';
@@ -46,7 +47,10 @@ const MENSAGENS: Partial<Record<CodigoErro, string>> = {
   NAO_ENCONTRADO: 'Não encontrado.',
   INDISPONIVEL: MSG_INDISP,
   EMAIL_INDISPONIVEL: MSG_EMAIL,
-  LIMITE_ATINGIDO: MSG_LIMITE
+  LIMITE_ATINGIDO: MSG_LIMITE,
+  REAUTENTICACAO_NECESSARIA: 'Confirme sua senha para continuar.',
+  CONTA_BANIDA: 'Esta ação não está disponível para a sua conta.',
+  CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.'
 };
 
 type App = Hono<{ Bindings: Env; Variables: Variaveis }>;
@@ -58,6 +62,11 @@ const corpoDe = (id: string): z.ZodType => {
 const texto = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const numero = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 const normalizar = (email: string): string => email.trim().toLowerCase();
+/** Máscara do telefone: prefixo de dois dígitos, asteriscos e só os 4 últimos dígitos. */
+export function mascararTelefone(e164: string): string {
+  const dig = e164.replace(/\D/g, '');
+  return `+${dig.slice(0, 2)} ${'*'.repeat(Math.max(1, dig.length - 6))} ${dig.slice(-4)}`;
+}
 
 function tokenNovo(): string {
   return hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -154,6 +163,34 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   /** E-mail em claro da conta da sessão (decifrado). */
   const emailDaConta = async (c: Contexto, v: Record<string, unknown>): Promise<string> => (await contaResumo(c, v.conta as Record<string, unknown>)).email;
 
+  /** Resultado do envio de e-mail: falha abre o canal (estado visível ao painel); sem dado pessoal; nunca derruba a rota. */
+  async function canalEmail(c: Contexto, ok: boolean): Promise<void> {
+    try {
+      await d.banco.chamar('canal_email_resultado', null, { req_id: c.get('reqId') }, ok ? { ok: true } : { ok: false, erro_codigo: 'FALHA_ENVIO' });
+    } catch {
+      d.log({ evento: 'canal_email_nao_gravado' });
+    }
+  }
+
+  /** Cifra o e-mail com a chave atual e troca no banco. O endereço novo vem do Auth, já confirmado pelo link. */
+  async function confirmarTrocaEmail(c: Contexto, ctx: Record<string, unknown>, userId: string) {
+    const k = contas(c);
+    const u = await d.auth.usuario(userId);
+    if (!u) throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+    const novo = normalizar(u.email);
+    const novoHmac = await hmacHex(k.emailHmacChave, `email-v1:${novo}`);
+    const cif = await cifrarAes(k.cifra[k.cifraAtual] as string, novo, `${userId}|email|${k.cifraAtual}`);
+    const r = await rpc('email_troca_confirmar', null, ctx, { auth_user_id: userId, novo_hmac: novoHmac, email_cifrado: cif.cifrado, nonce: cif.nonce, chave_versao: k.cifraAtual });
+    if (r.status === 400 || r.status === 409) {
+      d.log({ evento: 'troca_email_recusada', status: r.status }); // conflito de HMAC: alerta ao admin (varredura da L6B)
+      throw new ErroApi('LINK_INVALIDO', MENSAGENS.LINK_INVALIDO as string);
+    }
+    exigirOk(r, 200);
+    // O contrato de /auth/confirmar só tem a forma de NegocioPendenteRevisao: corpo neutro, SEM cookie e já vencido (nada a revisar).
+    const vig = await versoesVigentes(c);
+    return NegocioPendenteRevisao.parse({ escopo: 'recuperacao', expira_em: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), revisao: { nome: null, uf: null }, versoes_vigentes: vig });
+  }
+
   // ---------------------------------------------------------------- GET /sessao
   app.get('/api/sessao', async (c) => {
     const token = lerCookie(c);
@@ -205,11 +242,18 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     let enviado: boolean;
     if (caso === 'concluida') enviado = await d.auth.recuperar(email);
     else enviado = await convidar(c, email, texto(cad.corpo.cadastro_id) as string, texto(cad.corpo.auth_user_id) ?? null);
+    await canalEmail(c, enviado);
     await dormirAte(inicio);
     if (!enviado) throw new ErroApi('EMAIL_INDISPONIVEL', MSG_EMAIL); // o mesmo 503 para qualquer caso
     return c.json({ aceito: true }, 202);
   });
 
+  /**
+   * REGRA do canal de e-mail (recuperação e cadastro): a checagem do canal degradado é feita ANTES de classificar a conta,
+   * dentro de `reservar_email`, e vale igual para qualquer e-mail (503 neutro). Depois da classificação, a falha do envio
+   * NUNCA muda o 202 da recuperação: ela só abre o canal para os pedidos SEGUINTES. Assim a resposta de um pedido depende
+   * apenas do estado do canal quando ele chegou (ordem de chegada), nunca do tipo da conta (desconhecida, pendente ou concluída).
+   */
   app.post('/api/auth/recuperar', async (c) => {
     const inicio = Date.now();
     const k = contas(c);
@@ -220,11 +264,14 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     exigirOk(await rpc('reservar_email', null, ctx, { classe: 'recuperacao', email_hmac: emailHmac }), 200);
     const caso = exigirOk(await rpc('caso_recuperacao', null, ctx, { email_hmac: emailHmac }), 200).corpo;
     try {
-      // Falha de envio NUNCA muda o 202 (e-mail desconhecido não envia nada).
-      if (caso.caso === 'concluida') await d.auth.recuperar(email);
-      else if (caso.caso === 'pendente') await convidar(c, email, texto(caso.cadastro_id) as string, texto(caso.auth_user_id) ?? null);
+      // Falha de envio NUNCA muda o 202 (e-mail desconhecido não envia nada e, por isso, não diz nada sobre o canal).
+      let enviado: boolean | null = null;
+      if (caso.caso === 'concluida') enviado = await d.auth.recuperar(email);
+      else if (caso.caso === 'pendente') enviado = await convidar(c, email, texto(caso.cadastro_id) as string, texto(caso.auth_user_id) ?? null);
+      if (enviado !== null) await canalEmail(c, enviado);
     } catch {
       d.log({ evento: 'canal_degradado' });
+      await canalEmail(c, false);
     }
     await dormirAte(inicio);
     return c.json({ aceito: true }, 202);
@@ -233,10 +280,12 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   // ---------------------------------------------------------------- confirmar, concluir, nova senha
   app.post('/api/auth/confirmar', async (c) => {
     const b = corpoValidado(c, corpoDe('POST /auth/confirmar')) as { token_hash: string; tipo: string };
+    const ctx = await ctxDe(c);
+    exigirOk(await rpc('reservar_confirmacao', null, ctx), 200); // 10 por 15 min por IP, antes de chamar o Auth
     const link = await d.auth.verificarLink(b.token_hash, b.tipo);
     if (link.tipo === 'invalido') throw new ErroApi('LINK_INVALIDO', MENSAGENS.LINK_INVALIDO as string);
     if (link.tipo === 'indisponivel') throw new ErroApi('INDISPONIVEL', MSG_INDISP);
-    const ctx = await ctxDe(c);
+    if (b.tipo === 'troca_email') return c.json(await confirmarTrocaEmail(c, ctx, link.userId), 200);
     const token = tokenNovo();
     const hash = await sha256Hex(bytes(token));
     // o BANCO escolhe o escopo (cadastro ou recuperação); o tipo do link não decide
@@ -389,5 +438,111 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     }
     c.header('Set-Cookie', cookieSessao(novo, MAX_NORMAL_S));
     return c.json(ReautenticacaoOk.parse({ reautenticado_ate: r.corpo.reautenticado_ate, csrf: await csrfDe(novo) }), 200);
+  });
+
+  // ---------------------------------------------------------------- L2B1c: conta, contato, consentimentos, textos, troca de e-mail
+  const semConsulta = (c: Contexto): void => {
+    if ([...new URL(c.req.url).searchParams.keys()].length > 0) throw new ErroApi('VALIDACAO', MENSAGENS.VALIDACAO as string);
+  };
+  const contato = (c: Contexto) => {
+    const k = c.get('config').contato;
+    if (!k) throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+    return k;
+  };
+
+  async function contaPropria(c: Contexto, j: Record<string, unknown>): Promise<z.infer<typeof ContaPropria>> {
+    const resumo = await contaResumo(c, j);
+    const ct = j.contato as { cifrado: string; nonce: string; versao: number } | null;
+    let mascarado: string | null = null;
+    if (ct) {
+      const k = contato(c);
+      const chave = k.cifra[ct.versao];
+      const tel = chave ? await decifrarAes(chave, ct.cifrado, ct.nonce, `${resumo.id}|telefone|${ct.versao}`) : null;
+      if (!tel) {
+        d.log({ evento: 'telefone_ilegivel' });
+        throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+      }
+      mascarado = mascararTelefone(tel);
+    }
+    return ContaPropria.parse({ ...resumo, cidade: (j.cidade as string | null) ?? null, criada_em: j.criada_em, telefone_mascarado: mascarado, suspensao: null });
+  }
+
+  app.get('/api/conta', async (c) => {
+    semConsulta(c);
+    const s = await sessao(c, { csrf: false });
+    const r = exigirOk(await rpc('conta_ler', s.hash, s.ctx), 200);
+    return c.json(await contaPropria(c, r.corpo));
+  });
+
+  app.patch('/api/conta', async (c) => {
+    const b = corpoValidado(c, corpoDe('PATCH /conta')) as Record<string, unknown>; // nome e cidade passam por validarTextoPublico (A14/A37)
+    const s = await sessao(c, { csrf: true });
+    const r = exigirOk(await rpc('conta_atualizar', s.hash, s.ctx, b), 200);
+    return c.json(await contaPropria(c, r.corpo));
+  });
+
+  app.put('/api/conta/contato', async (c) => {
+    const b = corpoValidado(c, corpoDe('PUT /conta/contato')) as { telefone: string; consentimento_versao: string };
+    const k = contato(c);
+    const s = await sessao(c, { csrf: true });
+    const id = texto(s.v.conta_id) as string;
+    const cif = await cifrarAes(k.cifra[k.cifraAtual] as string, b.telefone, `${id}|telefone|${k.cifraAtual}`);
+    const hmac = await hmacHex(k.hmac[k.hmacAtual] as string, `telefone-v1:${b.telefone}`);
+    exigirOk(await rpc('contato_definir', s.hash, s.ctx, {
+      cifra: cif.cifrado, nonce: cif.nonce, chave_versao: k.cifraAtual, hmac, hmac_versao: k.hmacAtual, consentimento_versao: b.consentimento_versao
+    }), 200); // a reautenticação é exigida pelo banco
+    return c.json({ telefone_mascarado: mascararTelefone(b.telefone) }, 200);
+  });
+
+  app.delete('/api/conta/contato', async (c) => {
+    const s = await sessao(c, { csrf: true });
+    exigirOk(await rpc('contato_remover', s.hash, s.ctx), 200);
+    return c.body(null, 204);
+  });
+
+  app.get('/api/conta/consentimentos', async (c) => {
+    semConsulta(c);
+    const s = await sessao(c, { csrf: false });
+    return c.json(Consentimentos.parse(exigirOk(await rpc('consentimentos_listar', s.hash, s.ctx), 200).corpo));
+  });
+
+  app.post('/api/conta/consentimentos', async (c) => {
+    const b = corpoValidado(c, corpoDe('POST /conta/consentimentos')) as Record<string, unknown>;
+    const s = await sessao(c, { csrf: true });
+    return c.json(Consentimentos.parse(exigirOk(await rpc('consentimento_registrar', s.hash, s.ctx, b), 201).corpo), 201);
+  });
+
+  app.get('/api/textos/:tipo', async (c) => {
+    const tipo = TipoTexto.safeParse(c.req.param('tipo'));
+    if (!tipo.success) throw new ErroApi('NAO_ENCONTRADO', MENSAGENS.NAO_ENCONTRADO as string);
+    const r = await rpc('texto_vigente', null, await ctxDe(c), { tipo: tipo.data });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', MENSAGENS.NAO_ENCONTRADO as string);
+    exigirOk(r, 200);
+    const versao = texto(r.corpo.versao) as string;
+    const t = TEXTOS_RASCUNHO[tipo.data]?.[versao];
+    if (!t) throw new ErroApi('INDISPONIVEL', MSG_INDISP); // sem o conteúdo desta versão: falha fechada
+    return c.json(TextoVigente.parse({ tipo: tipo.data, versao, vigente_desde: r.corpo.vigente_desde, titulo: t.titulo, conteudo: t.conteudo }));
+  });
+
+  app.post('/api/conta/email', async (c) => {
+    const inicio = Date.now();
+    const k = contas(c);
+    const b = corpoValidado(c, corpoDe('POST /conta/email')) as { novo_email: string };
+    const s = await sessao(c, { csrf: true });
+    exigirOk(await rpc('verificar_acao', s.hash, s.ctx, { acao: 'ler', reautenticacao: true }), 200); // antes de gastar vagas
+    const novo = normalizar(b.novo_email);
+    const novoHmac = await hmacHex(k.emailHmacChave, `email-v1:${novo}`);
+    exigirOk(await rpc('reservar_email', null, s.ctx, { classe: 'reenvio', email_hmac: novoHmac, vagas: 2 }), 200);
+    const p = exigirOk(await rpc('email_troca_pedir', s.hash, s.ctx, { novo_hmac: novoHmac }), 200);
+    if (p.corpo.enviar === true) {
+      const ok = await d.auth.trocarEmail(texto(s.v.auth_user_id) as string, novo);
+      await canalEmail(c, ok);
+      if (!ok) {
+        await dormirAte(inicio);
+        throw new ErroApi('EMAIL_INDISPONIVEL', MSG_EMAIL);
+      }
+    }
+    await dormirAte(inicio); // mesma resposta e tempo com endereço livre, igual ao atual ou já usado
+    return c.json({ aceito: true }, 202);
   });
 }

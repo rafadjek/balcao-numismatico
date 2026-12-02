@@ -71,7 +71,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112']);
   const l = await abrirLogins(adm, banco, 'service_role', 24);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -130,7 +130,7 @@ describe('0111: estrutura e acesso', () => {
       `SELECT p.proname AS nome, pg_get_userbyid(p.proowner) AS dono, has_function_privilege('balcao_app', p.oid, 'EXECUTE') AS app,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg
          FROM pg_proc p WHERE p.pronamespace = 'interno'::regnamespace AND p.proname LIKE 'email\\_%' ORDER BY 1`);
-    expect(fs.map((x) => x.nome)).toEqual(['email_apagar', 'email_gravar', 'email_ler']);
+    expect(fs.map((x) => x.nome)).toEqual(['email_apagar', 'email_gravar', 'email_ler', 'email_trocar']);
     for (const x of fs) expect([x.dono, x.app, x.sr, x.definer, x.cfg]).toEqual(['balcao_contato', true, false, true, true]);
   });
 

@@ -6,7 +6,9 @@ export type FuncaoRpc =
   | 'resolver_sessao' | 'sessao_conta' | 'abrir_sessao' | 'abrir_sessao_restrita' | 'encerrar_sessao' | 'revogar_sessoes_da_conta'
   | 'reautenticar_sessao' | 'reservar_tentativa' | 'concluir_tentativa' | 'concluir_recuperacao'
   | 'iniciar_cadastro' | 'vincular_auth_cadastro' | 'iniciar_conclusao' | 'concluir_cadastro'
-  | 'versoes_vigentes' | 'revisao_cadastro' | 'reservar_email' | 'caso_recuperacao' | 'gravar_email_cifrado';
+  | 'versoes_vigentes' | 'revisao_cadastro' | 'reservar_email' | 'caso_recuperacao' | 'gravar_email_cifrado'
+  | 'verificar_acao' | 'texto_vigente' | 'conta_ler' | 'conta_atualizar' | 'consentimentos_listar' | 'consentimento_registrar'
+  | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado';
 
 /** Envelope devolvido pelas RPCs do schema api: {status, corpo}. */
 export interface RespostaRpc {
@@ -40,4 +42,6 @@ export interface AuthPort {
   verificarLink(tokenHash: string, tipo: string): Promise<ResultadoLink>;
   usuario(userId: string): Promise<{ email: string } | null>;
   definirSenha(userId: string, senha: string): Promise<boolean>;
+  /** Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. */
+  trocarEmail(userId: string, novoEmail: string): Promise<boolean>;
 }

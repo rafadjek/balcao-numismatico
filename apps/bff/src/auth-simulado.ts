@@ -72,6 +72,10 @@ export function criarAuthSimulado(base: string, op: { timeoutMs?: number } = {})
     async definirSenha(userId, senha) {
       const r = await chamar('PUT', `/admin/users/${userId}`, { password: senha });
       return r?.status === 200;
+    },
+    async trocarEmail(userId, novoEmail) {
+      const r = await chamar('POST', '/email-change', { user_id: userId, new_email: novoEmail });
+      return r?.status === 200;
     }
   };
 }

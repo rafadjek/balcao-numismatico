@@ -675,7 +675,12 @@ describe('cadastro, confirmação, conclusão e recuperação', () => {
     expect((await a.detalhe()).recuperacoes.slice(recAntes)).toEqual([conc.email]);
     const base = criarAuthSimulado(a.auth.url);
     const mudo = await a.criarBff({ auth: comAuth(base, { recuperar: async () => { throw new Error('smtp'); }, convidar: async () => null }) });
-    const m = await Promise.all([desc, pend, conc.email].map((e) => http(mudo.url, 'POST', '/api/auth/recuperar', { ip: novoIp(), corpo: { email: e } })));
+    // canal fechado e falha DURANTE o envio: 202 nos três, em sequência (o paralelo, onde a falha de um abre o canal para o outro, está em conta.test.ts)
+    const m: Resp[] = [];
+    for (const e of [desc, pend, conc.email]) {
+      await a.adm.query('DELETE FROM balcao.canal');
+      m.push(await http(mudo.url, 'POST', '/api/auth/recuperar', { ip: novoIp(), corpo: { email: e } }));
+    }
     expect(m.map((r) => r.status)).toEqual([202, 202, 202]);
     expect(mudo.log.some((l) => l.evento === 'canal_degradado')).toBe(true);
     const ip = novoIp();

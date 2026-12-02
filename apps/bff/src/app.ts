@@ -34,6 +34,14 @@ export interface OpcoesApp {
   rotasExtras?: (app: Hono<{ Bindings: Env; Variables: Variaveis }>, apoio: { ipHmac: (c: Contexto) => Promise<string> }) => void;
 }
 
+/** A38: nenhuma rota aceita telefone (ou número) como parâmetro de consulta. */
+const PARAM_TELEFONE = /^(telefone|tel|fone|phone|celular|whatsapp|numero|number|msisdn)/i;
+function recusarTelefoneNaConsulta(c: Contexto): void {
+  for (const k of new URL(c.req.url).searchParams.keys()) {
+    if (PARAM_TELEFONE.test(k)) throw new ErroApi('VALIDACAO', 'Parâmetro não aceito.');
+  }
+}
+
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -65,6 +73,7 @@ export function criarApp(op: OpcoesApp) {
       } else {
         c.set('config', cfg.config as Config);
         await protecoesDeEscrita(c);
+        recusarTelefoneNaConsulta(c);
         await next();
       }
     } catch (e) {
