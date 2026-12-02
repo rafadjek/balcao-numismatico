@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Icone, type NomeIcone } from './Icone';
 import { Link } from './Link';
+import { navegar, useConsulta } from '../roteador';
+import { useEffect, useState, type FormEvent } from 'react';
 
 /** Marca tipográfica: "balcão" minúsculo, com a janela redonda da cartela no lugar do miolo do último "o". */
 export function Marca() {
@@ -31,6 +33,48 @@ function atual(href: string, caminho: string): 'page' | undefined {
   return (href === '/' ? caminho === '/' : caminho === href || caminho.startsWith(`${href}/`)) ? 'page' : undefined;
 }
 
+/** Campo de busca da faixa azul. Na página inicial a busca troca só a URL (sem recarregar) e mantém os filtros; fora dela é um GET comum. */
+function FormBusca({ interceptar }: { interceptar: boolean }) {
+  const consulta = useConsulta();
+  const atual = new URLSearchParams(consulta).get('q') ?? '';
+  const [texto, setTexto] = useState(atual);
+  useEffect(() => setTexto(atual), [atual]);
+
+  function enviar(e: FormEvent) {
+    if (!interceptar) return;
+    e.preventDefault();
+    const p = new URLSearchParams(consulta);
+    p.delete('cursor');
+    if (texto.trim()) p.set('q', texto.trim());
+    else p.delete('q');
+    const q = p.toString();
+    navegar(q ? `/?${q}` : '/');
+  }
+
+  return (
+    <form className="busca" role="search" action="/" method="get" onSubmit={enviar}>
+      <label className="so-leitor" htmlFor="busca-principal">
+        Buscar peças
+      </label>
+      <input
+        id="busca-principal"
+        className="busca__campo"
+        type="search"
+        name="q"
+        autoComplete="off"
+        enterKeyHint="search"
+        maxLength={100}
+        placeholder="País, valor, ano ou código…"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+      />
+      <button type="submit" className="busca__botao" aria-label="Buscar">
+        <Icone nome="busca" />
+      </button>
+    </form>
+  );
+}
+
 export function Cabecalho({ caminho, faixaBusca = false }: { caminho: string; faixaBusca?: boolean }) {
   return (
     <header>
@@ -52,23 +96,7 @@ export function Cabecalho({ caminho, faixaBusca = false }: { caminho: string; fa
       {faixaBusca && (
         <div className="faixa-busca">
           <div className="pagina">
-            <form className="busca" role="search" action="/" method="get">
-              <label className="so-leitor" htmlFor="busca-principal">
-                Buscar peças
-              </label>
-              <input
-                id="busca-principal"
-                className="busca__campo"
-                type="search"
-                name="q"
-                autoComplete="off"
-                enterKeyHint="search"
-                placeholder="País, valor, ano ou código…"
-              />
-              <button type="submit" className="busca__botao" aria-label="Buscar">
-                <Icone nome="busca" />
-              </button>
-            </form>
+            <FormBusca interceptar={caminho === '/'} />
             <p className="faixa-busca__apoio">Compre e venda entre colecionadores. A negociação é direta.</p>
           </div>
         </div>

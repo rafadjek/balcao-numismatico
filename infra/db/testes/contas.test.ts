@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -130,7 +130,8 @@ afterAll(async () => {
 
 const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'limite_evento'];
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
-const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato']; // 0111 e 0112
+const TABELAS_0120 = ['anuncio', 'item', 'foto', 'anuncio_versao', 'preco_historico', 'pausa', 'decisao', 'anuncio_evento', 'evento_seguranca'];
+const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120]; // 0111, 0112 e 0120
 const FUNCOES_API = [
   'abrir_sessao', 'abrir_sessao_restrita', 'concluir_cadastro', 'concluir_recuperacao', 'concluir_tentativa', 'encerrar_sessao',
   'iniciar_cadastro', 'iniciar_conclusao', 'marcar_cadastro_expirando', 'reautenticar_sessao', 'reservar_tentativa', 'resolver_sessao',
@@ -140,7 +141,10 @@ const FUNCOES_API = [
   // 0112
   'canal_email_resultado', 'conta_atualizar', 'conta_ler', 'consentimento_registrar', 'consentimentos_listar', 'contato_definir', 'contato_remover',
   'email_troca_confirmar', 'email_troca_pedir', 'reservar_confirmacao', 'texto_vigente',
+  // 0120
+  'anuncio_criar', 'anuncio_editar', 'anuncio_preco', 'anuncio_acao', 'anuncio_dono', 'anuncios_dono', 'foto_reservar', 'foto_concluir', 'anuncios_publicos', 'anuncio_publico',
 ];
+const PUBLICAS_LEITURA = ['anuncios_publicos', 'anuncio_publico'];
 
 describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => {
   it('política da seção 5 sem violações; tabelas com dono, RLS ligada e forçada e permissões mínimas', async () => {
@@ -156,10 +160,10 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     }
     const pol = await q<{ tablename: string; roles: string }>(`SELECT tablename, roles::text AS roles FROM pg_policies WHERE schemaname = 'balcao' ORDER BY 1, 2`);
     expect(pol.every((p) => !/anon|authenticated|service_role|public/.test(p.roles))).toBe(true);
-    expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2);
+    expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2 + 3); // + leitura_sel em anuncio, item e foto
   });
 
-  it('as 34 RPCs (16 da 0110, 7 da 0111 e 11 da 0112): dono balcao_app, SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
+  it('as 44 RPCs (16 da 0110, 7 da 0111, 11 da 0112 e 10 da 0120): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
     const f = await q<{ esq: string; nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
       `SELECT n.nspname AS esq, p.proname AS nome, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg, pg_get_userbyid(p.proowner) AS dono,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
@@ -169,7 +173,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     const doApi = f.filter((x) => x.esq === 'api');
     expect(doApi.map((x) => x.nome).sort()).toEqual([...FUNCOES_API].sort());
     for (const x of doApi) {
-      expect([x.nome, x.dono, x.definer, x.sr, x.an, x.au, x.pub]).toEqual([x.nome, 'balcao_app', true, true, false, false, false]);
+      expect([x.nome, x.dono, x.definer, x.sr, x.an, x.au, x.pub]).toEqual([x.nome, PUBLICAS_LEITURA.includes(x.nome) ? 'balcao_leitura' : 'balcao_app', true, true, false, false, false]);
       expect(x.cfg).toBe(true);
     }
     for (const x of f.filter((y) => y.esq === 'interno')) {
@@ -956,7 +960,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111', '0112'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112', '0120'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

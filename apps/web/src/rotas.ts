@@ -45,3 +45,21 @@ export function acharTela(caminho: string): DefTela | null {
   const limpo = caminho === '' ? '/' : caminho;
   return TELAS.find((t) => casa(t.padrao, limpo)) ?? null;
 }
+
+/** Valores dos segmentos `:nome` do padrão, ou null se o caminho não casa. */
+export function parametros(padrao: string, caminho: string): Record<string, string> | null {
+  if (!casa(padrao, caminho)) return null;
+  const a = padrao.split('/');
+  const b = caminho.replace(/\/+$/, '').split('/');
+  const out: Record<string, string> = {};
+  a.forEach((seg, i) => {
+    if (seg.startsWith(':')) {
+      try {
+        out[seg.slice(1)] = decodeURIComponent(b[i] ?? '');
+      } catch {
+        out[seg.slice(1)] = '';
+      }
+    }
+  });
+  return out;
+}

@@ -25,3 +25,12 @@ export function navegar(para: string) {
   window.dispatchEvent(new Event(EVENTO));
   window.scrollTo(0, 0);
 }
+
+/** Parte da URL depois do "?" (a busca e os filtros vivem aqui: a URL é a fonte da verdade). */
+export function useConsulta(): string {
+  return useSyncExternalStore(
+    assinar,
+    () => window.location.search,
+    () => '',
+  );
+}

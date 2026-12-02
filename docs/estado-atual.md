@@ -30,6 +30,12 @@
 - **Verificação depois do L2 (CTO):** `ci`, `verificar`, `test`, `test:e2e`, `audit:deps`, `test:db` (298), `db:migrar` e `test:integracao` com código 0; contratos e migrações 001/002/0100 inalterados.
 
 ## Próximos passos
-- **L2B1c** (em andamento): contato cifrado, consentimentos em tabela própria, textos legais, GET/PATCH da conta, troca de e-mail com reautenticação, limite do /auth/confirmar e canal de e-mail degradado. Depois: L3B1 (anúncios) ‖ L3F (vitrine).
+- **L2B1c (contato, consentimentos, textos, conta): concluído** (02/12/2026, conferido pelo CTO). Migração 0112: contato cifrado (só `balcao_contato`), consentimento só por acréscimo, troca de e-mail, canal de e-mail e supressão. Rotas GET/PATCH /conta, contato, consentimentos, /textos/:tipo e troca de e-mail; limite do /auth/confirmar; canal de e-mail degradado (503 neutro **antes** de classificar a conta). Testes: banco 353 (3 vezes seguidas), integração 3+73 (3 vezes seguidas, depois de corrigir uma corrida no teste de recuperação).
+  - **Dúvidas registradas:** revogar termos/privacidade só registra (efeito a decidir); contrato v2 precisa de saída própria para confirmar troca de e-mail; contato sem texto legal próprio; hash de texto_legal é do marcador.
+  - **Em observação:** um erro de conexão intermitente no `test:db` logo depois do `verificar` (visto 2 vezes pelo agente; não reproduzido pelo CTO em 7 execuções).
+- **L3F-a (vitrine, detalhe e perfil): concluído** (02/12/2026, conferido pelo CTO). Início com busca, chips, filtros recolhíveis e grade; detalhe com abas anverso/reverso, lupa por toque e teclado, faixa "Vendida" e aviso de pagamento; perfil público. Vitest 11, e2e 57, axe sem violação séria; capturas olhadas pelo CTO. A home carrega ~194 kB comprimidos (o Zod dos contratos entra já na home).
+  - **Lacunas do contrato v1 (decisão do CTO: contrato v2 logo depois do L3B1a):** `TipoPeca` sem medalha/outros (a spec prevê); detalhe público sem `id` do anúncio (necessário para contato e denúncia no L5); busca sem filtro por vendedor (o perfil não lista anúncios).
+  - Ajuste visual para o L3F-b: o fundo da foto (`#D9DCE1`) fica claro demais no tema escuro.
+- **Em andamento:** L3B1a (banco dos anúncios: 0120, estados, itens, visibilidade). Depois: contrato v2, L3B1b (busca e rotas) ‖ L3F-b (formulário e meus anúncios). Fotos de verdade (L3B2) esperam a prova R1.
 - Depois: L3 a L8. **L2B2, L3B2 e L9 dependem das provas remotas R0 a R5**, que precisam de login do Rafael.
 - Pendências leves: filtro de contato (telefone de 9 dígitos por extenso, e-mail com espaços); motivo e prazo da suspensão (L4B); motivos de moderação são hipótese.

@@ -1,8 +1,7 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Casca } from './ui/Casca';
-import { EstadoVazio } from './ui/EstadoVazio';
 import { Link } from './ui/Link';
-import { acharTela } from './rotas';
+import { acharTela, parametros } from './rotas';
 import { useCaminho } from './roteador';
 
 // A vitrine só existe no desenvolvimento e na compilação de teste (`--mode vitrine`).
@@ -21,6 +20,10 @@ const TELAS_CONTA = {
 type CaminhoConta = keyof typeof TELAS_CONTA;
 const ehConta = (c: string): c is CaminhoConta => Object.prototype.hasOwnProperty.call(TELAS_CONTA, c);
 
+const Inicio = lazy(() => import('./anuncios/Inicio'));
+const Detalhe = lazy(() => import('./anuncios/Detalhe'));
+const Perfil = lazy(() => import('./anuncios/Perfil'));
+
 const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
 
 function Pendente({ titulo }: { titulo: string }) {
@@ -32,23 +35,6 @@ function Pendente({ titulo }: { titulo: string }) {
         Ir para o início
       </Link>
     </div>
-  );
-}
-
-function Inicio() {
-  return (
-    <>
-      <h1 className="so-leitor">Explorar peças</h1>
-      <EstadoVazio
-        titulo="O Balcão está sendo montado"
-        texto="Quando os primeiros anúncios forem aprovados, eles aparecem aqui."
-        acoes={
-          <Link href="/como-funciona" className="botao botao--secundario">
-            Ver como funciona
-          </Link>
-        }
-      />
-    </>
   );
 }
 
@@ -98,7 +84,25 @@ export function App() {
         <Vitrine />
       </Suspense>
     );
-  } else if (caminho === '/') corpo = <Inicio />;
+  } else if (caminho === '/') {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Inicio />
+      </Suspense>
+    );
+  } else if (parametros('/anuncio/:codigo', caminho)) {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Detalhe />
+      </Suspense>
+    );
+  } else if (parametros('/perfil/:id', caminho)) {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Perfil />
+      </Suspense>
+    );
+  }
   else if (caminho === '/manutencao') corpo = <Manutencao />;
   else if (ehConta(caminho)) {
     const Conta = TELAS_CONTA[caminho];
@@ -112,7 +116,7 @@ export function App() {
   else corpo = <NaoEncontrada />;
 
   return (
-    <Casca caminho={caminho} faixaBusca={ehVitrine}>
+    <Casca caminho={caminho} faixaBusca={ehVitrine || caminho === '/'}>
       {corpo}
     </Casca>
   );

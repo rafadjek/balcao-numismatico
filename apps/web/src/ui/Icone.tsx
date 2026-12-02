@@ -27,6 +27,14 @@ const ICONES = {
   baixar: (<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>),
   lixeira: (<><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></>),
   info: (<><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></>),
+  filtro: (<><path d="M21 4h-7" /><path d="M10 4H3" /><path d="M21 12h-9" /><path d="M8 12H3" /><path d="M21 20h-5" /><path d="M12 20H3" /><path d="M14 2v4" /><path d="M8 10v4" /><path d="M16 18v4" /></>),
+  lupaMais: (<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /><path d="M11 8v6" /><path d="M8 11h6" /></>),
+  lupaMenos: (<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /><path d="M8 11h6" /></>),
+  baixo: (<path d="m6 9 6 6 6-6" />),
+  voltar: (<><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></>),
+  fechar: (<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>),
+  marcado: (<path d="M20 6 9 17l-5-5" />),
+  semFoto: (<><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21" /></>),
 } satisfies Record<string, ReactNode>;
 
 export type NomeIcone = keyof typeof ICONES;

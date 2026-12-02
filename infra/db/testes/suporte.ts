@@ -177,6 +177,7 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
     for (const p of todos) {
       const doBalcao = r.esq === 'balcao';
       if (doBalcao && p === r.dono && (p === 'balcao_app' || p === 'balcao_contato')) continue; // dono (balcao_contato só da conta_email)
+      if (p === 'balcao_leitura' && ['balcao.anuncio', 'balcao.item', 'balcao.foto'].includes(r.rel)) continue; // leitura pública: colunas e linhas conferidas em anuncios.test.ts
       const soLeitura = doBalcao && p === 'balcao_backup' && r.kind !== 'S';
       const acessos = soLeitura ? 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER' : ACESSOS_TABELA;
       const x = (await q<{ t: boolean; k: boolean }>(
