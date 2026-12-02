@@ -297,8 +297,8 @@ export const ROTAS_M1: Rota[] = [
     nota: 'Nomes e valores de configuração (inclusive limites) ficam fora do contrato'
   }),
   rota({ m: 'POST', p: '/interno/tick', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ lote: z.number().int().min(1).max(5) }), saidas: { 200: S.ContagensTick } }),
-  rota({ m: 'POST', p: '/interno/backup/iniciar', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ modo: z.enum(['completo', 'diario', 'limpeza']) }), saidas: { 200: S.PlanoBackup } }),
-  rota({ m: 'POST', p: '/interno/backup/diario', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, cursor: Cursor.optional() }), saidas: { 200: S.LinhasDiario } }),
-  rota({ m: 'POST', p: '/interno/backup/objetos', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, ids: z.array(Id).min(1).max(100) }), saidas: { 200: S.ObjetosBackup } }),
-  rota({ m: 'POST', p: '/interno/backup/concluir', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, hash_remoto: z.string().regex(/^[0-9a-f]{64}$/) }), saidas: { 200: S.BackupConcluido } })
+  rota({ m: 'POST', p: '/interno/backup/iniciar', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ modo: z.enum(['completo', 'diario', 'limpeza']) }), saidas: { 200: S.PlanoBackup }, erros: ['CONFLITO', 'LIMITE_ATINGIDO'] }),
+  rota({ m: 'POST', p: '/interno/backup/diario', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, cursor: Cursor.optional() }), saidas: { 200: S.LinhasDiario }, erros: ['CONFLITO', 'NAO_ENCONTRADO'] }),
+  rota({ m: 'POST', p: '/interno/backup/objetos', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, ids: z.array(Id).min(1).max(100) }), saidas: { 200: S.ObjetosBackup }, erros: ['CONFLITO', 'NAO_ENCONTRADO'] }),
+  rota({ m: 'POST', p: '/interno/backup/concluir', papel: 'I', cab: ASSINADO, corpo: z.strictObject({ execucao_id: Id, hash_remoto: z.string().regex(/^[0-9a-f]{64}$/) }), saidas: { 200: S.BackupConcluido }, erros: ['CONFLITO', 'NAO_ENCONTRADO'] })
 ];

@@ -47,7 +47,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170']);
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -232,7 +232,7 @@ describe('canais e saúde (A47, F13)', () => {
     }
     expect(s.corpo.cotas.map((x: { recurso: string }) => x.recurso)).toEqual(['arquivos', 'banco', 'ia', 'trafego']);
     expect(s.corpo.backup.estado).toBe('sem_dado');
-    expect(Object.keys(s.corpo).sort()).toEqual(['backup', 'canais', 'cotas', 'exclusoes', 'fila']);
+    expect(Object.keys(s.corpo).sort()).toEqual(['backup', 'cadastro_fechado', 'canais', 'cotas', 'exclusoes', 'fila', 'prazos', 'restaurado']);
     expect(JSON.stringify(s.corpo)).not.toMatch(/token|senha|segredo|chave_api/i);
     expect((await R('admin_saude', comum.hash)).status).toBe(403);
     expect((await R('admin_saude', null)).status).toBe(401);
@@ -435,7 +435,7 @@ describe('tick interno', () => {
     expect(r2.corpo.outbox_liberadas).toBeGreaterThanOrEqual(1);
     expect(await jobDe(id)).toMatchObject({ estado: 'pendente', tentativas: 1, executor: null });
     expect(r2.corpo.atividade).toBeGreaterThan(0);
-    expect(Object.keys(r2.corpo).sort()).toEqual(['atividade', 'cadastros_a_limpar', 'canais_a_verificar', 'erros', 'exclusoes_concluidas', 'exclusoes_processadas', 'fila', 'ocupado', 'outbox_liberadas', 'retencao', 'sancoes_expiradas']);
+    expect(Object.keys(r2.corpo).sort()).toEqual(['aguardando_diario', 'atividade', 'cadastros_a_limpar', 'canais_a_verificar', 'erros', 'exclusoes_concluidas', 'exclusoes_processadas', 'fila', 'ocupado', 'outbox_liberadas', 'retencao', 'sancoes_expiradas']);
   });
 
   it('exclusão vencida avança pelo tick; dois ticks simultâneos não duplicam; negativos de entrada', async () => {

@@ -3,6 +3,7 @@ import { caminhos } from './lib/caminhos.ts';
 import { BANCO_TESTE } from './lib/destino.ts';
 import { HOST_LOCAL, lerEstado } from './lib/estado.ts';
 import { ErroRecusa } from './lib/guarda.ts';
+import { exigirDestinoRemoto, type RemotoConferido } from './lib/remoto.ts';
 
 const ESQUEMAS = ['balcao', 'interno', 'api', 'public'];
 const PAPEIS = ['anon', 'authenticated', 'service_role', 'balcao_leitura', 'balcao_app', 'balcao_contato', 'balcao_auditor', 'balcao_backup'];
@@ -41,8 +42,9 @@ export async function emSomenteLeitura<T>(c: pg.Client, fn: () => Promise<T>): P
   }
 }
 
-export async function coletar(c: pg.Client): Promise<Inventario> {
-  await exigirBancoLocal(c);
+export async function coletar(c: pg.Client, remoto?: RemotoConferido): Promise<Inventario> {
+  if (remoto) await exigirDestinoRemoto(c, remoto);
+  else await exigirBancoLocal(c);
   return emSomenteLeitura(c, () => coletarDentro(c));
 }
 

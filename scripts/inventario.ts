@@ -13,9 +13,42 @@ function lerBanco(args: string[], padrao: string): string {
     const a = args[i] as string;
     if (a === '--banco' && args[i + 1] !== undefined) banco = args[++i] as string;
     else if (a.startsWith('--banco=')) banco = a.slice('--banco='.length);
-    else throw new ErroRecusa(`opção não aceita neste lote: ${/^--?[a-z-]{1,20}$/i.test(a) ? a.split('=')[0] : '(fora do padrão)'}. Só existe --banco (o modo remoto é do L7).`);
+    else throw new ErroRecusa(`opção não aceita neste lote: ${/^--?[a-z-]{1,20}$/i.test(a) ? a.split('=')[0] : '(fora do padrão)'}. Só existe --banco (ou --remoto, com os parâmetros do plano 14).`);
   }
   return banco;
+}
+
+// Modo remoto (L7; usado só no L9): somente leitura (BEGIN READ ONLY), mesmas conferências do db:migrar, sem exigir backup.
+if (process.argv[2] === '--remoto') {
+  const { clienteRemoto, codigoSeguro, conferirRemoto, lerParametrosRemotos, lerSenhaOculta } = await import('./lib/remoto.ts');
+  const { coletar, formatar } = await import('./inventario-nucleo.ts');
+  let conferido;
+  try {
+    conferido = conferirRemoto(lerParametrosRemotos(process.argv.slice(3)), { exigirBackup: false });
+  } catch (e) {
+    console.error(e instanceof ErroRecusa ? e.message : 'RECUSADO: parâmetros inválidos.');
+    process.exit(CODIGO_SAIDA_RECUSA);
+  }
+  let senha: string;
+  try {
+    senha = await lerSenhaOculta(process.stdin, process.stdout);
+  } catch (e) {
+    console.error(e instanceof ErroRecusa ? e.message : 'RECUSADO.');
+    process.exit(CODIGO_SAIDA_RECUSA);
+  }
+  const c = clienteRemoto(conferido, senha, 'balcao_inventario');
+  senha = '';
+  try {
+    await c.connect();
+    for (const linha of formatar(await coletar(c, conferido))) console.log(linha);
+    process.exitCode = 0;
+  } catch (e) {
+    console.error(e instanceof ErroRecusa ? e.message : `ERRO: inventário remoto interrompido (código ${codigoSeguro(e)}).`);
+    process.exitCode = e instanceof ErroRecusa ? CODIGO_SAIDA_RECUSA : 1;
+  } finally {
+    await c.end().catch(() => {});
+  }
+  process.exit(process.exitCode ?? 1);
 }
 
 try {

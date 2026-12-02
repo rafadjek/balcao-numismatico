@@ -18,6 +18,7 @@ import { registrarRotasContas } from './rotas-contas.ts';
 import { registrarRotasAnuncios } from './rotas-anuncios.ts';
 import { registrarRotasModeracao } from './rotas-moderacao.ts';
 import { registrarRotasNegociacao } from './rotas-negociacao.ts';
+import { registrarRotasBackup } from './rotas-backup.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -123,6 +124,7 @@ export function criarApp(op: OpcoesApp) {
     });
     registrarRotasModeracao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasNegociacao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
+    registrarRotasBackup(app, { banco: op.banco, agora, nonces, log: op.log ?? (() => undefined) });
   }
 
   op.rotasExtras?.(app, {

@@ -23,7 +23,8 @@ export type FuncaoRpc =
  * RPCs internas (L6B2): assinatura `api.<fn>(ctx, dados)`, SEM sessão. Só o BFF as chama, depois de conferir a assinatura HMAC
  * da chamada interna (tick) ou por conta própria. O adaptador do banco usa a forma de dois argumentos para estas.
  */
-export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar'] as const;
+export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar',
+  'backup_iniciar', 'backup_diario', 'backup_objetos', 'backup_foto_conferir', 'backup_concluir'] as const;
 export type FuncaoInterna = (typeof RPC_INTERNAS)[number];
 export const ehInterna = (fn: FuncaoRpc): fn is FuncaoInterna => (RPC_INTERNAS as readonly string[]).includes(fn);
 

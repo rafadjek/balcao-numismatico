@@ -32,6 +32,7 @@ const Esquema = z.object({
   PROCESSADOR_URL: url.optional(),
   PROCESSADOR_HMAC: chave.optional(),
   BACKUP_HMAC: chave.optional(),
+  BACKUP_NOMES_HMAC: chave.optional(),
   MIDIA_HMAC_CHAVE: chave.optional(),
   // Contas (L2B1b). Formato "versão:valor", separados por vírgula; a primeira é a atual.
   EMAIL_HMAC_CHAVES: z.string().max(2000).optional(),
@@ -49,6 +50,8 @@ export interface Config {
   versao: string;
   /** Chave dos links de mídia (plano 8); ausente = links e mídia respondem 503. */
   midiaHmac?: string;
+  /** Backup (L7): assinatura das chamadas do executor e chave dos nomes das fotos no destino. Ausentes = rotas de backup 503. */
+  backup?: { hmac: string; nomesHmac: string };
   /** Chaves das contas; ausentes = rotas de conta respondem 503. */
   contas?: { emailHmacChave: string; cifraAtual: number; cifra: Record<number, string> };
   /** Chaves do telefone; ausentes = rotas de contato respondem 503. */
@@ -106,6 +109,14 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
   if (d.MIDIA_HMAC_CHAVE !== undefined) {
     if (d.MIDIA_HMAC_CHAVE === d.LIMITE_HMAC_CHAVE || d.MIDIA_HMAC_CHAVE === d.TICK_HMAC) return { ok: false, motivo: 'chave de mídia repetida' };
     config.midiaHmac = d.MIDIA_HMAC_CHAVE;
+  }
+  if (d.BACKUP_HMAC !== undefined || d.BACKUP_NOMES_HMAC !== undefined) {
+    if (!d.BACKUP_HMAC || !d.BACKUP_NOMES_HMAC) return { ok: false, motivo: 'chaves de backup incompletas' };
+    const outras = new Set([d.LIMITE_HMAC_CHAVE, d.TICK_HMAC, d.MIDIA_HMAC_CHAVE, d.BACKUP_HMAC]);
+    if (d.BACKUP_HMAC === d.LIMITE_HMAC_CHAVE || d.BACKUP_HMAC === d.TICK_HMAC || d.BACKUP_HMAC === d.MIDIA_HMAC_CHAVE || outras.has(d.BACKUP_NOMES_HMAC)) {
+      return { ok: false, motivo: 'chave de backup repetida' };
+    }
+    config.backup = { hmac: d.BACKUP_HMAC, nomesHmac: d.BACKUP_NOMES_HMAC };
   }
   return { ok: true, config };
 }

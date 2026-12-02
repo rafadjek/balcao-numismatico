@@ -1,5 +1,5 @@
 {
- "contrato_versao": 3,
+ "contrato_versao": 4,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2846,6 +2846,22 @@
      "ultimo_backup": {
       "estado": "sem_dado",
       "em": null
+     },
+     "prazos": [
+      {
+       "nome": "oauth_drive",
+       "alerta": "14",
+       "vence_em": "2026-12-12T03:00:00Z"
+      },
+      {
+       "nome": "disparo",
+       "alerta": "sem_dado",
+       "vence_em": null
+      }
+     ],
+     "operacao": {
+      "restaurado": false,
+      "cadastro_fechado": false
      }
     }
    },
@@ -3148,8 +3164,9 @@
      "objetos": [
       {
        "id": "a0000000-0000-4000-8000-000000000011",
-       "url": "https://armazenamento.exemplo.invalid/o/abc?assinatura=zzz",
-       "expira_em": "2026-12-01T15:00:00Z"
+       "url": "https://balcao.exemplo.invalid/midia/a0000000-0000-4000-8000-000000000011/1600?e=1764601260&a=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE&k=b",
+       "expira_em": "2026-12-01T15:00:00Z",
+       "nome": "4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f"
       }
      ]
     }

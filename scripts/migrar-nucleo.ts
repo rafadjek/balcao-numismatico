@@ -5,6 +5,7 @@ import type pg from 'pg';
 import { analisarSql } from './lib/analisar-sql.ts';
 import { RAIZ_PROJETO, caminhos } from './lib/caminhos.ts';
 import { BANCO_TESTE } from './lib/destino.ts';
+import { exigirDestinoRemoto, type RemotoConferido } from './lib/remoto.ts';
 import { HOST_LOCAL, lerEstado } from './lib/estado.ts';
 
 /** Papel de migração local: LOGIN e CREATEROLE, nunca superusuário. */
@@ -86,6 +87,8 @@ export interface OpcoesExecucao {
   lockTimeoutMs?: number;
   statementTimeoutMs?: number;
   log?: (mensagem: string) => void;
+  /** Modo remoto (L7, usado só no L9): conferido por scripts/lib/remoto.ts. Sem ele, só o banco local de teste. */
+  remoto?: RemotoConferido;
 }
 
 export interface ResultadoExecucao {
@@ -220,7 +223,8 @@ export async function executar(c: pg.Client, o: OpcoesExecucao = {}): Promise<Re
   const lockMs = inteiroPositivo(o.lockTimeoutMs ?? 10_000, 'lock_timeout');
   const stmtMs = inteiroPositivo(o.statementTimeoutMs ?? 120_000, 'statement_timeout');
   const espera = inteiroPositivo(o.esperaTravaMs ?? 60_000, 'espera');
-  await exigirDestinoLocal(c);
+  if (o.remoto) await exigirDestinoRemoto(c, o.remoto);
+  else await exigirDestinoLocal(c);
   const arquivos = lerMigracoes(o.dir ?? DIR_MIGRACOES);
   for (const a of arquivos) exigirSemControleDeTransacao(a);
   const esperouMs = await obterTrava(c, espera);

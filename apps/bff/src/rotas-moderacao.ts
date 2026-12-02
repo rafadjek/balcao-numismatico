@@ -101,6 +101,15 @@ export function textoNotificacao(tipo: string, dados: Obj): { titulo: string; te
   }
 }
 
+/** Último backup completo (0170): "ok" só se o banco disser ok com data; qualquer outra coisa vira "falhou" ou "sem_dado". */
+function ultimoBackup(b: unknown): { estado: 'ok' | 'falhou' | 'sem_dado'; em: string | null } {
+  const o = (b ?? {}) as Record<string, unknown>;
+  const em = typeof o.em === 'string' ? o.em : null;
+  if (o.estado === 'ok' && em) return { estado: 'ok', em };
+  if (o.estado === 'falhou') return { estado: 'falhou', em };
+  return { estado: 'sem_dado', em: null };
+}
+
 export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
   const rpc = async (fn: FuncaoRpc, hash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown> = {}): Promise<RespostaRpc> => {
     try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
@@ -259,7 +268,13 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     const cota = (rec: string): number | null => percentual((r.cotas as Obj[]).find((x) => x.recurso === rec)?.percentual);
     return c.json(SaudeAdmin.parse({
       canais, uso: { banco_percentual: cota('banco'), arquivos_percentual: cota('arquivos') },
-      ultimo_backup: { estado: 'sem_dado', em: null } // backup é do L7: até lá, nunca "ok"
+      ultimo_backup: ultimoBackup(r.backup),
+      prazos: ['oauth_drive', 'disparo'].map((nome) => {
+        const p = (Array.isArray(r.prazos) ? (r.prazos as Obj[]) : []).find((x) => x.nome === nome);
+        const alerta = typeof p?.alerta === 'string' && ['ok', '30', '14', '7', '1', 'vencido', 'sem_dado'].includes(p.alerta) ? p.alerta : 'sem_dado';
+        return { nome, alerta, vence_em: alerta !== 'sem_dado' && typeof p?.vence_em === 'string' ? p.vence_em : null };
+      }),
+      operacao: { restaurado: r.restaurado === true, cadastro_fechado: r.cadastro_fechado === true }
     }));
   });
   app.patch('/api/admin/canais/:nome', async (c) => {

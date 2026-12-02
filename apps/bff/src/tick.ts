@@ -27,7 +27,7 @@ export function contagensDoBanco(corpo: Record<string, unknown>): Record<string,
     const n = inteiro(v);
     if (n !== null && CHAVE.test(chave)) out[chave] = n;
   };
-  for (const k of ['outbox_liberadas', 'sancoes_expiradas', 'exclusoes_processadas', 'exclusoes_concluidas', 'canais_a_verificar', 'cadastros_a_limpar']) por(k, corpo[k]);
+  for (const k of ['outbox_liberadas', 'sancoes_expiradas', 'exclusoes_processadas', 'exclusoes_concluidas', 'canais_a_verificar', 'cadastros_a_limpar', 'aguardando_diario']) por(k, corpo[k]);
   const fila = corpo.fila as Record<string, unknown> | undefined;
   if (fila && typeof fila === 'object') for (const k of ['pendentes', 'falhou', 'incertas']) por(`fila_${k}`, fila[k]);
   const ret = corpo.retencao as Record<string, unknown> | undefined;
@@ -70,6 +70,8 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
   if (r.status !== 200) throw new ErroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
   // Outro tick está rodando (trava consultiva): este volta sem fazer nada, nem os passos de fora do banco.
   if (r.corpo.ocupado === true) return { ocupado: 1 };
+  // Banco restaurado (L7): nenhum job roda, nem os de fora do banco (Auth, Storage), até o CTO conferir e liberar.
+  if (r.corpo.restaurado === true) return { ocupado: 0, restaurado: 1 };
   const contagens: Record<string, number> = { ocupado: 0, ...contagensDoBanco(r.corpo) };
   if (d.auth) {
     try {

@@ -197,10 +197,18 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     if (!v.ok) return nao(403); // assinatura inválida, vencida, ou link de rascunho sem a mesma sessão
     // 1) assinatura conferida; 2) visibilidade no banco (sem resposta do banco: 503); só depois o cache
     let r: RespostaRpc;
-    try { r = await d.banco.chamar('midia_conferir', v.k === 'd' ? sessao : null, await ctxDe(c), { ids: [id] }); } catch { return nao(503); }
-    if (r.status !== 200) return nao(r.status === 429 ? 503 : 503);
-    const item = (r.corpo.itens as Obj[]).find((x) => x.id === id);
-    if (!item || (v.k === 'p' ? !item.publica : !item.dono)) return nao(404);
+    if (v.k === 'b') {
+      // Backup (L7): só o tamanho 1600, só foto ativa e só enquanto há backup completo em andamento. Nunca vai para o cache.
+      if (tam !== '1600' || !c.get('config').backup) return nao(404);
+      try { r = await d.banco.chamar('backup_foto_conferir', null, await ctxDe(c), { id }); } catch { return nao(503); }
+      if (r.status !== 200) return nao(503);
+      if (r.corpo.ativa !== true || r.corpo.em_andamento !== true) return nao(404);
+    } else {
+      try { r = await d.banco.chamar('midia_conferir', v.k === 'd' ? sessao : null, await ctxDe(c), { ids: [id] }); } catch { return nao(503); }
+      if (r.status !== 200) return nao(r.status === 429 ? 503 : 503);
+      const item = (r.corpo.itens as Obj[]).find((x) => x.id === id);
+      if (!item || (v.k === 'p' ? !item.publica : !item.dono)) return nao(404);
+    }
     if (!d.armazenamento) return nao(503);
     const chaveObj = `${id}/${tam}.webp`;
     let dados: Uint8Array<ArrayBuffer> | null | 'erro';

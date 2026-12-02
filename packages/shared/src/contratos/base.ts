@@ -9,7 +9,7 @@ import type { CodigoRecusa } from '../dominio';
 import { PRECO_MINIMO_CENTAVOS } from '../formatos';
 import { validarTextoPublico } from '../texto';
 
-export const CONTRATO_VERSAO = 3;
+export const CONTRATO_VERSAO = 4;
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',

@@ -1,0 +1,5 @@
+{
+  "_leia": "Projeto Supabase de produção esperado pelo modo remoto (plano 14). Fica nulo até o L9: com nulo, db:migrar --remoto e db:inventario --remoto recusam tudo. Só o CTO preenche, num commit próprio, depois da R0.",
+  "ref": null,
+  "host": null
+}

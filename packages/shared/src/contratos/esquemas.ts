@@ -272,7 +272,14 @@ export const Auditoria = pagina(
 export const SaudeAdmin = z.strictObject({
   canais: z.array(z.strictObject({ nome: Canal, estado: EstadoCanal })).max(10),
   uso: z.strictObject({ banco_percentual: z.number().min(0).max(100).nullable(), arquivos_percentual: z.number().min(0).max(100).nullable() }),
-  ultimo_backup: z.strictObject({ estado: z.enum(['ok', 'falhou', 'sem_dado']), em: Instante.nullable() })
+  ultimo_backup: z.strictObject({ estado: z.enum(['ok', 'falhou', 'sem_dado']), em: Instante.nullable() }),
+  /** v4 (L7): prazos das credenciais do backup (aviso 30/14/7/1 dias; sem data = sem_dado) e estado da operação. */
+  prazos: z.array(z.strictObject({
+    nome: z.enum(['oauth_drive', 'disparo']),
+    alerta: z.enum(['ok', '30', '14', '7', '1', 'vencido', 'sem_dado']),
+    vence_em: Instante.nullable()
+  })).max(5),
+  operacao: z.strictObject({ restaurado: z.boolean(), cadastro_fechado: z.boolean() })
 });
 export const PapelAdmin = z.enum(['moderador', 'admin']);
 export const PapelConcedido = z.strictObject({ conta_id: Id, papel: PapelAdmin, concedido: z.boolean(), concedido_em: Instante.nullable() });
@@ -288,7 +295,8 @@ export const LinhasDiario = z.strictObject({
   proximo_cursor: Cursor.nullable()
 });
 export const ObjetosBackup = z.strictObject({
-  objetos: z.array(z.strictObject({ id: Id, url: z.string().url().max(500), expira_em: Instante })).max(100)
+  /** v4 (L7): `nome` = HMAC(BACKUP_NOMES_HMAC, id + tamanho), calculado só no BFF; é o nome da cópia no destino. */
+  objetos: z.array(z.strictObject({ id: Id, nome: z.string().regex(/^[0-9a-f]{64}$/), url: z.string().url().max(500), expira_em: Instante })).max(100)
 });
 export const BackupConcluido = z.strictObject({ confirmado: z.boolean() });
 export { Cursor };

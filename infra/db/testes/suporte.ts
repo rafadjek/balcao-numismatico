@@ -168,7 +168,7 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
     if (pub.length) v.push(`schema ${s}: PUBLIC tem ACL`);
   }
   // relações: nenhum papel da aplicação tem acesso, salvo o previsto para as tabelas de M1 (schema balcao):
-  // balcao_app = dono (acesso total pelo dono; o mínimo é conferido em contas.test.ts); balcao_backup = só SELECT.
+  // balcao_app = dono (acesso total pelo dono; o mínimo é conferido em contas.test.ts); balcao_backup = só SELECT (tabelas e, desde a 0170, sequências).
   const rels = await q<{ rel: string; esq: string; oid: number; dono: string; kind: string }>(
     `SELECT n.nspname || '.' || c.relname AS rel, n.nspname AS esq, c.oid::int AS oid, pg_get_userbyid(c.relowner) AS dono, c.relkind AS kind
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -181,7 +181,7 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
       const soLeitura = doBalcao && p === 'balcao_backup' && r.kind !== 'S';
       const acessos = soLeitura ? 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER' : ACESSOS_TABELA;
       const x = (await q<{ t: boolean; k: boolean }>(
-        `SELECT CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1, c.oid, 'USAGE,SELECT,UPDATE') ELSE has_table_privilege($1, c.oid, '${acessos}') END AS t,
+        `SELECT CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1, c.oid, '${doBalcao && p === 'balcao_backup' ? 'USAGE,UPDATE' : 'USAGE,SELECT,UPDATE'}') ELSE has_table_privilege($1, c.oid, '${acessos}') END AS t,
                 EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND c.relkind <> 'S'
                          AND has_column_privilege($1, c.oid, a.attnum, '${soLeitura ? 'INSERT,UPDATE,REFERENCES' : 'SELECT,INSERT,UPDATE,REFERENCES'}')) AS k
            FROM pg_class c WHERE c.oid = $2`, [p, r.oid]))[0];

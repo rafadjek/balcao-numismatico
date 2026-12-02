@@ -1,9 +1,11 @@
 /**
  * Worker agendador (plano D7): SEM rota pública (workers_dev=false). `scheduled` faz POST {BFF_URL}/api/interno/tick com HMAC;
- * o BFF já executa o tick (L6B2). O cron (a cada minuto) só é ligado na publicação (L9): até lá fica comentado no exemplo.
+ * o BFF já executa o tick (L6B2). Depois, se houver GITHUB_DISPATCH_TOKEN, decide se dispara o backup.yml (L7, plano 12).
+ * O cron (a cada minuto) só é ligado na publicação (L9): até lá fica comentado no exemplo.
  */
 import { z } from 'zod';
 import { assinarChamada } from './assinatura.ts';
+import { decidirDisparo, dispararBackup } from './backup.ts';
 
 export const CAMINHO_TICK = '/api/interno/tick';
 
@@ -23,6 +25,8 @@ const Env = z.object({
 export interface ResultadoTick {
   ok: boolean;
   status: number | null;
+  /** Contagens devolvidas pelo BFF (só números). */
+  contagens?: Record<string, number>;
 }
 
 export async function executarTick(
@@ -41,16 +45,25 @@ export async function executarTick(
       redirect: 'error',
       signal: AbortSignal.timeout(opc.timeoutMs ?? 10_000)
     });
-    await r.arrayBuffer().catch(() => undefined);
-    return { ok: r.status === 200, status: r.status };
+    let contagens: Record<string, number> | undefined;
+    try {
+      const j = (await r.json()) as { contagens?: unknown };
+      if (j && typeof j.contagens === 'object' && j.contagens !== null) {
+        contagens = Object.fromEntries(Object.entries(j.contagens).filter(([k, v]) => /^[a-z_]{2,40}$/.test(k) && Number.isInteger(v))) as Record<string, number>;
+      }
+    } catch { /* sem corpo JSON */ }
+    return { ok: r.status === 200, status: r.status, ...(contagens ? { contagens } : {}) };
   } catch {
     return { ok: false, status: null };
   }
 }
 
 export default {
-  async scheduled(_evento: unknown, env: Record<string, unknown>): Promise<void> {
-    await executarTick(env);
+  async scheduled(evento: { scheduledTime?: number } | undefined, env: Record<string, unknown>): Promise<void> {
+    const agora = evento?.scheduledTime ?? Date.now();
+    const t = await executarTick(env, { agora });
+    const modos = decidirDisparo(new Date(agora), t.ok ? (t.contagens?.aguardando_diario ?? 0) : 0);
+    if (modos) await dispararBackup(env, modos);
   },
   /** Sem rota pública: qualquer requisição recebe o mesmo 404. */
   fetch(): Response {
