@@ -1,7 +1,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { binarios, caminhos, mesmoCaminho } from './caminhos.ts';
+import { VARIAVEL_BASE_EFEMERA, binarios, caminhos, mesmoCaminho } from './caminhos.ts';
 import type { Binarios, Caminhos } from './caminhos.ts';
 import { criarClienteLocal } from './conexao.ts';
 import { HOST_LOCAL, USUARIO_ADMIN, garantirSenha, gravarEstado, lerEstado, removerEstado } from './estado.ts';
@@ -115,17 +115,19 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
     }
 
     const porta = await portaLivre(HOST_LOCAL);
-    // Windows: o postmaster NÃO pode ser filho direto de um processo sem console (detached). Assim cada backend aloca
-    // um console próprio e o Windows Terminal (terminal padrão) adota ~80 deles numa rajada: o terminal cai e os
-    // postgres.exe saem com 0xC000013A. Dentro de um cmd.exe (detached, fora do job do chamador) o postmaster recebe
-    // UM console oculto e todos os filhos o herdam.
+    // Windows: um processo `detached` nasce SEM console (DETACHED_PROCESS); aí cada backend do Postgres aloca o seu
+    // e o Windows Terminal (terminal padrão) abre uma janela/aba para cada um (centenas de janelas; quedas 0xC000013A).
+    // Correção (CTO, 02/12/2026): na rodada de teste efêmera (test:db/test:integracao), o servidor vive só durante a
+    // rodada, então NÃO é detached: com windowsHide o cmd.exe recebe UM console sem janela (CREATE_NO_WINDOW) e o
+    // postmaster e todos os backends o herdam. O pg:iniciar manual precisa sobreviver ao comando e continua detached.
+    const efemero = Boolean(process.env[VARIAVEL_BASE_EFEMERA]);
     const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=log -c logging_collector=on -c log_directory="${c.base}" -c log_filename=postgres.log -c log_rotation_age=0 -c log_rotation_size=0`;
     const pidArq = path.join(c.dados, 'postmaster.pid');
     fs.rmSync(pidArq, { force: true });
     const filho = spawn(
       process.env.ComSpec ?? 'cmd.exe',
       ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}.stderr" 2>&1"`],
-      { env: ambienteMinimo(bin), detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
+      { env: ambienteMinimo(bin), detached: !efemero, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
     );
     filho.unref();
     if (filho.pid === undefined) throw new Error('não foi possível iniciar o Postgres.');

@@ -136,17 +136,27 @@ describe('ver contato: 20 por dia de Brasília, tudo registrado (A06)', () => {
     await adm.query(`DROP SCHEMA IF EXISTS teste_nt CASCADE`);
     await adm.query(`CREATE SCHEMA teste_nt`);
     await adm.query(`CREATE TABLE teste_nt.rev (conta uuid NOT NULL, em timestamptz NOT NULL DEFAULT clock_timestamp())`);
+    // Barreira determinística: todas contam ANTES de qualquer insert (cada uma espera o lock de teste que o adm segura até as 25 chegarem).
     await adm.query(`CREATE FUNCTION teste_nt.revelar(p uuid) RETURNS boolean LANGUAGE plpgsql AS $f$
       DECLARE v integer; BEGIN
-        SELECT count(*) INTO v FROM teste_nt.rev WHERE conta = p; PERFORM pg_sleep(0.05);
+        SELECT count(*) INTO v FROM teste_nt.rev WHERE conta = p;
+        PERFORM pg_advisory_lock_shared(740141); PERFORM pg_advisory_unlock_shared(740141);
         IF v >= 20 THEN RETURN false; END IF; INSERT INTO teste_nt.rev (conta) VALUES (p); RETURN true; END $f$`);
     const conta = crypto.randomUUID();
     const banco = (await q<{ d: string }>(`SELECT current_database() AS d`))[0]!.d;
-    const ext = await Promise.all(Array.from({ length: 25 }, async () => {
-      const c = await conectarAdmin(banco);
-      try { return (await c.query<{ r: boolean }>(`SELECT teste_nt.revelar($1) AS r`, [conta])).rows[0]!.r; } finally { await c.end(); }
-    }));
-    expect(ext.filter(Boolean).length).toBeGreaterThan(20);
+    const cs = await Promise.all(Array.from({ length: 25 }, () => conectarAdmin(banco)));
+    await adm.query(`SELECT pg_advisory_lock(740141)`);
+    let ext: boolean[];
+    try {
+      const pend = cs.map(async (c) => (await c.query<{ r: boolean }>(`SELECT teste_nt.revelar($1) AS r`, [conta])).rows[0]!.r);
+      for (let i = 0; i < 400 && (await n(`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 740141 AND NOT granted`)) < 25; i++) await new Promise((r) => setTimeout(r, 50));
+      expect(await n(`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 740141 AND NOT granted`)).toBe(25);
+      await adm.query(`SELECT pg_advisory_unlock(740141)`);
+      ext = await Promise.all(pend);
+    } finally {
+      await Promise.all(cs.map((c) => c.end().catch(() => {})));
+    }
+    expect(ext.filter(Boolean).length).toBe(25);   // todas contaram 0 antes de inserir: sem a trava, passa de 20 sempre
     await adm.query(`DROP SCHEMA teste_nt CASCADE`);
   }, 60_000);
 

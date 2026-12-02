@@ -18,13 +18,15 @@ const PROIBIDOS: ReadonlyArray<{ nome: string; re: RegExp }> = [
 ];
 
 /**
- * Exceções explícitas: o único texto permitido é o texto legal que NEGA a garantia.
+ * Exceções explícitas: o texto legal que NEGA a garantia e, por decisão do CTO (02/12/2026), o link
+ * externo montado SÓ DEPOIS da revelação de contato (A05/A06 proíbem wa.me antes da revelação, não depois).
  * Cada item libera um termo (nome da regra) só quando a linha contém o trecho exato.
  */
 export const EXCECOES_TEXTO_LEGAL: ReadonlyArray<{ regra: string; trecho: string }> = [
   { regra: 'autentico', trecho: 'não garante a autenticidade' },
   { regra: 'autentico', trecho: 'não atesta que a peça seja autêntica' },
   { regra: 'selo-verificado', trecho: 'não verificamos a peça' },
+  { regra: 'wa-me', trecho: 'link_externo: `https://wa.me/${tel.replace(' },
 ];
 
 const ALVOS = /^apps\/(web|bff)\/(dist|src)\//;
