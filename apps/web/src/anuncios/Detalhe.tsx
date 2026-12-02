@@ -15,24 +15,10 @@ import { Favoritar } from '../negocio/Favoritar';
 import { Interesse } from '../negocio/Interesse';
 import { Reputacao } from '../negocio/Reputacao';
 import { useVisao, type Visao } from '../negocio/util';
-import { ehNaoEncontrado, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
+import { ehNaoEncontrado, ROTULO_CAMPO, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
 
 type Tipos = z.infer<typeof TiposPeca>;
 
-/** Rótulos de reserva, para campos que o catálogo de tipos não descreve. */
-const ROTULO_CAMPO: Record<string, string> = {
-  pais: 'País',
-  periodo: 'Período',
-  denominacao: 'Denominação',
-  ano: 'Ano',
-  material: 'Material',
-  conservacao: 'Conservação',
-  peso: 'Peso',
-  diametro: 'Diâmetro',
-  espessura: 'Espessura',
-  largura: 'Largura',
-  altura: 'Altura',
-};
 const UNIDADE_CAMPO: Record<string, string> = { peso: 'g', diametro: 'mm', espessura: 'mm', largura: 'mm', altura: 'mm' };
 const SEM_MILHAR = new Set(['ano']);
 

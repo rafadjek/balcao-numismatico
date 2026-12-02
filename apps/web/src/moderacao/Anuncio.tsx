@@ -9,6 +9,7 @@ import { dataHoraBr, useEnvio, type Falha } from '../conta/comum';
 import { AvisoMod, resultadoDe, type Decisao, type DetalheAnuncio } from './base';
 import { PainelSancao } from './Sancao';
 import { ITENS_CHECKLIST, MOTIVOS, PAUSAS_BLOQUEANTES, PAUSAS_CONFIRMAVEIS, TEXTO_PAUSA, type ChaveChecklist } from './regras';
+import { ROTULO_CAMPO } from '../anuncios/dados';
 import type { PropsCaso } from './Casos';
 
 /** Canal pelo qual o anúncio foi criado. */
@@ -18,7 +19,7 @@ const PAPEL_FOTO: Record<string, string> = { anverso: 'Frente', reverso: 'Verso'
 const ESTADO: Record<string, string> = { rascunho: 'rascunho', pendente: 'em análise', ativo: 'ativo', recusado: 'recusado', pausado: 'pausado', vendido: 'vendido', removido: 'removido' };
 const VAZIO = { fotos: false, texto: false, itens_proibidos: false, replica: false, sem_contato: false } satisfies Record<ChaveChecklist, boolean>;
 
-const rotuloCampo = (k: string) => k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
+const rotuloCampo = (k: string) => ROTULO_CAMPO[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
 
 export function CasoAnuncio({ d, eu, aoDecidir, aoConflito, aoRecarregar }: PropsCaso<DetalheAnuncio> & { aoRecarregar: (mensagem: string) => void }) {
   const a = d.anuncio;

@@ -41,6 +41,20 @@ export function ehNaoEncontrado(e: ErroApi): boolean {
   return e.tipo === 'validacao' || (e.tipo === 'api' && (e.status === 404 || e.codigo === 'NAO_ENCONTRADO'));
 }
 
+/** Rótulos de reserva dos campos da peça, para o que o catálogo de tipos não descreve (detalhe e moderação). */
+export const ROTULO_CAMPO: Record<string, string> = {
+  pais: 'País',
+  periodo: 'Período',
+  denominacao: 'Denominação',
+  ano: 'Ano',
+  material: 'Material',
+  conservacao: 'Conservação',
+  peso: 'Peso',
+  diametro: 'Diâmetro',
+  espessura: 'Espessura',
+  largura: 'Largura',
+  altura: 'Altura',
+};
 export const ROTULO_CONSERVACAO: Record<string, string> = {
   FDC: 'FDC, flor de cunho',
   SOB: 'SOB, soberba',

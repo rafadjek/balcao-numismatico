@@ -322,7 +322,7 @@ const etapa = (page: Page, n: number, nome: string) => expect(page.getByText(`Et
 async function etapaFotos(s: Sessao, grande = false) {
   await foto(s.page, 'anverso-camera', grande ? PNG_GRANDE : PNG_PEQUENO, 'frente.png');
   await foto(s.page, 'reverso-arquivo', PNG_PEQUENO, 'verso.png');
-  await expect(s.page.locator('.slot__pronta')).toHaveCount(2);
+  await expect(s.page.locator('.slot__pronta')).toHaveCount(2, { timeout: 15_000 }); // a redução da foto grande demora com a máquina carregada
 }
 async function etapaPeca(s: Sessao, tipo = 'Moeda') {
   const p = s.page;

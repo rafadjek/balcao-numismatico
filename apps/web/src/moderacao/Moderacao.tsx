@@ -5,7 +5,7 @@ import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { navegar, useConsulta } from '../roteador';
 import { ErroCarga, PedeEntrar, carregarApi, traduzirErro, useSessao, type Falha } from '../conta/comum';
-import { curto, type Detalhe, type Sessao } from './base';
+import { curto, useReservaBarraDecisao, type Detalhe, type Sessao } from './base';
 import { CasoAnuncio } from './Anuncio';
 import { CasoContestacao, CasoDenuncia } from './Casos';
 import { AbaSancoes } from './Sancoes';
@@ -152,6 +152,8 @@ function Painel({ sessao }: { sessao: Sessao }) {
   const [releitura, setReleitura] = useState('');
   const titulo = useRef<HTMLHeadingElement>(null);
   const focarDetalhe = useRef(false);
+  const painel = useRef<HTMLElement>(null);
+  useReservaBarraDecisao(painel);
   const [det, setDet] = useState<{ fase: 'carregando' } | { fase: 'erro'; falha: Falha; sumiu: boolean } | { fase: 'ok'; d: Detalhe }>({ fase: 'carregando' });
   const [nDet, setNDet] = useState(0);
 
@@ -284,7 +286,7 @@ function Painel({ sessao }: { sessao: Sessao }) {
           )}
         </nav>
 
-        <section className="mod-painel" aria-label="Caso aberto">
+        <section ref={painel} className="mod-painel" aria-label="Caso aberto">
           <button type="button" className="botao-texto mod-voltar" onClick={() => ir(aba)}>
             <Icone nome="voltar" tamanho={18} /> Voltar à fila
           </button>

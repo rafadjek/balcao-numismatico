@@ -53,7 +53,7 @@ export default function Concluir() {
     // A conclusão cria a conta, mas a sessão continua restrita ao cadastro: a tela entra com a senha recém-criada.
     let entrou = false;
     const r = await executar(async (api) => {
-      const fim = await api.chamar('POST /auth/concluir', { corpo: { nome: nome.trim(), uf, senha, aceites: c.versoes, maioridade: true } });
+      const fim = await api.chamar<{ conta: { email: string } }>('POST /auth/concluir', { corpo: { nome: nome.trim(), uf, senha, aceites: c.versoes, maioridade: true } });
       if (fim.ok) entrou = (await api.chamar('POST /auth/login', { corpo: { email: fim.dados.conta.email, senha } })).ok;
       return fim;
     });

@@ -72,7 +72,6 @@ async function abrir(largura: number, nome: string, ip: string): Promise<Pessoa>
   const erros: string[] = [];
   page.on('pageerror', (e) => erros.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
-  page.on('response', async (r) => { if (r.url().includes('/api/')) console.log('RESP', r.request().method(), r.url().replace(web, ''), r.status(), (await r.allHeaders())['set-cookie'] ?? '', r.status() >= 400 ? `${r.request().postData() ?? ''} => ${await r.text().catch(() => '')}` : ''); });
   page.on('dialog', (d) => { erros.push(`diálogo inesperado: ${d.message()}`); void d.dismiss(); });
   return { nome, email: `pessoa-${Date.now().toString(36)}-${++seq}@exemplo.invalid`, page, ctx, erros };
 }
@@ -204,6 +203,7 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     await conferir(mod, '04-moderacao-fila', largura, axeAchados);
     await caso.click();
     await expect(p.getByRole('heading', { name: titulo }).first()).toBeVisible();
+    for (const r of ['País', 'Denominação', 'Material']) await expect(p.locator('.mod-detalhe dt', { hasText: r }).first()).toBeVisible();
     // fotos reais (medidas do servidor): principal e miniaturas quadradas, nada esticado
     for (const img of await p.locator('.mod-foto img, .mod-miniatura img').all()) {
       const c = await img.boundingBox();
@@ -328,11 +328,13 @@ async function anuncioPendente(vend: Pessoa, titulo: string, cor: [number, numbe
 /** O elemento está visível e não fica por baixo de uma barra fixa (o ponto central é dele). */
 async function naoEscondido(p: Page, l: ReturnType<Page['getByRole']>): Promise<void> {
   await l.focus();
-  expect(await l.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const alvo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && (alvo === el || el.contains(alvo));
-  })).toBe(true);
+  const r = await l.evaluate((el) => {
+    const c = el.getBoundingClientRect();
+    const alvo = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+    const ok = c.height > 0 && c.top >= 0 && c.bottom <= window.innerHeight && (alvo === el || el.contains(alvo));
+    return ok ? 'ok' : `topo ${Math.round(c.top)} base ${Math.round(c.bottom)} janela ${window.innerHeight} coberto por ${alvo?.tagName}.${alvo?.className}`;
+  });
+  expect(r, await l.getAttribute('aria-label') ?? '').toBe('ok');
 }
 
 test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)', async () => {
@@ -359,7 +361,7 @@ test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)
     await expect(p.getByRole('heading', { name: /Moeda 500 réis 1936/ }).first()).toBeVisible();
     await conferir(m, '21-moderacao-caso', largura, achados);
     await p.screenshot({ path: `${CAPTURAS}/21-moderacao-caso-tela-${largura}.png` });
-    await naoEscondido(p, p.getByRole('link', { name: 'Voltar à fila' }));
+    await naoEscondido(p, p.getByRole('button', { name: /^Verso, foto 2/ }));
     await naoEscondido(p, p.getByRole('button', { name: 'Aprovar' }));
     await naoEscondido(p, p.getByRole('button', { name: 'Recusar…' }));
     await p.goto(`${web}/moderacao?aba=denuncias`);
@@ -398,7 +400,7 @@ test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)
   await expect(m.page.getByRole('heading', { name: /Moeda 500 réis 1936/ }).first()).toBeVisible();
   await conferir(m, '35-zoom-moderacao-caso', 640, achados);
   await m.page.screenshot({ path: `${CAPTURAS}/35-zoom-moderacao-caso-tela-640x2.png` });
-  await naoEscondido(m.page, m.page.getByRole('link', { name: 'Voltar à fila' }));
+  await naoEscondido(m.page, m.page.getByRole('button', { name: /^Verso, foto 2/ }));
   await naoEscondido(m.page, m.page.getByRole('button', { name: 'Aprovar' }));
   await ctxMod.close();
   expect(z.erros).toEqual([]);

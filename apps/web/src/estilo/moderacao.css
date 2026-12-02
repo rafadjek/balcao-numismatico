@@ -384,6 +384,10 @@
 }
 
 /* Barra de decisão: fixa no pé do caso onde há espaço (ver a regra de tela estreita ou baixa) */
+:root:has(.mod-barra) {
+  /* o foco para acima da barra fixa; a altura vem de useReservaBarraDecisao */
+  scroll-padding-bottom: calc(var(--altura-barra-inferior) + var(--reserva-mod-barra, 0px) + var(--e-4));
+}
 .mod-barra {
   position: sticky;
   bottom: var(--altura-barra-inferior);
