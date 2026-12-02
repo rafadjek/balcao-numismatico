@@ -1,0 +1,916 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { test, expect, chromium, type Browser, type Page, type Route } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { deflateSync } from 'node:zlib';
+import { resolve } from 'node:path';
+import { preview, type PreviewServer } from 'vite';
+
+/**
+ * L3F-b: anunciar em etapas e meus anúncios, no Edge, contra a página montada (vite preview com a CSP do BFF).
+ * O que o servidor ainda não faz (lote L3B1b) é simulado só aqui, em apps/web. O cliente já confere cada pedido e cada resposta pelo contrato congelado.
+ * O simulador de contrato (127.0.0.1) responde o que não for simulado, inclusive os erros declarados (cabeçalho X-Simular-Erro).
+ */
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CAPTURAS = process.env.CAPTURAS_L3FB_DIR ?? 'D:/Temp/balcao-l3f-b/capturas';
+const RAIZ = resolve(__dirname, '..');
+const RAIZ_REPO = resolve(RAIZ, '..', '..');
+const axeFonte = readFileSync(createRequire(__filename).resolve('axe-core/axe.min.js'), 'utf8');
+
+let sim: ChildProcess;
+let urlSim = '';
+let servidor: PreviewServer;
+let urlWeb = '';
+let navegador: Browser;
+
+test.beforeAll(async () => {
+  mkdirSync(CAPTURAS, { recursive: true });
+  sim = spawn(process.execPath, ['tests/simuladores/contrato/servidor.ts', '--porta', '0', '--encerrar-ao-fechar-stdin', '--vida-max-s', '1500'], { cwd: RAIZ_REPO, stdio: ['pipe', 'pipe', 'inherit'] });
+  urlSim = await new Promise<string>((ok, falha) => {
+    const t = setTimeout(() => falha(new Error('simulador não subiu')), 20_000);
+    sim.stdout?.on('data', (b: Buffer) => {
+      const m = /"escutando":"([^"]+)"/.exec(b.toString());
+      if (m?.[1]) {
+        clearTimeout(t);
+        ok(m[1]);
+      }
+    });
+  });
+  servidor = await preview({ root: RAIZ, configFile: resolve(RAIZ, 'vite.config.mts'), preview: { host: '127.0.0.1', port: 4178, strictPort: false, headers: { 'Content-Security-Policy': CSP } } });
+  urlWeb = (servidor.resolvedUrls?.local[0] ?? '').replace(/\/$/, '');
+  navegador = await chromium.launch({ channel: 'msedge', headless: true });
+});
+test.afterAll(async () => {
+  await navegador?.close();
+  await servidor?.close();
+  sim?.stdin?.end();
+  sim?.kill();
+});
+
+/* ------------------------------------------------------------ Imagens geradas aqui */
+const tabela = (() => {
+  const t: number[] = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t.push(c >>> 0);
+  }
+  return t;
+})();
+const crc = (b: Buffer) => {
+  let c = 0xffffffff;
+  for (const x of b) c = (tabela[(c ^ x) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+function bloco(tipo: string, dados: Buffer) {
+  const t = Buffer.from(tipo, 'ascii');
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(dados.length);
+  const fim = Buffer.alloc(4);
+  fim.writeUInt32BE(crc(Buffer.concat([t, dados])));
+  return Buffer.concat([len, t, dados, fim]);
+}
+/** PNG de verdade (um disco sobre fundo cinza), gerado no teste. */
+function png(w: number, h: number): Buffer {
+  const linha = 1 + w * 3;
+  const cru = Buffer.alloc(linha * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - w / 2;
+      const dy = y - h / 2;
+      const dentro = dx * dx + dy * dy < (Math.min(w, h) * 0.38) ** 2;
+      const o = y * linha + 1 + x * 3;
+      cru[o] = dentro ? 185 : 217;
+      cru[o + 1] = dentro ? 169 : 220;
+      cru[o + 2] = dentro ? 138 : 225;
+    }
+  }
+  const cab = Buffer.alloc(13);
+  cab.writeUInt32BE(w, 0);
+  cab.writeUInt32BE(h, 4);
+  cab[8] = 8;
+  cab[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloco('IHDR', cab), bloco('IDAT', deflateSync(cru)), bloco('IEND', Buffer.alloc(0))]);
+}
+const PNG_PEQUENO = png(600, 600);
+const PNG_GRANDE = png(1800, 1200);
+const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic', 'ascii'), Buffer.alloc(40)]);
+function dimsJpeg(b: Buffer): { w: number; h: number } | null {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i < b.length - 9) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1] as number;
+    if (m === 0xc0 || m === 0xc2) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------ Fixtures do contrato */
+const U = (n: number) => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const USUARIO = {
+  visitante: false,
+  conta: { id: U(1), nome: 'Colecionador Sul', uf: 'RS', email: 'sul@exemplo.com.br', email_confirmado: true, estado: 'ativa' },
+  suspensao: null,
+  papeis: ['usuario'],
+  escopo: 'completo',
+  csrf: 'csrf-de-teste-com-mais-de-20-caracteres',
+  reautenticado_ate: null,
+};
+const CAMPO = (chave: string, rotulo: string, tipo: 'texto' | 'numero' | 'lista', obrigatorio: boolean, extra: Record<string, unknown> = {}) => ({ chave, rotulo, tipo, obrigatorio, ...extra });
+const CATALOGO = {
+  tipos: [
+    { tipo: 'moeda', rotulo: 'Moeda', fotos_minimas: 2, campos: [CAMPO('pais', 'País', 'texto', true), CAMPO('peso', 'Peso', 'numero', false, { unidade: 'g' }), CAMPO('material', 'Material', 'lista', true, { opcoes: ['prata', 'bronze', 'cuproníquel'] })] },
+    { tipo: 'cedula', rotulo: 'Cédula', fotos_minimas: 2, campos: [CAMPO('serie', 'Série', 'texto', false), CAMPO('substrato', 'Substrato', 'lista', false, { opcoes: ['papel', 'polímero'] })] },
+    { tipo: 'selo', rotulo: 'Selo', fotos_minimas: 2, campos: [CAMPO('catalogo', 'Código de catálogo', 'texto', false), CAMPO('goma', 'Goma', 'lista', true, { opcoes: ['MNH', 'MH', 'MNG', 'usado'] })] },
+    { tipo: 'medalha', rotulo: 'Medalha', fotos_minimas: 2, campos: [CAMPO('material', 'Material', 'lista', true, { opcoes: ['prata', 'bronze', 'cobre'] })] },
+    { tipo: 'outro', rotulo: 'Outros', fotos_minimas: 2, campos: [] },
+  ],
+};
+const PROIBIDOS = { tipo: 'itens-proibidos', versao: '2026-12-01', vigente_desde: '2026-12-01', titulo: 'Itens proibidos', conteudo: 'Moeda ou cédula falsificada apresentada como genuína.\nPeça roubada ou sob disputa.\nItens fora do tema, como armas e drogas.' };
+const AGORA = Date.now();
+const iso = (diasAtras: number, hora = 0) => new Date(AGORA - diasAtras * 86_400_000 - hora * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+type Json = Record<string, any>;
+function anuncioDono(over: Json = {}): Json {
+  return {
+    id: U(100), codigo: null, estado: 'rascunho', tipo: 'moeda', categoria: 'peca_avulsa', titulo: 'Moeda Brasil 1000 réis 1925 prata', descricao: 'Pátina natural e leves marcas de uso.',
+    preco_centavos: null, preco_formatado: 'A combinar', quantidade: 1, replica: false, campos_dominio: { pais: 'Brasil', material: 'prata' },
+    fotos: [
+      { id: U(201), papel: 'anverso', ordem: 0, alt: 'Frente da peça', url_privada: `/midia/${U(201)}/m`, largura: 800, altura: 800 },
+      { id: U(202), papel: 'reverso', ordem: 1, alt: 'Verso da peça', url_privada: `/midia/${U(202)}/m`, largura: 800, altura: 800 },
+    ],
+    pausas_abertas: [], decisao_recente: null, versao: 1, criado_em: iso(3), atualizado_em: iso(0, 2), ...over,
+  };
+}
+const itemLista = (a: Json): Json => ({ id: a.id, codigo: a.codigo, estado: a.estado, titulo: a.titulo, preco_formatado: a.preco_formatado, versao: a.versao, atualizado_em: a.atualizado_em, pausas_abertas: a.pausas_abertas, decisao_recente: a.decisao_recente });
+const LISTA_ESTADOS: Json[] = [
+  anuncioDono({ id: U(101), estado: 'rascunho', titulo: 'Cédula 5 cruzeiros série A', preco_centavos: null }),
+  anuncioDono({ id: U(102), estado: 'pendente', codigo: '#NUM-1102', titulo: 'Moeda 500 réis 1908 Rodrigues Alves, bronze-alumínio', preco_centavos: 4500, preco_formatado: 'R$ 45,00', atualizado_em: iso(0, 3) }),
+  anuncioDono({ id: U(103), estado: 'ativo', codigo: '#NUM-1103', titulo: 'Selo Dom Pedro II, Olho de Boi, usado', preco_centavos: 12000, preco_formatado: 'R$ 120,00', versao: 3 }),
+  anuncioDono({ id: U(104), estado: 'recusado', codigo: '#NUM-1104', titulo: 'Moeda de 2 mil réis, 1938, prata 900', preco_centavos: 8000, preco_formatado: 'R$ 80,00', decisao_recente: { tipo: 'recusa', motivo: 'faltou o verso da peça.', em: iso(1) } }),
+  anuncioDono({ id: U(105), estado: 'pausado', codigo: '#NUM-1105', titulo: 'Cédula 1 mil réis, República, circulada', preco_centavos: 3000, preco_formatado: 'R$ 30,00', pausas_abertas: [{ origem: 'dono', desde: iso(2) }] }),
+  anuncioDono({ id: U(106), estado: 'pausado', codigo: '#NUM-1106', titulo: 'Medalha comemorativa, bronze, 1950', preco_centavos: 9500, preco_formatado: 'R$ 95,00', pausas_abertas: [{ origem: 'moderador', desde: iso(1) }] }),
+  anuncioDono({ id: U(107), estado: 'vendido', codigo: '#NUM-1107', titulo: 'Lote de selos do Império, 12 peças', preco_centavos: 25000, preco_formatado: 'R$ 250,00', atualizado_em: iso(2) }),
+  anuncioDono({ id: U(108), estado: 'removido', codigo: '#NUM-1108', titulo: 'Moeda sem identificação', decisao_recente: { tipo: 'remocao', motivo: 'o anúncio não traz as fotos da peça.', em: iso(1) } }),
+];
+
+/* ------------------------------------------------------------ Servidor simulado só aqui */
+type Resp = { status: number; body?: unknown } | 'abortar';
+interface Plano {
+  custom?: Record<string, Resp | ((ctx: Ctx) => Resp)>;
+  erros?: Record<string, string>;
+  visitante?: boolean;
+  lista?: Json[];
+  anuncios?: Json[];
+}
+interface Ctx { url: URL; body: any; headers: Record<string, string>; chave: string }
+interface Sessao {
+  page: Page;
+  chamadas: { chave: string; url: URL; body: any; headers: Record<string, string> }[];
+  fotos: { tipo: string; bytes: number; dims: { w: number; h: number } | null }[];
+  lista: Json[];
+  plano: Plano;
+}
+const erroApi = (codigo: string, mensagem: string, extra: Json = {}) => ({ erro: { codigo, mensagem, ...extra }, requisicao_id: U(999) });
+const STATUS: Record<string, number> = { VALIDACAO_INCOMPLETA: 422, VERSAO_ALTERADA: 409, LIMITE_ANUNCIOS: 409, LIMITE_ATINGIDO: 429, INDISPONIVEL: 503, NAO_AUTENTICADO: 401, TIPO_NAO_SUPORTADO: 415, COTA_ARMAZENAMENTO: 507, PROCESSADOR_INDISPONIVEL: 503, IMAGEM_INVALIDA: 422, CORPO_GRANDE: 413, PRAZO_DESFAZER_EXPIRADO: 409, COMPRADOR_JA_CONFIRMOU: 409 };
+const falha = (codigo: string, extra: Json = {}, mensagem = 'Erro simulado.'): Resp => ({ status: STATUS[codigo] ?? 409, body: erroApi(codigo, mensagem, extra) });
+const NOVO_ESTADO: Record<string, string> = { enviar: 'pendente', pausar: 'pausado', reativar: 'ativo', vender: 'vendido', desfazer: 'ativo', remover: 'removido', descartar: 'removido', retirar: 'rascunho', corrigir: 'rascunho' };
+
+function normalizar(caminho: string): string {
+  return caminho
+    .replace(/^\/api/, '')
+    .replace(/\/meus-anuncios\/[0-9a-f-]{36}/, '/meus-anuncios/:id')
+    .replace(/\/fotos\/[0-9a-f-]{36}/, '/fotos/:id')
+    .replace(/\/textos\/[^/]+/, '/textos/:tipo')
+    .replace(/\/anuncios\/NUM-\d+/, '/anuncios/:codigo');
+}
+
+async function abrir(largura: number, altura: number, esquema: 'light' | 'dark', plano: Plano = {}): Promise<Sessao> {
+  const ctx = await navegador.newContext({ viewport: { width: largura, height: altura }, colorScheme: esquema, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const s: Sessao = { page, chamadas: [], fotos: [], lista: structuredClone(plano.lista ?? []), plano };
+  const porId = new Map<string, Json>((plano.anuncios ?? []).map((a) => [a.id, structuredClone(a)]));
+  let seq = 0;
+  await page.addInitScript(() => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await ctx.route('**/midia/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><rect width="800" height="800" fill="#d9dce1"/><circle cx="400" cy="400" r="300" fill="#a9b4c9"/><circle cx="400" cy="400" r="262" fill="none" stroke="#12151c" stroke-opacity=".35" stroke-width="10"/><circle cx="640" cy="160" r="26" fill="#12151c"/></svg>` }),
+  );
+  await ctx.route('**/api/**', async (route: Route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const chave = `${req.method()} ${normalizar(u.pathname)}`;
+    const id = /\/meus-anuncios\/([0-9a-f-]{36})/.exec(u.pathname)?.[1];
+    let body: any;
+    const buf = req.postDataBuffer();
+    if (buf && !chave.endsWith('/fotos')) {
+      try {
+        body = JSON.parse(buf.toString('utf8'));
+      } catch {
+        body = undefined;
+      }
+    }
+    s.chamadas.push({ chave, url: u, body, headers: req.headers() });
+    const json = (status: number, corpo?: unknown) => route.fulfill({ status, contentType: 'application/json', body: corpo === undefined ? '' : JSON.stringify(corpo) });
+    const resp = (r: Resp) => (r === 'abortar' ? route.abort('failed') : json(r.status, r.body));
+    let c = plano.custom?.[chave];
+    if (typeof c === 'function') c = c({ url: u, body, headers: req.headers(), chave });
+    if (c) return resp(c);
+
+    switch (chave) {
+      case 'GET /sessao':
+        return json(200, plano.visitante ? { visitante: true } : USUARIO);
+      case 'GET /tipos-peca':
+        return json(200, CATALOGO);
+      case 'GET /textos/:tipo':
+        return json(200, PROIBIDOS);
+      case 'POST /fotos': {
+        const dados = buf ?? Buffer.alloc(0);
+        s.fotos.push({ tipo: req.headers()['content-type'] ?? '', bytes: dados.length, dims: dimsJpeg(dados) });
+        const n = 300 + ++seq;
+        return json(201, { id: U(n), largura: 800, altura: 800, url_privada: `/midia/${U(n)}/m` });
+      }
+      case 'DELETE /fotos/:id':
+        return route.fulfill({ status: 204 });
+      case 'POST /meus-anuncios': {
+        const a = anuncioDono({ id: U(400 + ++seq), fotos: [], titulo: '', descricao: '', campos_dominio: {}, ...body });
+        porId.set(a.id, a);
+        return json(201, a);
+      }
+      case 'GET /meus-anuncios/:id': {
+        const a = id ? porId.get(id) : undefined;
+        return a ? json(200, a) : json(404, erroApi('NAO_ENCONTRADO', 'Não encontrado.'));
+      }
+      case 'PUT /meus-anuncios/:id': {
+        const a = id ? porId.get(id) : undefined;
+        if (!a) return json(404, erroApi('NAO_ENCONTRADO', 'Não encontrado.'));
+        const fotos = (body.fotos as Json[]).map((f) => ({ ...f, url_privada: `/midia/${f.id}/m`, largura: 800, altura: 800 }));
+        Object.assign(a, { ...body, fotos, preco_formatado: body.preco_centavos === null ? 'A combinar' : `R$ ${(body.preco_centavos / 100).toFixed(2).replace('.', ',')}`, versao: a.versao + 1 });
+        delete a.declaracao_itens_proibidos;
+        return json(200, a);
+      }
+      case 'GET /meus-anuncios':
+        return json(200, { itens: s.lista.map(itemLista), proximo_cursor: null });
+      case 'POST /meus-anuncios/:id/acoes': {
+        const item = s.lista.find((x) => x.id === id) ?? (id ? porId.get(id) : undefined);
+        if (!item) return json(404, erroApi('NAO_ENCONTRADO', 'Não encontrado.'));
+        const acao = body.acao as string;
+        const novo = NOVO_ESTADO[acao] as string;
+        for (const alvo of [item, id ? porId.get(id) : undefined]) {
+          if (!alvo) continue;
+          alvo.estado = novo;
+          alvo.versao = body.versao + 1;
+          alvo.atualizado_em = iso(0);
+          if (acao === 'pausar') alvo.pausas_abertas = [{ origem: 'dono', desde: iso(0) }];
+          if (acao === 'reativar' || acao === 'desfazer') alvo.pausas_abertas = [];
+        }
+        if (acao === 'remover' || acao === 'descartar') s.lista = s.lista.filter((x) => x.id !== id);
+        return json(200, { id: item.id, estado: novo, versao: body.versao + 1 });
+      }
+      case 'GET /decisoes':
+        return json(200, { itens: [{ id: U(700), alvo_tipo: 'anuncio', alvo_resumo: 'Moeda de 2 mil réis', tipo: 'recusa', motivo: 'faltou o verso da peça.', em: LISTA_ESTADOS[3]?.decisao_recente.em, contestavel_ate: iso(-5), contestada: false }], proximo_cursor: null });
+      case 'POST /contestacoes':
+        return json(201, { id: U(710), decisao_id: body.decisao_id, texto: body.texto, estado: 'aberta', criada_em: iso(0), resultado_em: null });
+    }
+    // O resto vai ao simulador de contrato, que valida o pedido pelos contratos e devolve o exemplo ou o erro pedido.
+    const cab = { ...req.headers() };
+    const erro = plano.erros?.[chave];
+    if (erro) cab['x-simular-erro'] = erro;
+    try {
+      const r = await route.fetch({ url: `${urlSim}${u.pathname}${u.search}`, headers: cab });
+      return await route.fulfill({ response: r });
+    } catch {
+      return;
+    }
+  });
+  return s;
+}
+
+async function ir(s: Sessao, caminho: string) {
+  await s.page.goto(urlWeb + caminho);
+  await s.page.waitForLoadState('networkidle');
+  await s.page.evaluate(() => document.fonts.ready);
+}
+async function limpo(page: Page) {
+  const csp = await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
+  const lateral = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const armazenado = await page.evaluate(() => ({ l: localStorage.length, s: sessionStorage.length }));
+  expect(csp, 'violações de CSP').toEqual([]);
+  expect(lateral, 'rolagem horizontal').toBeLessThanOrEqual(0);
+  expect(armazenado, 'nada em localStorage/sessionStorage').toEqual({ l: 0, s: 0 });
+}
+async function axe(page: Page) {
+  await page.evaluate(axeFonte);
+  const v = await page.evaluate(async () => {
+    const r = await (window as unknown as { axe: { run: (c: Document, o: object) => Promise<{ violations: { id: string; impact: string | null; nodes: { target: unknown[] }[] }[] }> } }).axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+    });
+    return r.violations.map((x) => ({ id: x.id, impacto: x.impact, alvos: x.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
+  });
+  return v.filter((x) => x.impacto === 'serious' || x.impacto === 'critical');
+}
+const foto = (page: Page, slot: string, buffer: Buffer, nome = 'foto.png', mimeType = 'image/png') => page.locator(`input[data-slot="${slot}"]`).setInputFiles({ name: nome, mimeType, buffer });
+const continuar = (page: Page) => page.getByRole('button', { name: 'Continuar' }).click();
+const etapa = (page: Page, n: number, nome: string) => expect(page.getByText(`Etapa ${n} de 4: ${nome}`)).toBeVisible();
+
+async function etapaFotos(s: Sessao, grande = false) {
+  await foto(s.page, 'anverso-camera', grande ? PNG_GRANDE : PNG_PEQUENO, 'frente.png');
+  await foto(s.page, 'reverso-arquivo', PNG_PEQUENO, 'verso.png');
+  await expect(s.page.locator('.slot__pronta')).toHaveCount(2);
+}
+async function etapaPeca(s: Sessao, tipo = 'Moeda') {
+  const p = s.page;
+  await p.getByRole('radio', { name: tipo, exact: true }).check();
+  await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925 prata');
+  await p.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso. Sem limpeza.');
+  if (tipo === 'Moeda') {
+    await p.getByLabel('País').fill('Brasil');
+    await p.getByLabel(/^Peso/).fill('9,5');
+    await p.getByLabel('Material').selectOption('prata');
+  }
+  await p.getByRole('radio', { name: 'Não, é original' }).check();
+}
+async function etapaPreco(s: Sessao, valor = '25,90') {
+  await s.page.getByRole('radio', { name: 'Informar o valor' }).check();
+  await s.page.getByLabel(/^Valor/).fill(valor);
+}
+async function ateRevisao(s: Sessao) {
+  await ir(s, '/anunciar');
+  await etapaFotos(s);
+  await continuar(s.page);
+  await etapaPeca(s);
+  await continuar(s.page);
+  await etapaPreco(s);
+  await continuar(s.page);
+  await etapa(s.page, 4, 'Revisar');
+}
+const marcarDeclaracao = (page: Page) => page.getByRole('checkbox', { name: /Declaro/ }).check();
+const enviarAnuncio = (page: Page) => page.getByRole('button', { name: 'Enviar para análise' }).click();
+const chamadas = (s: Sessao, chave: string) => s.chamadas.filter((c) => c.chave === chave);
+
+/* ====================================================================== Anunciar */
+test('Anunciar: as quatro etapas até enviar, com redução, câmera, pedidos conferidos e capturas (390 claro)', async () => {
+  test.setTimeout(120_000);
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await expect(p.getByRole('heading', { level: 1, name: 'Anunciar uma peça' })).toBeVisible();
+  await etapa(p, 1, 'Fotos');
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-vazio-claro-390.png`, fullPage: true });
+  // Câmera: o campo abre a câmera traseira no celular.
+  await expect(p.locator('input[data-slot="anverso-camera"]')).toHaveAttribute('capture', 'environment');
+  await etapaFotos(s, true);
+  // Reduzida no navegador: a foto de 1800x1200 sai com no máximo 1600 px, em JPEG.
+  expect(s.fotos).toHaveLength(2);
+  const grande = s.fotos.find((f) => f.dims?.w === 1600);
+  expect(grande?.tipo).toBe('image/jpeg');
+  expect(grande?.dims).toEqual({ w: 1600, h: 1067 });
+  await expect(p.getByText(/o servidor confere de novo/)).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-cheio-claro-390.png`, fullPage: true });
+  await continuar(p);
+  await etapa(p, 2, 'Peça');
+  await etapaPeca(s);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-claro-390.png`, fullPage: true });
+  await continuar(p);
+  await etapa(p, 3, 'Preço');
+  await etapaPreco(s);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-3-preco-claro-390.png`, fullPage: true });
+  await continuar(p);
+  await etapa(p, 4, 'Revisar');
+  await expect(p.getByText('R$ 25,90')).toBeVisible();
+  await p.getByText('Ver a lista de itens proibidos').click();
+  await expect(p.getByText(/Peça roubada ou sob disputa/)).toBeVisible();
+  await marcarDeclaracao(p);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-claro-390.png`, fullPage: true });
+  await enviarAnuncio(p);
+  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-5-enviado-claro-390.png`, fullPage: true });
+
+  const criar = chamadas(s, 'POST /meus-anuncios');
+  expect(criar).toHaveLength(1);
+  expect(criar[0]?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+  expect(criar[0]?.body).toEqual({ tipo: 'moeda', categoria: 'peca_avulsa' });
+  const put = chamadas(s, 'PUT /meus-anuncios/:id')[0]?.body;
+  expect(put.preco_centavos).toBe(2590);
+  expect(put.declaracao_itens_proibidos).toBe(true);
+  expect(put.replica).toBe(false);
+  expect(put.campos_dominio).toEqual({ pais: 'Brasil', peso: 9.5, material: 'prata' });
+  expect(put.fotos.map((f: Json) => f.papel)).toEqual(['anverso', 'reverso']);
+  expect(put.fotos[0].alt).toMatch(/^Frente da peça: /);
+  expect(chamadas(s, 'POST /meus-anuncios/:id/acoes')[0]?.body).toEqual({ acao: 'enviar', versao: 2 });
+  await limpo(p);
+  await p.context().close();
+});
+
+test('Anunciar: voltar não perde nada (fotos, peça e preço)', async () => {
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await etapaFotos(s);
+  await continuar(p);
+  await etapaPeca(s);
+  await continuar(p);
+  await etapaPreco(s, '40');
+  await p.getByRole('button', { name: 'Voltar' }).click();
+  await etapa(p, 2, 'Peça');
+  await expect(p.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925 prata');
+  await expect(p.getByLabel('País')).toHaveValue('Brasil');
+  await expect(p.getByLabel(/^Peso/)).toHaveValue('9,5');
+  await expect(p.getByLabel('Material')).toHaveValue('prata');
+  await expect(p.getByRole('radio', { name: 'Moeda', exact: true })).toBeChecked();
+  await expect(p.getByRole('radio', { name: 'Não, é original' })).toBeChecked();
+  await continuar(p);
+  await expect(p.getByLabel(/^Valor/)).toHaveValue('40');
+  await p.getByRole('button', { name: 'Voltar' }).click();
+  await p.getByRole('button', { name: 'Voltar' }).click();
+  await etapa(p, 1, 'Fotos');
+  await expect(p.locator('.slot__pronta')).toHaveCount(2);
+  expect(s.fotos).toHaveLength(2); // nada foi enviado de novo
+  await p.context().close();
+});
+
+test('Anunciar: validações de cada etapa dizem o problema e a saída, e o foco vai ao primeiro erro', async () => {
+  test.setTimeout(120_000);
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await continuar(p);
+  await expect(p.getByText('Falta a frente da peça. Tire a foto do anverso.')).toBeVisible();
+  await expect(p.getByText('Falta o verso da peça. Tire a foto do reverso.')).toBeVisible();
+  expect(await p.evaluate(() => document.activeElement?.getAttribute('data-slot'))).toBe('anverso');
+  await etapaFotos(s);
+  await continuar(p);
+  // Peça
+  await continuar(p);
+  for (const t of ['Escolha o tipo da peça.', 'Diga se a peça é uma réplica: Sim ou Não.']) await expect(p.getByText(t)).toBeVisible();
+  await expect(p.getByLabel('Título')).toHaveAttribute('aria-invalid', 'true');
+  await expect(p.getByLabel('Descrição')).toHaveAttribute('aria-invalid', 'true');
+  await etapaPeca(s);
+  await p.getByLabel('Descrição').fill('Me chame no (11) 91234-5678 para combinar');
+  await p.getByLabel('Título').fill('abc');
+  await continuar(p);
+  await expect(p.getByText(/pelo menos 5 letras/)).toBeVisible();
+  await expect(p.getByLabel('Descrição')).toHaveAttribute('aria-invalid', 'true');
+  await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925');
+  await p.getByLabel('Descrição').fill('Marcas de uso normais para a idade.');
+  await p.getByLabel('Material').selectOption('');
+  await continuar(p);
+  await expect(p.getByText('Escolha material.')).toBeVisible();
+  await p.getByLabel('Material').selectOption('bronze');
+  await continuar(p);
+  // Preço
+  await continuar(p);
+  await expect(p.getByText('Escolha: informar o valor ou deixar a combinar.')).toBeVisible();
+  await etapaPreco(s, '0,50');
+  await continuar(p);
+  await expect(p.getByText(/valor mínimo é R\$ 1,00/).first()).toBeVisible();
+  await p.getByLabel(/^Valor/).fill('abc');
+  await continuar(p);
+  await expect(p.getByText(/Não entendemos este valor/)).toBeVisible();
+  await p.getByRole('radio', { name: 'A combinar' }).check();
+  await continuar(p);
+  await etapa(p, 4, 'Revisar');
+  await expect(p.getByText('A combinar').first()).toBeVisible();
+  await enviarAnuncio(p);
+  await expect(p.getByText('Marque a declaração para enviar o anúncio para análise.')).toBeVisible();
+  expect(chamadas(s, 'POST /meus-anuncios')).toHaveLength(0);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-erro-claro-390.png`, fullPage: true });
+  await p.context().close();
+});
+
+test('Anunciar: HEIC e arquivos que não são foto são recusados com orientação; erros do servidor mantêm os campos', async () => {
+  test.setTimeout(120_000);
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await foto(p, 'anverso-arquivo', HEIC, 'IMG_0001.HEIC', 'image/heic');
+  await expect(p.getByText(/Tire a foto de novo em JPEG/)).toBeVisible();
+  await foto(p, 'reverso-arquivo', Buffer.from('<html><script>alert(1)</script></html>'), 'verso.jpg', 'image/jpeg');
+  await expect(p.getByText(/não é uma foto JPEG, PNG ou WebP/)).toBeVisible();
+  expect(s.fotos).toHaveLength(0);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-heic-claro-390.png`, fullPage: true });
+  await continuar(p); // sem fotos prontas, segue bloqueado
+  await etapa(p, 1, 'Fotos');
+  await p.context().close();
+
+  // Erros do servidor no envio da foto (códigos do contrato)
+  for (const [codigo, texto] of [['TIPO_NAO_SUPORTADO', /só aceita JPEG, PNG ou WebP/], ['COTA_ARMAZENAMENTO', /espaço para fotos do Balcão está cheio/], ['PROCESSADOR_INDISPONIVEL', /fora do ar/], ['IMAGEM_INVALIDA', /não conseguiu abrir esta imagem/]] as const) {
+    const t = await abrir(390, 844, 'light', { custom: { 'POST /fotos': falha(codigo) } });
+    await ir(t, '/anunciar');
+    await foto(t.page, 'anverso-camera', PNG_PEQUENO);
+    await expect(t.page.getByText(texto)).toBeVisible();
+    await expect(t.page.locator('.slot__pronta')).toHaveCount(0);
+    await t.page.context().close();
+  }
+});
+
+test('Anunciar: campos por tipo (Moeda, Cédula, Selo, Medalha, Outros) e lote com preço por peça rotulado', async () => {
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await etapaFotos(s);
+  await continuar(p);
+  for (const nome of ['Moeda', 'Cédula', 'Selo', 'Medalha', 'Outros']) await expect(p.getByRole('radio', { name: nome, exact: true })).toBeVisible();
+  const rotulos = async () => p.locator('fieldset.grupo--dados .campo__rotulo').allInnerTexts();
+  await p.getByRole('radio', { name: 'Moeda', exact: true }).check();
+  expect(await rotulos()).toEqual(expect.arrayContaining(['País', 'Material']));
+  await p.getByRole('radio', { name: 'Selo', exact: true }).check();
+  expect(await rotulos()).toEqual(expect.arrayContaining(['Goma']));
+  expect(await rotulos()).not.toContain('País');
+  await p.getByRole('radio', { name: 'Medalha', exact: true }).check();
+  expect((await rotulos()).filter((r) => r === 'Material')).toHaveLength(1);
+  await p.getByRole('radio', { name: 'Outros', exact: true }).check();
+  expect(await rotulos()).toEqual(['Dados da peça', 'Conservação (opcional)']);
+  // Lote
+  await etapaPeca(s, 'Outros');
+  await p.getByRole('radio', { name: 'Lote', exact: true }).check();
+  await expect(p.getByLabel('Quantidade de peças no lote')).toBeVisible();
+  await p.getByLabel('Quantidade de peças no lote').fill('2');
+  await continuar(p);
+  await etapaPreco(s, '25,00');
+  await expect(p.getByText('R$ 12,50 por peça (preço total ÷ 2)')).toBeVisible();
+  await expect(p.getByText('Preço por peça:')).toBeVisible();
+  expect(await p.evaluate(() => document.body.innerText)).not.toMatch(/margem|lucro|revenda/i);
+  await p.getByText('Dicas de guarda e envio').click();
+  await expect(p.getByText(/Nunca guarde em PVC/)).toBeVisible();
+  await p.context().close();
+});
+
+test('Anunciar: erros do servidor (422 com campos, 409 de versão, 429, 503, limite de anúncios)', async () => {
+  test.setTimeout(180_000);
+  // 422: os campos voltam para a etapa certa, e o que foi digitado fica
+  let s = await abrir(390, 844, 'light', { custom: { 'PUT /meus-anuncios/:id': falha('VALIDACAO_INCOMPLETA', { campos: { titulo: 'O título parece genérico demais para a moderação.' } }, 'Faltam dados.') } });
+  await ateRevisao(s);
+  await marcarDeclaracao(s.page);
+  await enviarAnuncio(s.page);
+  await etapa(s.page, 2, 'Peça');
+  await expect(s.page.getByText('O título parece genérico demais para a moderação.')).toBeVisible();
+  await expect(s.page.getByLabel('Título')).toHaveAttribute('aria-invalid', 'true');
+  await expect(s.page.getByLabel('Descrição')).toHaveValue('Pátina natural e leves marcas de uso. Sem limpeza.');
+  await s.page.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-erro-422-claro-390.png`, fullPage: true });
+  await s.page.context().close();
+
+  // 409 VERSAO_ALTERADA: pega a versão atual e preserva o que foi digitado
+  s = await abrir(390, 844, 'light', { custom: { 'PUT /meus-anuncios/:id': falha('VERSAO_ALTERADA') } });
+  await ateRevisao(s);
+  await marcarDeclaracao(s.page);
+  await enviarAnuncio(s.page);
+  await expect(s.page.getByText(/mudou desde que você o abriu/)).toBeVisible();
+  expect(chamadas(s, 'GET /meus-anuncios/:id').length).toBeGreaterThanOrEqual(1);
+  await expect(s.page.getByRole('checkbox', { name: /Declaro/ })).toBeChecked();
+  await s.page.context().close();
+
+  // 429 com tentar_em
+  const tentarEm = new Date(Date.now() + 90_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('LIMITE_ATINGIDO', { tentar_em: tentarEm }) } });
+  await ateRevisao(s);
+  await marcarDeclaracao(s.page);
+  await enviarAnuncio(s.page);
+  await expect(s.page.getByText(/Muitas tentativas por aqui/)).toBeVisible();
+  await expect(s.page.getByText(/Volta em 1:/)).toBeVisible();
+  await s.page.context().close();
+
+  // 503
+  s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('INDISPONIVEL') } });
+  await ateRevisao(s);
+  await marcarDeclaracao(s.page);
+  await enviarAnuncio(s.page);
+  await expect(s.page.getByText(/serviço está fora do ar agora/)).toBeVisible();
+  await expect(s.page.getByRole('checkbox', { name: /Declaro/ })).toBeChecked();
+  await s.page.context().close();
+
+  // 409 LIMITE_ANUNCIOS
+  s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('LIMITE_ANUNCIOS') } });
+  await ateRevisao(s);
+  await marcarDeclaracao(s.page);
+  await enviarAnuncio(s.page);
+  await expect(s.page.getByText(/limite de anúncios ativos e em análise/)).toBeVisible();
+  await expect(s.page.getByRole('link', { name: 'Meus anúncios' }).first()).toBeVisible();
+  await s.page.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-limite-claro-390.png`, fullPage: true });
+  await s.page.context().close();
+});
+
+test('Anunciar: salvar rascunho (só com título e descrição) e retomar pelo endereço /anunciar/:id', async () => {
+  test.setTimeout(120_000);
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await etapaFotos(s);
+  await p.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(p.getByText(/preencha o tipo, o título e a descrição/)).toBeVisible();
+  await etapa(p, 2, 'Peça');
+  await etapaPeca(s);
+  await p.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(p.getByText(/Rascunho salvo/)).toBeVisible();
+  expect(chamadas(s, 'POST /meus-anuncios')).toHaveLength(1);
+  expect(chamadas(s, 'PUT /meus-anuncios/:id')).toHaveLength(1);
+  expect(chamadas(s, 'PUT /meus-anuncios/:id')[0]?.body.preco_centavos).toBeNull();
+  // Salvar de novo não cria outro rascunho
+  await p.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect.poll(() => chamadas(s, 'PUT /meus-anuncios/:id').length).toBe(2);
+  expect(chamadas(s, 'POST /meus-anuncios')).toHaveLength(1);
+  await p.context().close();
+
+  // Retomar um rascunho vindo do servidor
+  const rascunho = anuncioDono({ id: U(120), preco_centavos: 1800, preco_formatado: 'R$ 18,00', replica: true });
+  const t = await abrir(390, 844, 'light', { anuncios: [rascunho] });
+  await ir(t, `/anunciar/${rascunho.id}`);
+  await expect(t.page.locator('.slot__pronta')).toHaveCount(2);
+  await continuar(t.page);
+  await expect(t.page.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925 prata');
+  await expect(t.page.getByRole('radio', { name: 'Sim, é réplica' })).toBeChecked();
+  await continuar(t.page);
+  await expect(t.page.getByLabel(/^Valor/)).toHaveValue('18,00');
+  await t.page.context().close();
+
+  // Anúncio que não é rascunho não abre no editor
+  const u = await abrir(390, 844, 'light', { anuncios: [anuncioDono({ id: U(121), estado: 'ativo' })] });
+  await ir(u, `/anunciar/${U(121)}`);
+  await expect(u.page.getByRole('heading', { name: 'Este anúncio não está em rascunho' })).toBeVisible();
+  await u.page.context().close();
+
+  // Visitante
+  const v = await abrir(390, 844, 'light', { visitante: true });
+  await ir(v, '/anunciar');
+  await expect(v.page.getByRole('heading', { name: 'Entre para continuar' })).toBeVisible();
+  await v.page.context().close();
+});
+
+/* ====================================================================== Meus anúncios */
+const FAIXAS: Record<string, RegExp> = {
+  rascunho: /^Rascunho\. Ainda não foi enviado/,
+  pendente: /^Em análise desde \d\d\/\d\d\/\d{4} às \d\d:\d\d\. Ainda não aparece no site\./,
+  ativo: /^Ativo\. Aparece no site\./,
+  recusado: /^Recusado: faltou o verso da peça\./,
+  pausado: /^Pausado\. Ninguém vê este anúncio\./,
+  vendido: /^Vendida em \d\d\/\d\d\/\d{4}\./,
+  removido: /^Removido: o anúncio não traz as fotos da peça\./,
+};
+
+test('Meus anúncios: cada estado com faixa em destaque e as ações certas (390 claro, 1280 escuro)', async () => {
+  const s = await abrir(390, 844, 'light', { lista: LISTA_ESTADOS, anuncios: LISTA_ESTADOS });
+  await ir(s, '/meus-anuncios');
+  const p = s.page;
+  await expect(p.getByRole('heading', { level: 1, name: 'Meus anúncios' })).toBeVisible();
+  await expect(p.locator('.meu')).toHaveCount(8);
+  for (const [estado, re] of Object.entries(FAIXAS)) await expect(p.locator(`.meu[data-estado="${estado}"] .faixa`).first()).toHaveText(re);
+  const botoes = async (id: number) => (await p.locator(`.meu:has(#m-${U(id)}) .meu__acoes .botao`).allInnerTexts()).map((t) => t.split(':')[0]?.trim());
+  expect(await botoes(101)).toEqual(['Continuar editando', 'Descartar rascunho']);
+  expect(await botoes(102)).toEqual(['Retirar para editar', 'Remover']);
+  expect(await botoes(103)).toEqual(['Ver no site', 'Pausar', 'Marcar como vendida', 'Remover']);
+  expect(await botoes(104)).toEqual(['Corrigir e reenviar', 'Contestar', 'Remover']);
+  expect(await botoes(105)).toEqual(['Reativar', 'Marcar como vendida', 'Remover']);
+  expect(await botoes(106)).toEqual(['Remover']);
+  await expect(p.locator('.meu[data-estado="pausado"]').nth(1)).toContainText('Só a moderação pode reativar');
+  expect(await botoes(107)).toEqual(['Desfazer venda', 'Ver no site', 'Remover']);
+  await expect(p.locator('.meu[data-estado="vendido"]')).toContainText('Você pode desfazer a venda até');
+  expect(await botoes(108)).toEqual(['Contestar']);
+  await expect(p.locator('.meu[data-estado="rascunho"] .meu__codigo')).toHaveText('Sem código ainda');
+  // Botão fixo no celular, acima da barra inferior; o botão do topo só aparece em tela larga
+  const fixo = p.locator('.anunciar-fixo');
+  await expect(fixo).toBeVisible();
+  await expect(p.locator('.meus__cta')).toBeHidden();
+  const cx = (await fixo.boundingBox())!;
+  const barra = (await p.locator('.barra-inferior').boundingBox())!;
+  expect(cx.y + cx.height).toBeLessThanOrEqual(barra.y + 1);
+  expect(cx.height).toBeGreaterThanOrEqual(56);
+  await p.screenshot({ path: `${CAPTURAS}/meus-anuncios-claro-390.png`, fullPage: false });
+  await p.screenshot({ path: `${CAPTURAS}/meus-anuncios-claro-390-inteira.png`, fullPage: true });
+  await limpo(p);
+  expect(await axe(p)).toEqual([]);
+  await p.context().close();
+
+  const d = await abrir(1280, 900, 'dark', { lista: LISTA_ESTADOS, anuncios: LISTA_ESTADOS });
+  await ir(d, '/meus-anuncios');
+  await expect(d.page.locator('.meu')).toHaveCount(8);
+  await expect(d.page.locator('.anunciar-fixo')).toBeHidden();
+  await expect(d.page.getByRole('link', { name: 'Anunciar uma peça' })).toBeVisible();
+  await d.page.screenshot({ path: `${CAPTURAS}/meus-anuncios-escuro-1280.png`, fullPage: true });
+  await limpo(d.page);
+  expect(await axe(d.page)).toEqual([]);
+  await d.page.context().close();
+});
+
+test('Meus anúncios: pausar, reativar, vender (com confirmação), desfazer, retirar e remover', async () => {
+  test.setTimeout(120_000);
+  const ativo = anuncioDono({ id: U(103), estado: 'ativo', codigo: '#NUM-1103', titulo: 'Selo Dom Pedro II, Olho de Boi', versao: 3, preco_formatado: 'R$ 120,00' });
+  const s = await abrir(390, 844, 'light', { lista: [ativo, anuncioDono({ id: U(102), estado: 'pendente', codigo: '#NUM-1102', titulo: 'Moeda 500 réis 1908' })], anuncios: [ativo] });
+  await ir(s, '/meus-anuncios');
+  const p = s.page;
+  const card = (id: number) => p.locator(`.meu:has(#m-${U(id)})`);
+  const acoes = () => chamadas(s, 'POST /meus-anuncios/:id/acoes').map((c) => c.body);
+
+  // Pausar não precisa de confirmação e manda o motivo
+  await card(103).getByRole('button', { name: /^Pausar/ }).click();
+  await expect(p.getByText('Anúncio pausado. Ninguém o vê até você reativar.')).toBeVisible();
+  expect(acoes()[0]).toEqual({ acao: 'pausar', versao: 3, motivo: 'Pausado pelo vendedor' });
+  await expect(card(103).locator('.faixa')).toHaveText(/^Pausado\./);
+  await p.screenshot({ path: `${CAPTURAS}/meus-anuncios-pausado-claro-390.png`, fullPage: false });
+  // Reativar
+  await card(103).getByRole('button', { name: /^Reativar/ }).click();
+  await expect(p.getByText('Anúncio reativado.')).toBeVisible();
+  expect(acoes()[1]).toEqual({ acao: 'reativar', versao: 4 });
+  await expect(card(103).locator('.faixa')).toHaveText(/^Ativo\./);
+  // Vender: confirmação; cancelar não chama a API
+  await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();
+  await expect(card(103).getByRole('group')).toContainText('Marcar como vendida?');
+  await card(103).getByRole('button', { name: 'Cancelar' }).click();
+  expect(acoes()).toHaveLength(2);
+  await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();
+  await p.screenshot({ path: `${CAPTURAS}/meus-anuncios-confirmar-claro-390.png`, fullPage: false });
+  await card(103).getByRole('button', { name: 'Sim, marcar como vendida' }).click();
+  await expect(p.getByText(/marcado como vendido/)).toBeVisible();
+  expect(acoes()[2]).toEqual({ acao: 'vender', versao: 5 });
+  await expect(card(103).locator('.faixa')).toHaveText(/^Vendida em /);
+  // Desfazer
+  await card(103).getByRole('button', { name: /^Desfazer venda/ }).click();
+  await expect(p.getByText('Venda desfeita.')).toBeVisible();
+  expect(acoes()[3]).toEqual({ acao: 'desfazer', versao: 6 });
+  // Retirar da análise
+  await card(102).getByRole('button', { name: /^Retirar para editar/ }).click();
+  await expect(p.getByText(/voltou a ser rascunho/)).toBeVisible();
+  await expect(card(102).locator('.faixa')).toHaveText(/^Rascunho/);
+  // Remover: confirmação destrutiva; cancelar mantém, confirmar tira da lista
+  await card(103).getByRole('button', { name: /^Remover/ }).click();
+  await card(103).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(card(103)).toHaveCount(1);
+  await card(103).getByRole('button', { name: /^Remover/ }).click();
+  await expect(card(103).getByRole('group')).toContainText('não tem volta');
+  await card(103).getByRole('button', { name: 'Sim, remover' }).click();
+  await expect(p.getByText('Anúncio removido.')).toBeVisible();
+  await expect(card(103)).toHaveCount(0);
+  expect(acoes().at(-1)).toMatchObject({ acao: 'remover' });
+  // Descartar o rascunho
+  await card(102).getByRole('button', { name: /^Descartar rascunho/ }).click();
+  await card(102).getByRole('button', { name: 'Sim, descartar' }).click();
+  await expect(p.getByText('Rascunho descartado.')).toBeVisible();
+  await expect(p.getByText('Você ainda não anunciou nada')).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS}/meus-anuncios-vazio-claro-390.png`, fullPage: false });
+  await limpo(p);
+  await p.context().close();
+});
+
+test('Meus anúncios: corrigir um recusado, contestar, versão alterada (409), erros e visitante', async () => {
+  test.setTimeout(120_000);
+  const recusado = LISTA_ESTADOS[3] as Json;
+  const s = await abrir(390, 844, 'light', { lista: [recusado, LISTA_ESTADOS[2] as Json, LISTA_ESTADOS[6] as Json], anuncios: [recusado] });
+  await ir(s, '/meus-anuncios');
+  const p = s.page;
+  const card = (id: number) => p.locator(`.meu:has(#m-${U(id)})`);
+  // Contestar: texto curto é recusado; texto bom acha a decisão certa e envia
+  await card(104).getByRole('button', { name: /^Contestar/ }).click();
+  await card(104).getByRole('button', { name: 'Enviar contestação' }).click();
+  await expect(p.getByText(/pelo menos 10 letras/)).toBeVisible();
+  await p.getByLabel('Por que a decisão deve ser revista?').fill('O verso aparece na terceira foto, mostrei de novo agora.');
+  await card(104).getByRole('button', { name: 'Enviar contestação' }).click();
+  await expect(p.getByText(/Contestação enviada/)).toBeVisible();
+  expect(chamadas(s, 'POST /contestacoes')[0]?.body.decisao_id).toBe(U(700));
+  expect(chamadas(s, 'POST /contestacoes')[0]?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+  // 409 de versão na ação: avisa e oferece recarregar
+  s.plano.custom = { 'POST /meus-anuncios/:id/acoes': falha('VERSAO_ALTERADA') };
+  await card(103).getByRole('button', { name: /^Pausar/ }).click();
+  await expect(p.getByText(/mudou desde que você abriu a lista/)).toBeVisible();
+  const antes = chamadas(s, 'GET /meus-anuncios').length;
+  await p.getByRole('button', { name: 'Recarregar a lista' }).click();
+  await expect.poll(() => chamadas(s, 'GET /meus-anuncios').length).toBeGreaterThan(antes);
+  // Prazo vencido na venda desfeita
+  s.plano.custom = { 'POST /meus-anuncios/:id/acoes': falha('PRAZO_DESFAZER_EXPIRADO') };
+  await card(107).getByRole('button', { name: /^Desfazer venda/ }).click();
+  await expect(p.getByText(/prazo de 7 dias para desfazer a venda terminou/)).toBeVisible();
+  // Corrigir: volta a rascunho e abre o formulário
+  s.plano.custom = {};
+  await card(104).getByRole('button', { name: /^Corrigir e reenviar/ }).click();
+  await expect(p.getByRole('heading', { level: 1, name: 'Anunciar uma peça' })).toBeVisible();
+  expect(p.url()).toContain(`/anunciar/${U(104)}`);
+  expect(chamadas(s, 'POST /meus-anuncios/:id/acoes').at(-1)?.body).toMatchObject({ acao: 'corrigir' });
+  await p.context().close();
+
+  // Rede fora e 503 na lista: faixa de erro com "Tentar de novo"
+  const r = await abrir(390, 844, 'light', { custom: { 'GET /meus-anuncios': 'abortar' } });
+  await ir(r, '/meus-anuncios');
+  await expect(r.page.getByText(/Não deu para carregar/)).toBeVisible();
+  r.plano.custom = {};
+  r.lista = [LISTA_ESTADOS[2] as Json];
+  await r.page.getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(r.page.locator('.meu')).toHaveCount(1);
+  await r.page.context().close();
+  const q = await abrir(390, 844, 'light', { custom: { 'GET /meus-anuncios': falha('INDISPONIVEL') } });
+  await ir(q, '/meus-anuncios');
+  await expect(q.page.getByText(/fora do ar/)).toBeVisible();
+  await q.page.screenshot({ path: `${CAPTURAS}/meus-anuncios-erro-claro-390.png`, fullPage: false });
+  await q.page.context().close();
+
+  // Visitante
+  const v = await abrir(390, 844, 'light', { custom: { 'GET /meus-anuncios': falha('NAO_AUTENTICADO', {}, 'Entre.') }, visitante: true });
+  await ir(v, '/meus-anuncios');
+  await expect(v.page.getByRole('heading', { name: 'Entre para continuar' })).toBeVisible();
+  await v.page.context().close();
+});
+
+/* ====================================================================== Ajustes */
+test('Vitrine: chips Medalhas e Outros filtram pelo tipo; o fundo da foto é escuro no tema escuro', async () => {
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/');
+  await expect(s.page.getByRole('button', { name: 'Medalhas' })).toBeVisible();
+  await s.page.getByRole('button', { name: 'Medalhas' }).click();
+  await expect.poll(() => s.page.url()).toContain('tipo=medalha');
+  await expect.poll(() => chamadas(s, 'GET /anuncios').some((c) => c.url.searchParams.get('tipo') === 'medalha')).toBe(true);
+  await expect(s.page.getByRole('button', { name: 'Medalhas' })).toHaveAttribute('aria-pressed', 'true');
+  await s.page.getByRole('button', { name: 'Outros' }).click();
+  await expect.poll(() => chamadas(s, 'GET /anuncios').some((c) => c.url.searchParams.get('tipo') === 'outro')).toBe(true);
+  await s.page.screenshot({ path: `${CAPTURAS}/vitrine-chips-claro-390.png`, fullPage: false });
+  const fundoClaro = await s.page.locator('.cartela__foto').first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(fundoClaro).toBe('rgb(217, 220, 225)');
+  await limpo(s.page);
+  await s.page.context().close();
+
+  const d = await abrir(390, 844, 'dark');
+  await ir(d, '/');
+  await expect(d.page.locator('.cartela').first()).toBeVisible();
+  const fundoEscuro = await d.page.locator('.cartela__foto').first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(fundoEscuro).toBe('rgb(59, 66, 82)');
+  await d.page.screenshot({ path: `${CAPTURAS}/vitrine-escuro-390.png`, fullPage: false });
+  expect(await axe(d.page)).toEqual([]);
+  await d.page.context().close();
+});
+
+test('Confirmar: a troca de e-mail usa a saída própria do contrato v2', async () => {
+  const s = await abrir(390, 844, 'light', { custom: { 'POST /auth/confirmar': { status: 200, body: { escopo: 'troca_email', confirmado: true } } } });
+  await ir(s, '/confirmar#th=abcdefghijklmnopqrstuvwxyz012345&tipo=troca_email');
+  await s.page.getByRole('button', { name: 'Confirmar e continuar' }).click();
+  await expect(s.page.getByRole('heading', { name: 'E-mail confirmado' })).toBeVisible();
+  expect(s.page.url()).toContain('/confirmar');
+  expect(chamadas(s, 'POST /auth/confirmar')[0]?.body).toEqual({ token_hash: 'abcdefghijklmnopqrstuvwxyz012345', tipo: 'troca_email' });
+  await s.page.context().close();
+});
+
+/* ====================================================================== Acessibilidade e largura */
+test('Axe sem violação séria nas quatro etapas, nos dois temas', async () => {
+  test.setTimeout(180_000);
+  for (const esquema of ['light', 'dark'] as const) {
+    const s = await abrir(390, 844, esquema);
+    await ir(s, '/anunciar');
+    const p = s.page;
+    expect(await axe(p), `etapa 1 ${esquema}`).toEqual([]);
+    await etapaFotos(s);
+    expect(await axe(p), `etapa 1 cheia ${esquema}`).toEqual([]);
+    await continuar(p);
+    await continuar(p); // erros visíveis também passam no axe
+    expect(await axe(p), `etapa 2 com erros ${esquema}`).toEqual([]);
+    await etapaPeca(s);
+    if (esquema === 'dark') await p.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-escuro-390.png`, fullPage: true });
+    await continuar(p);
+    expect(await axe(p), `etapa 3 ${esquema}`).toEqual([]);
+    await etapaPreco(s);
+    await continuar(p);
+    await p.getByText('Ver a lista de itens proibidos').click();
+    expect(await axe(p), `etapa 4 ${esquema}`).toEqual([]);
+    if (esquema === 'dark') await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-escuro-390.png`, fullPage: true });
+    await p.context().close();
+  }
+});
+
+test('Teclado: o Continuar e as opções funcionam sem mouse e o título da etapa recebe o foco', async () => {
+  const s = await abrir(390, 844, 'light');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  await etapaFotos(s);
+  await p.getByRole('button', { name: 'Continuar' }).focus();
+  await p.keyboard.press('Enter');
+  await etapa(p, 2, 'Peça');
+  expect(await p.evaluate(() => document.activeElement?.id)).toBe('etapa-titulo');
+  await p.getByRole('radio', { name: 'Moeda', exact: true }).focus();
+  await p.keyboard.press('Space');
+  await expect(p.getByRole('radio', { name: 'Moeda', exact: true })).toBeChecked();
+  await p.context().close();
+});
+
+test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas quatro etapas e meus anúncios)', async () => {
+  test.setTimeout(240_000);
+  for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1280, 800]] as const) {
+    const s = await abrir(w, h, 'light', { lista: LISTA_ESTADOS, anuncios: LISTA_ESTADOS });
+    await ir(s, '/meus-anuncios');
+    await limpo(s.page);
+    await ir(s, '/anunciar');
+    await limpo(s.page);
+    await etapaFotos(s);
+    await limpo(s.page);
+    await continuar(s.page);
+    await etapaPeca(s);
+    await limpo(s.page);
+    if (w === 1280) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-claro-1280.png`, fullPage: true });
+    await continuar(s.page);
+    await etapaPreco(s);
+    await limpo(s.page);
+    await continuar(s.page);
+    await limpo(s.page);
+    if (w === 360) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-claro-360.png`, fullPage: true });
+    await s.page.context().close();
+  }
+});

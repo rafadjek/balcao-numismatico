@@ -166,6 +166,14 @@ export default function Conta() {
             </>
           )}
         </CartelaConta>
+        <CartelaConta icone="etiqueta" titulo="Seus anúncios" nivel={2} id="anuncios">
+          <p>Veja o estado de cada anúncio, pause, marque como vendido ou corrija um recusado.</p>
+          <div className="acoes-linha">
+            <Link href="/meus-anuncios" className="botao botao--secundario">
+              Abrir Meus anúncios
+            </Link>
+          </div>
+        </CartelaConta>
         <CartelaConta icone="envelope" titulo="Acesso" nivel={2} id="acesso">
           <dl className="dados">
             <Dado rotulo="E-mail">

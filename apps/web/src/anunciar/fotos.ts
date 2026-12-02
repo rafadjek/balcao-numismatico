@@ -1,0 +1,94 @@
+/**
+ * Fotos no navegador (plano seção 8): a redução poupa dados e CPU, mas o servidor não confia nela
+ * e confere tudo de novo (tipo pelo conteúdo, tamanho, megapixels, metadados).
+ * Este arquivo só tem lógica pura (testada no vitest); o desenho no canvas fica em reduzir.ts.
+ */
+
+export const FOTO_MAX_BYTES = 8 * 1024 * 1024;
+export const LADO_MAX = 1600;
+export const MEGAPIXELS_MAX = 40;
+/** Acima disto nem tentamos ler no aparelho: o celular pode travar. */
+export const ORIGINAL_MAX_BYTES = 60 * 1024 * 1024;
+export const FOTOS_MAX = 8;
+
+export type TipoImagem = 'image/jpeg' | 'image/png' | 'image/webp';
+
+const MARCAS_HEIF = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'];
+
+/** Tipo pelo conteúdo (primeiros bytes), nunca pelo nome ou pelo tipo informado. */
+export function detectarFormato(b: Uint8Array): TipoImagem | 'heif' | 'avif' | 'desconhecido' {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return 'image/png';
+  const txt = (de: number, ate: number) => String.fromCharCode(...b.slice(de, ate));
+  if (b.length >= 12 && txt(0, 4) === 'RIFF' && txt(8, 12) === 'WEBP') return 'image/webp';
+  if (b.length >= 12 && txt(4, 8) === 'ftyp') {
+    const marca = txt(8, 12).toLowerCase();
+    if (marca === 'avif' || marca === 'avis') return 'avif';
+    if (MARCAS_HEIF.includes(marca)) return 'heif';
+  }
+  return 'desconhecido';
+}
+
+export function formatarTamanho(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(mb >= 10 ? 0 : 1).replace('.', ',')} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export const MSG_HEIC =
+  'Esta foto está em HEIC (formato de alta eficiência do iPhone) e o Balcão não lê esse formato. Tire a foto de novo em JPEG (no iPhone: Ajustes, Câmera, Formatos, Mais compatível) ou escolha um JPEG ou PNG.';
+export const MSG_FORMATO = 'Este arquivo não é uma foto JPEG, PNG ou WebP. Tire a foto de novo ou escolha outro arquivo.';
+
+export type ResultadoArquivo = { ok: true; tipo: TipoImagem } | { ok: false; mensagem: string };
+
+/** Confere o arquivo antes de gastar tempo lendo a imagem. `cabecalho` são os primeiros 16 bytes. */
+export function validarArquivo(arq: { nome: string; tamanho: number; cabecalho: Uint8Array }): ResultadoArquivo {
+  if (arq.tamanho === 0) return { ok: false, mensagem: 'O arquivo está vazio. Tire a foto de novo ou escolha outro arquivo.' };
+  const f = detectarFormato(arq.cabecalho);
+  if (f === 'heif' || (f === 'desconhecido' && /\.(heic|heif)$/i.test(arq.nome))) return { ok: false, mensagem: MSG_HEIC };
+  if (f === 'avif' || f === 'desconhecido') return { ok: false, mensagem: MSG_FORMATO };
+  if (arq.tamanho > ORIGINAL_MAX_BYTES) {
+    return { ok: false, mensagem: `O arquivo tem ${formatarTamanho(arq.tamanho)}, grande demais para o aparelho ler. Tire a foto de novo com resolução menor.` };
+  }
+  return { ok: true, tipo: f };
+}
+
+/** Novo tamanho: o lado maior vai a no máximo `max`; nunca amplia; mantém a proporção. */
+export function dimensoesReduzidas(w: number, h: number, max = LADO_MAX): { largura: number; altura: number; reduzida: boolean } {
+  const maior = Math.max(w, h);
+  if (maior <= max) return { largura: w, altura: h, reduzida: false };
+  const f = max / maior;
+  return { largura: Math.max(1, Math.round(w * f)), altura: Math.max(1, Math.round(h * f)), reduzida: true };
+}
+
+export function excedeMegapixels(w: number, h: number): boolean {
+  return w * h > MEGAPIXELS_MAX * 1_000_000;
+}
+
+/** Depois de reduzir: ainda passa do limite do servidor? Diz o problema e a saída. */
+export function mensagemTamanho(bytes: number): string | null {
+  if (bytes <= FOTO_MAX_BYTES) return null;
+  return `O arquivo tem ${formatarTamanho(bytes)}. O limite é 8 MB. Tire a foto de novo ou reduza o tamanho.`;
+}
+
+/** Texto do erro de envio da foto, por código do contrato (a decisão vem do código, não da mensagem). */
+export function mensagemErroFoto(codigo: string | undefined, status: number): string {
+  switch (codigo) {
+    case 'CORPO_GRANDE':
+      return 'O servidor recusou a foto por ser grande demais (limite de 8 MB). Tire a foto de novo ou reduza o tamanho.';
+    case 'TIPO_NAO_SUPORTADO':
+      return 'O servidor só aceita JPEG, PNG ou WebP. Tire a foto de novo ou escolha outro arquivo.';
+    case 'IMAGEM_INVALIDA':
+      return 'O servidor não conseguiu abrir esta imagem. Ela pode estar danificada ou ser grande demais (limite de 40 megapixels). Tire a foto de novo.';
+    case 'COTA_ARMAZENAMENTO':
+      return 'O espaço para fotos do Balcão está cheio por agora. Seus campos continuam aqui; tente de novo mais tarde.';
+    case 'PROCESSADOR_INDISPONIVEL':
+      return 'O serviço que prepara as fotos está fora do ar agora. Seus campos continuam aqui; tente de novo em alguns minutos.';
+    case 'LIMITE_ATINGIDO':
+      return 'Você chegou ao limite de fotos por hoje. Volta amanhã.';
+    case 'CONTENT_LENGTH_OBRIGATORIO':
+      return 'Não deu para enviar esta foto. Tire a foto de novo.';
+    default:
+      return status >= 500 ? 'Algo falhou do nosso lado ao enviar a foto. Tente de novo em instantes.' : 'Não deu para enviar esta foto. Tente de novo.';
+  }
+}

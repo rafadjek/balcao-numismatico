@@ -13,6 +13,10 @@ import { iniciarBff, type Servidor } from '../../../apps/bff/src/node/servidor.t
 import { criarAuthSimulado } from '../../../apps/bff/src/auth-simulado.ts';
 import type { AuthPort, Banco, FuncaoRpc, RespostaRpc } from '../../../apps/bff/src/portas.ts';
 import * as authSim from '../../simuladores/auth/servidor.ts';
+import * as procSim from '../../simuladores/processador/servidor.ts';
+import * as storSim from '../../simuladores/storage/servidor.ts';
+import { criarArmazenamentoSimulado, criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
+import type { ArmazenamentoPort, ProcessadorPort } from '../../../apps/bff/src/portas.ts';
 
 export const ORIGEM = 'https://balcao.exemplo.test';
 export const sha = (s: string): string => crypto.createHash('sha256').update(s).digest('hex');
@@ -63,7 +67,10 @@ export interface Ambiente {
   auth: { url: string; simulador: Awaited<ReturnType<typeof authSim.iniciarSimulador>> };
   env: Record<string, unknown>;
   /** Instância do BFF. `ip` vem do cabeçalho de TESTE x-ip-teste (só nestas instâncias; em produção nunca se confia em cabeçalho). */
-  criarBff: (o?: { auth?: AuthPort; banco?: Banco; authTimeoutMs?: number; tempoMinimoMs?: number; env?: Record<string, unknown> }) => Promise<Bff>;
+  criarBff: (o?: { auth?: AuthPort; banco?: Banco; authTimeoutMs?: number; tempoMinimoMs?: number; env?: Record<string, unknown>; processador?: ProcessadorPort; armazenamento?: ArmazenamentoPort; agora?: () => number; buscaPorMinuto?: number }) => Promise<Bff>;
+  /** Storage e processador simulados (L3B1b). */
+  storage: { url: string; objetos: () => string[]; porta: ArmazenamentoPort };
+  processador: { url: string; porta: ProcessadorPort };
   bancoNovo: () => PoolBanco;
   q: <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, p?: unknown[]) => Promise<T[]>;
   config: (chave: string, valor: number) => Promise<void>;
@@ -91,11 +98,16 @@ export async function montarAmbiente(): Promise<Ambiente> {
   const logins = await abrirLogins(adm, banco, 'service_role', 80);
   const clientes = [...logins.clientes];
   const simulador = await authSim.iniciarSimulador();
+  const stor = await storSim.iniciarSimulador();
+  const proc = await procSim.iniciarSimulador();
+  const storagePorta = criarArmazenamentoSimulado(stor.url);
+  const procPorta = criarProcessadorSimulado(proc.url);
   const bffs: Servidor[] = [];
   const q = async <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, p: unknown[] = []): Promise<T[]> => (await adm.query<T>(sql, p)).rows;
   const env = {
     AMBIENTE: 'teste', SITE_ORIGIN: ORIGEM, LIMITE_HMAC_CHAVE: 'chave-de-teste-ip-0123456789abcdef0123456789ab',
     TICK_HMAC: 'chave-de-teste-tick-0123456789abcdef0123456789',
+    MIDIA_HMAC_CHAVE: 'chave-de-teste-midia-0123456789abcdef012345678',
     EMAIL_HMAC_CHAVES: '1:chave-de-teste-email-0123456789abcdef012345678',
     EMAIL_CIFRA_CHAVES: `1:${crypto.randomBytes(32).toString('base64')}`,
     CONTATO_CHAVES: `1:${crypto.randomBytes(32).toString('base64')}`,
@@ -105,6 +117,8 @@ export async function montarAmbiente(): Promise<Ambiente> {
   const post = (caminho: string, corpo: unknown) => fetch(`${simulador.url}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
   const amb: Ambiente = {
     banco, adm, auth: { url: simulador.url, simulador }, env,
+    storage: { url: stor.url, objetos: stor.objetos, porta: storagePorta },
+    processador: { url: proc.url, porta: procPorta },
     async criarBff(o = {}) {
       const log: Array<Record<string, unknown>> = [];
       const fatia = o.banco ? [] : clientes.slice(usados, usados + 3);
@@ -114,7 +128,11 @@ export async function montarAmbiente(): Promise<Ambiente> {
         banco: o.banco ?? new PoolBanco(fatia),
         auth: o.auth ?? criarAuthSimulado(simulador.url, { timeoutMs: o.authTimeoutMs ?? 8000 }),
         log: (e) => log.push(e),
-        tempoMinimoMs: o.tempoMinimoMs ?? 0
+        tempoMinimoMs: o.tempoMinimoMs ?? 0,
+        processador: o.processador ?? procPorta,
+        armazenamento: o.armazenamento ?? storagePorta,
+        ...(o.agora ? { agora: o.agora } : {}),
+        ...(o.buscaPorMinuto ? { buscaPorMinuto: o.buscaPorMinuto } : {})
       });
       bffs.push(srv);
       return { url: srv.url, log, srv };
@@ -135,6 +153,8 @@ export async function montarAmbiente(): Promise<Ambiente> {
     async encerrar() {
       await Promise.all(bffs.map((b) => b.encerrar()));
       await simulador.encerrar();
+      await stor.encerrar();
+      await proc.encerrar();
       await logins.fechar().catch(() => undefined);
       await adm.end().catch(() => undefined);
       const a = abrirAdmin('postgres');

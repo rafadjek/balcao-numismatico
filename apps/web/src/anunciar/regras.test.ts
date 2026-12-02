@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { CorpoCompletoTeste } from './regras-contrato';
+import { FORM_VAZIO, campoDaTela, etapaDoErro, lerNumero, montarCorpo, precoCentavos, textoPrecoPorPeca, validarFotos, validarPeca, validarPrecoEtapa, validarTudo, type Formulario, type TipoCatalogo } from './regras';
+
+const MOEDA: TipoCatalogo = {
+  tipo: 'moeda',
+  rotulo: 'Moeda',
+  fotos_minimas: 2,
+  campos: [
+    { chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true },
+    { chave: 'peso', rotulo: 'Peso', tipo: 'numero', obrigatorio: false, unidade: 'g' },
+    { chave: 'material', rotulo: 'Material', tipo: 'lista', obrigatorio: true, opcoes: ['prata', 'bronze'] },
+  ],
+};
+const ID_A = 'a0000000-0000-4000-8000-000000000011';
+const ID_B = 'a0000000-0000-4000-8000-000000000012';
+const ok = (papel: 'anverso' | 'reverso' | 'detalhe', id: string) => ({ chave: id, papel, estado: 'ok' as const, id });
+const BOM: Formulario = {
+  ...FORM_VAZIO,
+  fotos: [ok('anverso', ID_A), ok('reverso', ID_B)],
+  tipo: 'moeda',
+  titulo: 'Moeda Brasil 1000 réis 1925 prata',
+  descricao: 'Pátina natural e leves marcas de uso.',
+  replica: 'nao',
+  campos: { pais: 'Brasil', peso: '9,5', material: 'prata' },
+  precoModo: 'valor',
+  preco: '25,90',
+  declaracao: true,
+};
+
+describe('lerNumero', () => {
+  it('aceita vírgula ou ponto e até 2 casas', () => {
+    expect(lerNumero('9,5')).toBe(9.5);
+    expect(lerNumero('28')).toBe(28);
+    expect(lerNumero(' 9.05 ')).toBe(9.05);
+  });
+  it('recusa letras, vazio e 3 casas', () => {
+    for (const x of ['', 'abc', '9,555', '-3', '1e3']) expect(lerNumero(x)).toBeNull();
+  });
+});
+
+describe('fotos', () => {
+  it('pede anverso e reverso', () => {
+    const e = validarFotos(FORM_VAZIO);
+    expect(e['fotos.anverso']).toMatch(/frente/i);
+    expect(e['fotos.reverso']).toMatch(/verso/i);
+  });
+  it('bloqueia enquanto envia', () => {
+    const e = validarFotos({ ...BOM, fotos: [{ chave: 'x', papel: 'anverso', estado: 'enviando' }, ok('reverso', ID_B)] });
+    expect(e['fotos.anverso']).toBeTruthy();
+  });
+  it('passa com as duas fotos prontas', () => {
+    expect(validarFotos(BOM, MOEDA)).toEqual({});
+  });
+});
+
+describe('peça', () => {
+  it('formulário bom não tem erro', () => {
+    expect(validarPeca(BOM, MOEDA)).toEqual({});
+  });
+  it('título e descrição curtos, tipo e réplica faltando', () => {
+    const e = validarPeca({ ...FORM_VAZIO }, MOEDA);
+    expect(Object.keys(e).sort()).toEqual(['campo.material', 'campo.pais', 'descricao', 'replica', 'tipo', 'titulo']);
+  });
+  it('lote exige quantidade de 2 a 9999', () => {
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' }, MOEDA).quantidade).toBeTruthy();
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '10000' }, MOEDA).quantidade).toBeTruthy();
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }, MOEDA).quantidade).toBeUndefined();
+  });
+  it('barra telefone e link no texto (o filtro vem do pacote compartilhado)', () => {
+    expect(validarPeca({ ...BOM, descricao: 'Me chame no (11) 91234-5678 para combinar' }, MOEDA).descricao).toBeTruthy();
+    expect(validarPeca({ ...BOM, titulo: 'Moeda antiga www.exemplo.com.br barata' }, MOEDA).titulo).toBeTruthy();
+  });
+  it('campo numérico com texto é recusado', () => {
+    expect(validarPeca({ ...BOM, campos: { ...BOM.campos, peso: 'pesada' } }, MOEDA)['campo.peso']).toBeTruthy();
+  });
+});
+
+describe('preço (R8)', () => {
+  it('mínimo R$ 1,00; menos disso é recusado', () => {
+    expect(validarPrecoEtapa({ ...BOM, preco: '0,99' }).preco).toMatch(/R\$ 1,00/);
+    expect(validarPrecoEtapa({ ...BOM, preco: '0' }).preco).toBeTruthy();
+    expect(validarPrecoEtapa({ ...BOM, preco: '1,00' })).toEqual({});
+  });
+  it('"a combinar" dispensa o valor', () => {
+    expect(validarPrecoEtapa({ ...BOM, precoModo: 'combinar', preco: '' })).toEqual({});
+    expect(precoCentavos({ ...BOM, precoModo: 'combinar' })).toBeNull();
+  });
+  it('sem escolha pede a escolha; texto solto não é valor', () => {
+    expect(validarPrecoEtapa({ ...BOM, precoModo: '' }).precoModo).toBeTruthy();
+    expect(validarPrecoEtapa({ ...BOM, preco: 'barato' }).preco).toMatch(/25,90/);
+  });
+  it('preço por peça de lote é rotulado e sem margem', () => {
+    const t = textoPrecoPorPeca({ ...BOM, categoria: 'lote', quantidade: '2', preco: '25,00' });
+    expect(t).toBe('R$ 12,50 por peça (preço total ÷ 2)');
+    expect(t).not.toMatch(/margem|lucro|revenda/i);
+    expect(textoPrecoPorPeca(BOM)).toBeNull();
+  });
+});
+
+describe('validarTudo e montagem do corpo', () => {
+  it('sem a declaração não envia', () => {
+    expect(validarTudo({ ...BOM, declaracao: false }, MOEDA).declaracao).toBeTruthy();
+    expect(validarTudo(BOM, MOEDA)).toEqual({});
+  });
+  it('o corpo do PUT passa pelo contrato congelado', () => {
+    const corpo = montarCorpo(BOM, MOEDA, 3);
+    expect(corpo.preco_centavos).toBe(2590);
+    expect(corpo.campos_dominio).toEqual({ pais: 'Brasil', peso: 9.5, material: 'prata' });
+    expect(corpo.fotos.map((f) => f.papel)).toEqual(['anverso', 'reverso']);
+    expect(CorpoCompletoTeste.safeParse(corpo).success).toBe(true);
+  });
+  it('a combinar vai como preço nulo; réplica sim vira true', () => {
+    const corpo = montarCorpo({ ...BOM, precoModo: 'combinar', replica: 'sim', conservacao: 'MBC' }, MOEDA, 1);
+    expect(corpo.preco_centavos).toBeNull();
+    expect(corpo.replica).toBe(true);
+    expect(corpo.campos_dominio.conservacao).toBe('MBC');
+    expect(CorpoCompletoTeste.safeParse(corpo).success).toBe(true);
+  });
+});
+
+describe('erros do servidor viram erros de campo e etapa', () => {
+  it('traduz as chaves do contrato', () => {
+    expect(campoDaTela('corpo.titulo')).toBe('titulo');
+    expect(campoDaTela('campos_dominio.pais')).toBe('campo.pais');
+    expect(campoDaTela('preco_centavos')).toBe('preco');
+  });
+  it('acha a etapa de cada chave', () => {
+    expect(etapaDoErro('fotos.anverso')).toBe(1);
+    expect(etapaDoErro('titulo')).toBe(2);
+    expect(etapaDoErro('campo.pais')).toBe(2);
+    expect(etapaDoErro('preco')).toBe(3);
+    expect(etapaDoErro('declaracao')).toBe(4);
+  });
+});

@@ -19,6 +19,8 @@ const TIPOS = [
   { valor: 'moeda', rotulo: 'Moedas' },
   { valor: 'cedula', rotulo: 'Cédulas' },
   { valor: 'selo', rotulo: 'Selos' },
+  { valor: 'medalha', rotulo: 'Medalhas' },
+  { valor: 'outro', rotulo: 'Outros' },
 ] as const;
 /** Filtros que moram no painel (o tipo tem os chips; a busca tem a faixa azul). */
 const CAMPOS_PAINEL = ['pais', 'periodo', 'material', 'conservacao', 'uf', 'preco_min', 'preco_max'] as const;

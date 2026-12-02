@@ -8,6 +8,13 @@ import { executarComoPrograma, responder, subir, type Pedido, type Simulador } f
 
 export type Tipo = 'jpeg' | 'png' | 'webp';
 
+/** WebP fictício (cabeçalho RIFF/WEBP + enchimento) com exatamente `n` bytes. */
+export function webpFicticio(n: number, semente: string): Buffer {
+  const b = Buffer.alloc(n, 0x57);
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(n - 8, 4); b.write('WEBP', 8, 'latin1'); b.write(semente.slice(0, 16), 12, 'latin1');
+  return b;
+}
+
 export function tipoPorAssinatura(b: Buffer): Tipo | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
   if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
@@ -29,7 +36,9 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador> {
       tamanho_1600: 200_000,
       tamanho_480: 35_000,
       dhash: sha.slice(0, 64),
-      sha_pixels: sha
+      sha_pixels: sha,
+      webp_1600_b64: webpFicticio(200_000, sha).toString('base64'),
+      webp_480_b64: webpFicticio(35_000, sha).toString('base64')
     });
   }, porta);
 }

@@ -8,6 +8,8 @@ export type FuncaoRpc =
   | 'iniciar_cadastro' | 'vincular_auth_cadastro' | 'iniciar_conclusao' | 'concluir_cadastro'
   | 'versoes_vigentes' | 'revisao_cadastro' | 'reservar_email' | 'caso_recuperacao' | 'gravar_email_cifrado'
   | 'verificar_acao' | 'texto_vigente' | 'conta_ler' | 'conta_atualizar' | 'consentimentos_listar' | 'consentimento_registrar'
+  | 'anuncios_publicos' | 'anuncio_publico' | 'anuncio_criar' | 'anuncio_editar' | 'anuncio_preco' | 'anuncio_acao' | 'anuncio_dono' | 'anuncios_dono'
+  | 'foto_reservar' | 'foto_concluir' | 'foto_apagar' | 'fotos_apagar_listar' | 'fotos_apagar_concluir' | 'midia_conferir'
   | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado';
 
 /** Envelope devolvido pelas RPCs do schema api: {status, corpo}. */
@@ -44,4 +46,19 @@ export interface AuthPort {
   definirSenha(userId: string, senha: string): Promise<boolean>;
   /** Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. */
   trocarEmail(userId: string, novoEmail: string): Promise<boolean>;
+}
+
+/** Resultado do processador de fotos (plano 8). Os dois arquivos saem recodificados, sem metadados. */
+export type ResultadoProcessador =
+  | { tipo: 'ok'; largura: number; altura: number; dhash: string; shaPixels: string; w1600: Uint8Array<ArrayBuffer>; w480: Uint8Array<ArrayBuffer> }
+  | { tipo: 'invalida' }
+  | { tipo: 'indisponivel' };
+export interface ProcessadorPort {
+  processar(bytes: Uint8Array<ArrayBuffer>, tipo: string, fotoId: string): Promise<ResultadoProcessador>;
+}
+/** Bucket privado de fotos. `ler`: bytes, null se não existe, 'erro' se o Storage falhou. `apagar`: true se o arquivo não existe mais. */
+export interface ArmazenamentoPort {
+  gravar(chave: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean>;
+  ler(chave: string): Promise<Uint8Array<ArrayBuffer> | null | 'erro'>;
+  apagar(chave: string): Promise<boolean>;
 }

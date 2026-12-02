@@ -23,6 +23,8 @@ const ehConta = (c: string): c is CaminhoConta => Object.prototype.hasOwnPropert
 const Inicio = lazy(() => import('./anuncios/Inicio'));
 const Detalhe = lazy(() => import('./anuncios/Detalhe'));
 const Perfil = lazy(() => import('./anuncios/Perfil'));
+const Anunciar = lazy(() => import('./anunciar/Anunciar'));
+const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
 
 const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
 
@@ -100,6 +102,19 @@ export function App() {
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <Perfil />
+      </Suspense>
+    );
+  }
+  else if (caminho === '/anunciar' || parametros('/anunciar/:id', caminho)) {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Anunciar />
+      </Suspense>
+    );
+  } else if (caminho === '/meus-anuncios') {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <MeusAnuncios />
       </Suspense>
     );
   }

@@ -47,6 +47,8 @@ export interface Config {
   limiteHmacChave: string;
   tickHmac: string;
   versao: string;
+  /** Chave dos links de mídia (plano 8); ausente = links e mídia respondem 503. */
+  midiaHmac?: string;
   /** Chaves das contas; ausentes = rotas de conta respondem 503. */
   contas?: { emailHmacChave: string; cifraAtual: number; cifra: Record<number, string> };
   /** Chaves do telefone; ausentes = rotas de contato respondem 503. */
@@ -100,6 +102,10 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     const outras = new Set([...Object.values(config.contas ? config.contas.cifra : {}), ...(config.contas ? [config.contas.emailHmacChave] : []), d.LIMITE_HMAC_CHAVE, d.TICK_HMAC]);
     if ([...Object.values(cf.valores), ...Object.values(hm.valores)].some((v) => outras.has(v))) return { ok: false, motivo: 'chaves de contato repetidas' };
     config.contato = { cifraAtual: cf.atual, cifra: cf.valores, hmacAtual: hm.atual, hmac: hm.valores };
+  }
+  if (d.MIDIA_HMAC_CHAVE !== undefined) {
+    if (d.MIDIA_HMAC_CHAVE === d.LIMITE_HMAC_CHAVE || d.MIDIA_HMAC_CHAVE === d.TICK_HMAC) return { ok: false, motivo: 'chave de mídia repetida' };
+    config.midiaHmac = d.MIDIA_HMAC_CHAVE;
   }
   return { ok: true, config };
 }

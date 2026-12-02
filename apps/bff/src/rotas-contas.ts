@@ -74,7 +74,7 @@ function tokenNovo(): string {
 const cookieSessao = (token: string, maxAge: number): string => `${COOKIE_SESSAO}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 const cookieApagado = (): string => `${COOKIE_SESSAO}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-function lerCookie(c: Contexto): string | null {
+export function lerCookie(c: Contexto): string | null {
   for (const parte of (c.req.header('cookie') ?? '').split(';')) {
     const i = parte.indexOf('=');
     if (i > 0 && parte.slice(0, i).trim() === COOKIE_SESSAO) {

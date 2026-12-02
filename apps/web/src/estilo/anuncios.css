@@ -49,6 +49,11 @@
 .chip--selo .chip__cor {
   background: var(--tijolo);
 }
+.chip--medalha .chip__cor,
+.chip--outro .chip__cor {
+  background: var(--amarelo);
+  outline: 1px solid var(--texto-2);
+}
 
 .inicio__linha {
   display: flex;

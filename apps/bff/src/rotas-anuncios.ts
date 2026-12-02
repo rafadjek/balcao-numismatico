@@ -1,0 +1,325 @@
+/**
+ * Rotas de anúncio do M1 (L3B1b), exatamente como no contrato v2: busca e detalhe públicos, meus anúncios, fotos (processador e Storage
+ * SIMULADOS), links de mídia assinados, /midia/:id/:tam e o HTML de /anuncio/:codigo. Nenhuma rota recebe telefone; nenhuma resposta pública traz contato.
+ * Papel, dono e visibilidade vêm só do banco (RPCs); aqui só validação, mapeamento ao contrato e links.
+ */
+import type { Hono } from 'hono';
+import {
+  AnuncioDono, CODIGOS_ERRO, DetalheAnuncioPublico, FotoUpload, ListaAnuncios, ListaAnunciosDono, ResultadoAcao, ROTAS_M1, TiposPeca, UrlsMidia,
+  type CodigoErro
+} from '@balcao/shared/contratos';
+import type { z } from 'zod';
+import type { Env } from './config.ts';
+import { bytes, sha256Hex } from './cripto.ts';
+import { ErroApi } from './erros.ts';
+import { MODELO_PADRAO, paginaAnuncio, paginaNaoEncontrada } from './html-anuncio.ts';
+import { ipHmac } from './ip.ts';
+import { conferirLink, montarLink } from './midia.ts';
+import type { ArmazenamentoPort, Banco, FuncaoRpc, ProcessadorPort, RespostaRpc } from './portas.ts';
+import { COOKIE_SESSAO, lerCookie } from './rotas-contas.ts';
+import { csrfDe, igualConstante } from './sessao.ts';
+import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
+import { corpoValidado } from './validar.ts';
+
+type App = Hono<{ Bindings: Env; Variables: Variaveis }>;
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export interface DepsAnuncios {
+  banco: Banco;
+  ipConfiavel: IpConfiavel;
+  log: (e: Record<string, unknown>) => void;
+  processador?: ProcessadorPort;
+  armazenamento?: ArmazenamentoPort;
+  /** index.html do build da SPA (no Pages vem do binding de arquivos). Sem ele, um modelo mínimo. */
+  modeloHtml?: () => Promise<string | null>;
+  agora: () => number;
+  /** Buscas públicas por minuto e por IP (por instância; o limite entre instâncias é do Cloudflare, L9). */
+  buscaPorMinuto?: number;
+}
+
+const MSG: Partial<Record<CodigoErro, string>> = {
+  NAO_AUTENTICADO: 'Entre para continuar.', VALIDACAO: 'Dados inválidos. Confira os campos.', NAO_ENCONTRADO: 'Não encontrado.',
+  LIMITE_ATINGIDO: 'Muitas tentativas. Tente novamente mais tarde.', INDISPONIVEL: 'Serviço indisponível. Tente mais tarde.',
+  VERSAO_ALTERADA: 'O anúncio mudou. Recarregue e tente de novo.', FOTO_EM_USO: 'A foto está em uso em um anúncio.',
+  VALIDACAO_INCOMPLETA: 'Faltam campos, fotos ou declarações para enviar.', LIMITE_ANUNCIOS: 'Limite de anúncios ativos e pendentes atingido.',
+  CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.', CONTA_BANIDA: 'Esta ação não está disponível para a sua conta.',
+  IDEMPOTENCIA_CONFLITO: 'A mesma chave foi usada com outro conteúdo.', IMAGEM_INVALIDA: 'A imagem não pôde ser lida. Use JPEG, PNG ou WebP.',
+  PROCESSADOR_INDISPONIVEL: 'O processamento de fotos está indisponível. Tente mais tarde.', CSRF_INVALIDO: 'Não foi possível confirmar a requisição.'
+};
+const rotaDe = (id: string) => {
+  const r = ROTAS_M1.find((x) => x.id === id);
+  if (!r) throw new Error(`contrato sem rota: ${id}`);
+  return r;
+};
+const corpoDe = (id: string): z.ZodType => rotaDe(id).entrada.corpo as z.ZodType;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Magic bytes: jpeg, png, webp. Defesa em profundidade; o processador confere de novo. */
+export function tipoPorAssinatura(b: Uint8Array): string | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v)) return 'image/png';
+  if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function canonico(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
+  if (v !== null && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico((v as Obj)[k])}`).join(',')}}`;
+  return JSON.stringify(v);
+}
+
+export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
+  const cache = new Map<string, { bytes: Uint8Array<ArrayBuffer>; ate: number }>();
+  const janelas = new Map<string, { inicio: number; n: number }>();
+  const limiteBusca = d.buscaPorMinuto ?? 60;
+
+  const rpc = async (fn: FuncaoRpc, hash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown> = {}): Promise<RespostaRpc> => {
+    try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
+  };
+  const erroDe = (r: RespostaRpc): ErroApi => {
+    const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
+    const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
+    if (r.status === 429) return new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, espera);
+    if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.'); }
+    return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+  };
+  const ok = (r: RespostaRpc, ...s: number[]): Obj => { if (!s.includes(r.status)) throw erroDe(r); return r.corpo; };
+  const ctxDe = async (c: Contexto): Promise<Record<string, unknown>> => ({ req_id: c.get('reqId'), ip_hmac: await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave) });
+  const chave = (c: Contexto): string => { const k = c.get('config').midiaHmac; if (!k) throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); return k; };
+
+  /** Dono: cookie obrigatório; CSRF nas escritas. Quem decide o resto (ativo, dono, estado) é o banco. */
+  async function dono(c: Contexto, escrita: boolean) {
+    const token = lerCookie(c);
+    if (!token) throw new ErroApi('NAO_AUTENTICADO', MSG.NAO_AUTENTICADO as string);
+    if (escrita && !igualConstante(await csrfDe(token), c.req.header('x-csrf') ?? '')) throw new ErroApi('CSRF_INVALIDO', MSG.CSRF_INVALIDO as string);
+    return { token, hash: await sha256Hex(bytes(token)), ctx: await ctxDe(c) };
+  }
+  const paramId = (c: Contexto): string => {
+    const id = c.req.param('id') ?? '';
+    if (!UUID.test(id)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    return id.toLowerCase();
+  };
+  const linkPublico = async (c: Contexto, id: string, tam: string): Promise<string> => (await montarLink(chave(c), id, tam, 'p', d.agora())).url;
+  async function foto(c: Contexto, f: Obj, tam: string) {
+    return { id: f.id, url: await linkPublico(c, f.id, tam), alt: f.alt || 'Foto da peça', largura: f.largura, altura: f.altura };
+  }
+  async function anuncioDono(c: Contexto, a: Obj, sessaoHash: string) {
+    const { procedencia: _p, ...resto } = a; void _p;
+    const fotos = await Promise.all((a.fotos as Obj[]).map(async (f) => ({ ...f, url_privada: (await montarLink(chave(c), f.id, '1600', 'd', d.agora(), sessaoHash)).url })));
+    return AnuncioDono.parse({ ...resto, fotos });
+  }
+
+  // ---------------------------------------------------------------- GET /api/tipos-peca
+  const TIPOS = TiposPeca.parse({
+    tipos: [
+      { tipo: 'moeda', rotulo: 'Moeda', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'periodo', rotulo: 'Período', tipo: 'lista', obrigatorio: false, opcoes: ['Brasil Colônia', 'Império', 'República', 'Plano Real', 'Mundial'] }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }, { chave: 'peso_g', rotulo: 'Peso', tipo: 'numero', obrigatorio: false, unidade: 'g' }, { chave: 'diametro_mm', rotulo: 'Diâmetro', tipo: 'numero', obrigatorio: false, unidade: 'mm' }] },
+      { tipo: 'cedula', rotulo: 'Cédula', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'serie', rotulo: 'Série', tipo: 'texto', obrigatorio: false }] },
+      { tipo: 'selo', rotulo: 'Selo', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Valor facial', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }] },
+      { tipo: 'medalha', rotulo: 'Medalha', fotos_minimas: 2, campos: [{ chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }] },
+      { tipo: 'outro', rotulo: 'Outros', fotos_minimas: 2, campos: [] }
+    ]
+  });
+  app.get('/api/tipos-peca', (c) => c.json(TIPOS));
+
+  // ---------------------------------------------------------------- busca e detalhe públicos
+  app.get('/api/anuncios', async (c) => {
+    const ip = await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave);
+    const t = d.agora();
+    if (janelas.size > 5000) for (const [k, v] of janelas) if (t - v.inicio > 60_000) janelas.delete(k);
+    const j = janelas.get(ip);
+    if (!j || t - j.inicio >= 60_000) janelas.set(ip, { inicio: t, n: 1 });
+    else if (++j.n > limiteBusca) {
+      const quando = j.inicio + 60_000;
+      throw new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, { tentarEm: new Date(quando).toISOString().replace(/\.\d{3}Z$/, 'Z'), retryAfter: Math.max(1, Math.ceil((quando - t) / 1000)) });
+    }
+    const url = new URL(c.req.url);
+    const chaves = [...url.searchParams.keys()];
+    if (new Set(chaves).size !== chaves.length) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const r = (rotaDe('GET /anuncios').entrada.query as z.ZodType).safeParse(Object.fromEntries(url.searchParams));
+    if (!r.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string, Object.fromEntries(r.error.issues.slice(0, 10).map((i) => [i.path.join('.') || '_', i.message.slice(0, 200)])));
+    const corpo = ok(await rpc('anuncios_publicos', null, await ctxDe(c), r.data as Record<string, unknown>), 200);
+    const itens = await Promise.all((corpo.itens as Obj[]).map(async (a) => ({ ...a, foto: a.foto ? await foto(c, a.foto, '480') : null })));
+    return c.json(ListaAnuncios.parse({ itens, proximo_cursor: corpo.proximo_cursor ?? null }));
+  });
+
+  async function detalhe(c: Contexto, codigo: string): Promise<Obj | null> {
+    const m = /^NUM-(\d{4,9})$/.exec(codigo);
+    if (!m) return null;
+    const r = await rpc('anuncio_publico', null, await ctxDe(c), { numero: Number(m[1]) });
+    if (r.status === 404) return null;
+    return ok(r, 200);
+  }
+  app.get('/api/anuncios/:codigo', async (c) => {
+    const a = await detalhe(c, c.req.param('codigo') ?? '');
+    if (!a) throw new ErroApi('NAO_ENCONTRADO', MSG.NAO_ENCONTRADO as string); // uniforme: inexistente, malformado, pausado, removido, conta suspensa
+    const fotos = await Promise.all((a.fotos as Obj[]).map(async (f) => ({ ...(await foto(c, f, '1600')), papel: f.papel, ordem: f.ordem })));
+    const principal = a.fotos[0] ? await foto(c, a.fotos[0], '480') : null;
+    return c.json(DetalheAnuncioPublico.parse({
+      codigo: a.codigo, titulo: a.titulo, tipo: a.tipo, categoria: a.categoria, preco_centavos: a.preco_centavos, preco_formatado: a.preco_formatado, replica: a.replica,
+      estado: a.estado, foto: principal, vendedor: a.vendedor, id: a.id, descricao: a.descricao, quantidade: a.quantidade, campos_dominio: a.campos_dominio, fotos,
+      preco_por_peca: a.preco_por_peca, publicado_em: a.publicado_em, faixa: a.faixa
+    }));
+  });
+
+  // ---------------------------------------------------------------- HTML de /anuncio/:codigo (fora de /api)
+  app.get('/anuncio/:codigo', async (c) => {
+    const modelo = (await d.modeloHtml?.()) ?? MODELO_PADRAO;
+    const cab = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' };
+    const a = await detalhe(c, c.req.param('codigo') ?? '');
+    if (!a) return c.body(paginaNaoEncontrada(modelo), 404, cab);
+    const img = a.fotos[0] ? `${c.get('config').siteOrigin}${await linkPublico(c, a.fotos[0].id, '1600')}` : null;
+    return c.body(paginaAnuncio(modelo, { titulo: a.titulo, descricao: a.descricao, url: `${c.get('config').siteOrigin}/anuncio/${String(a.codigo).slice(1)}`, imagem: img, preco: a.preco_formatado }), 200, cab);
+  });
+
+  // ---------------------------------------------------------------- mídia
+  app.get('/api/midia/urls', async (c) => {
+    const r = (rotaDe('GET /midia/urls').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
+    if (!r.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const ids = String((r.data as { ids: string }).ids).split(',').map((x) => x.toLowerCase());
+    const token = lerCookie(c);
+    const hash = token ? await sha256Hex(bytes(token)) : null;
+    const corpo = ok(await rpc('midia_conferir', hash, await ctxDe(c), { ids }), 200);
+    const urls = await Promise.all((corpo.itens as Obj[]).map(async (f) => {
+      const l = f.publica ? await montarLink(chave(c), f.id, '1600', 'p', d.agora()) : await montarLink(chave(c), f.id, '1600', 'd', d.agora(), hash ?? '');
+      return { id: f.id, url: l.url, expira_em: l.expiraEm };
+    }));
+    return c.json(UrlsMidia.parse({ urls }));
+  });
+
+  app.get('/midia/:id/:tam', async (c) => {
+    const nao = (status: 403 | 404 | 503) => c.body(null, status, { 'cache-control': 'no-store' });
+    const id = (c.req.param('id') ?? '').toLowerCase(); const tam = c.req.param('tam') ?? '';
+    const q = (n: string) => c.req.query(n) ?? '';
+    if (!UUID.test(id) || (tam !== '480' && tam !== '1600')) return nao(404);
+    const k = chave(c);
+    const token = lerCookie(c);
+    const sessao = token ? await sha256Hex(bytes(token)) : '';
+    const v = await conferirLink(k, { id, tam, e: q('e'), a: q('a'), k: q('k'), sessao }, d.agora());
+    if (!v.ok) return nao(403); // assinatura inválida, vencida, ou link de rascunho sem a mesma sessão
+    // 1) assinatura conferida; 2) visibilidade no banco (sem resposta do banco: 503); só depois o cache
+    let r: RespostaRpc;
+    try { r = await d.banco.chamar('midia_conferir', v.k === 'd' ? sessao : null, await ctxDe(c), { ids: [id] }); } catch { return nao(503); }
+    if (r.status !== 200) return nao(r.status === 429 ? 503 : 503);
+    const item = (r.corpo.itens as Obj[]).find((x) => x.id === id);
+    if (!item || (v.k === 'p' ? !item.publica : !item.dono)) return nao(404);
+    if (!d.armazenamento) return nao(503);
+    const chaveObj = `${id}/${tam}.webp`;
+    let dados: Uint8Array<ArrayBuffer> | null | 'erro';
+    const hit = v.k === 'p' ? cache.get(chaveObj) : undefined;
+    if (hit && hit.ate > d.agora()) dados = hit.bytes;
+    else {
+      dados = await d.armazenamento.ler(chaveObj);
+      if (dados === 'erro') return nao(503);
+      if (dados && v.k === 'p') { if (cache.size >= 200) cache.delete(cache.keys().next().value as string); cache.set(chaveObj, { bytes: dados, ate: d.agora() + 3_600_000 }); }
+    }
+    if (!dados) return nao(404);
+    return c.body(dados, 200, {
+      'content-type': 'image/webp', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
+      'cache-control': v.k === 'p' ? `public, max-age=${Math.min(v.restanteS, 600)}` : 'private, no-store'
+    });
+  });
+
+  // ---------------------------------------------------------------- fotos
+  app.post('/api/fotos', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const corpo = c.get('corpoBytes');
+    if (!corpo || corpo.length === 0) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const res = ok(await rpc('foto_reservar', hash, ctx), 201);
+    const fotoId = String(res.foto_id);
+    const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
+    const tipo = tipoPorAssinatura(corpo);
+    if (!tipo) throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string); // a reserva fica (conta no limite diário)
+    if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
+    const p = await d.processador.processar(corpo, tipo, fotoId);
+    if (p.tipo === 'invalida') throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
+    if (p.tipo === 'indisponivel') { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
+    const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
+    const gravou = (await d.armazenamento.gravar(chaves[0] as string, p.w1600)) && (await d.armazenamento.gravar(chaves[1] as string, p.w480));
+    if (!gravou) {
+      const limpo = (await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k)))).every(Boolean);
+      if (limpo) await liberar();
+      throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+    }
+    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.w1600.length + p.w480.length, largura: p.largura, altura: p.altura, sha256: p.shaPixels, phash: p.dhash });
+    if (fim.status !== 201) { await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k))); throw erroDe(fim); }
+    return c.json(FotoUpload.parse({ id: fotoId, largura: p.largura, altura: p.altura, url_privada: (await montarLink(chave(c), fotoId, '1600', 'd', d.agora(), hash)).url }), 201);
+  });
+
+  /** Apaga os arquivos e só então a linha (a linha só sai depois do Storage). Falha do Storage deixa a foto em 'apagar' para a limpeza. */
+  async function removerArquivos(ids: string[], ctx: Record<string, unknown>): Promise<number> {
+    let n = 0;
+    for (const id of ids) {
+      if (!d.armazenamento) break;
+      const a = await d.armazenamento.apagar(`${id}/1600.webp`); const b = await d.armazenamento.apagar(`${id}/480.webp`);
+      if (a && b) { try { if ((await d.banco.chamar('fotos_apagar_concluir', null, ctx, { id })).status === 200) n++; } catch { /* tenta na próxima */ } }
+    }
+    return n;
+  }
+  app.delete('/api/fotos/:id', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const id = paramId(c);
+    const r = ok(await rpc('foto_apagar', hash, ctx, { id }), 200);
+    if (r.estado === 'apagar') await removerArquivos([id], ctx);
+    return c.body(null, 204);
+  });
+
+  // ---------------------------------------------------------------- meus anúncios
+  app.get('/api/meus-anuncios', async (c) => {
+    const { hash, ctx } = await dono(c, false);
+    const r = (rotaDe('GET /meus-anuncios').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
+    if (!r.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const corpo = ok(await rpc('anuncios_dono', hash, ctx, r.data as Record<string, unknown>), 200);
+    const itens = (corpo.itens as Obj[]).map((a) => ({ id: a.id, codigo: a.codigo, estado: a.estado, titulo: a.titulo, preco_formatado: a.preco_formatado, versao: a.versao, atualizado_em: a.atualizado_em, pausas_abertas: a.pausas_abertas, decisao_recente: a.decisao_recente }));
+    return c.json(ListaAnunciosDono.parse({ itens, proximo_cursor: corpo.proximo_cursor ?? null }));
+  });
+  app.post('/api/meus-anuncios', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const b = corpoValidado(c, corpoDe('POST /meus-anuncios')) as Obj;
+    const idem = c.req.header('idempotency-key');
+    const extra: Obj = {};
+    if (idem !== undefined) {
+      if (!UUID.test(idem)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+      extra.idem_chave = idem.toLowerCase(); extra.idem_hash = await sha256Hex(bytes(canonico(b)));
+    }
+    const a = ok(await rpc('anuncio_criar', hash, ctx, { ...b, ...extra }), 201);
+    return c.json(await anuncioDono(c, a, hash), 201);
+  });
+  app.get('/api/meus-anuncios/:id', async (c) => {
+    const { hash, ctx } = await dono(c, false);
+    return c.json(await anuncioDono(c, ok(await rpc('anuncio_dono', hash, ctx, { id: paramId(c) }), 200), hash));
+  });
+  app.put('/api/meus-anuncios/:id', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const id = paramId(c);
+    const b = corpoValidado(c, corpoDe('PUT /meus-anuncios/:id')) as Obj;
+    return c.json(await anuncioDono(c, ok(await rpc('anuncio_editar', hash, ctx, { ...b, id }), 200), hash));
+  });
+  app.patch('/api/meus-anuncios/:id/preco', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const id = paramId(c);
+    const b = corpoValidado(c, corpoDe('PATCH /meus-anuncios/:id/preco')) as Obj;
+    return c.json(await anuncioDono(c, ok(await rpc('anuncio_preco', hash, ctx, { ...b, id }), 200), hash));
+  });
+  app.post('/api/meus-anuncios/:id/acoes', async (c) => {
+    const { hash, ctx } = await dono(c, true);
+    const id = paramId(c);
+    const b = corpoValidado(c, corpoDe('POST /meus-anuncios/:id/acoes')) as Obj;
+    const r = ok(await rpc('anuncio_acao', hash, ctx, { ...b, id }), 200);
+    return c.json(ResultadoAcao.parse({ id: r.id, estado: r.estado, versao: r.versao }));
+  });
+}
+
+/** Limpeza de fotos (plano 11): marca vencidas, apaga os arquivos e só então as linhas. Chamada pelo tick. Devolve quantas linhas saíram. */
+export async function limparFotos(banco: Banco, armazenamento: ArmazenamentoPort, log: (e: Record<string, unknown>) => void): Promise<number> {
+  const ctx = { req_id: `limpeza-${crypto.randomUUID()}` };
+  let n = 0;
+  try {
+    const r = await banco.chamar('fotos_apagar_listar', null, ctx, { limite: 50 });
+    if (r.status !== 200) return 0;
+    for (const id of r.corpo.ids as string[]) {
+      const a = await armazenamento.apagar(`${id}/1600.webp`); const b = await armazenamento.apagar(`${id}/480.webp`);
+      if (a && b && (await banco.chamar('fotos_apagar_concluir', null, ctx, { id })).corpo.removida === true) n++;
+    }
+  } catch { log({ evento: 'limpeza_fotos_falhou' }); }
+  return n;
+}
+export { COOKIE_SESSAO };

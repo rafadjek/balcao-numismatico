@@ -12,8 +12,9 @@ import { protecoesDeEscrita } from './protecoes.ts';
 import { corpoValidado } from './validar.ts';
 import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
 import { ipHmac } from './ip.ts';
-import type { AuthPort, Banco } from './portas.ts';
+import type { ArmazenamentoPort, AuthPort, Banco, ProcessadorPort } from './portas.ts';
 import { registrarRotasContas } from './rotas-contas.ts';
+import { limparFotos, registrarRotasAnuncios } from './rotas-anuncios.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -26,6 +27,12 @@ export interface OpcoesApp {
   /** Contas (L2B1b): banco e Auth entram por portas. Sem as duas, as rotas de conta não existem (404). */
   banco?: Banco;
   auth?: AuthPort;
+  /** Anúncios (L3B1b): processador e Storage entram por portas (simulados até o L3B2). */
+  processador?: ProcessadorPort;
+  armazenamento?: ArmazenamentoPort;
+  /** index.html da SPA (para o HTML de /anuncio/:codigo). */
+  modeloHtml?: () => Promise<string | null>;
+  buscaPorMinuto?: number;
   /** Registro de eventos sem dado pessoal (rota, método, status, req_id). */
   log?: (e: Record<string, unknown>) => void;
   /** Piso de tempo do cadastro e da recuperação (mesma duração em todos os casos). Padrão 300 ms; calibrar em R3. */
@@ -94,11 +101,20 @@ export function criarApp(op: OpcoesApp) {
     await verificarAssinatura(c, c.get('config').tickHmac, agora(), op.nonces);
     const { lote } = corpoValidado(c, z.strictObject({ lote: z.number().int().min(1).max(5) }));
     void lote; // sem efeito de negócio em L1g
-    return c.json(ContagensTick.parse({ contagens: { processados: 0 } }));
+    const contagens: Record<string, number> = { processados: 0 };
+    if (op.banco && op.armazenamento) contagens.fotos_apagadas = await limparFotos(op.banco, op.armazenamento, op.log ?? (() => undefined));
+    return c.json(ContagensTick.parse({ contagens }));
   });
 
   if (op.banco && op.auth) {
     registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined) });
+  }
+
+  if (op.banco) {
+    registrarRotasAnuncios(app, {
+      banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora, processador: op.processador, armazenamento: op.armazenamento,
+      modeloHtml: op.modeloHtml, buscaPorMinuto: op.buscaPorMinuto
+    });
   }
 
   op.rotasExtras?.(app, {

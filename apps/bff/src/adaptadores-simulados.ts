@@ -1,0 +1,48 @@
+/** Adaptadores SIMULADOS do processador e do Storage (tests/simuladores). Os reais são do L3B2 (função Deno) e da L2B2 (Supabase Storage). */
+import type { ArmazenamentoPort, ProcessadorPort } from './portas.ts';
+
+const desb64 = (s: unknown): Uint8Array<ArrayBuffer> | null => {
+  if (typeof s !== 'string') return null;
+  const bin = atob(s);
+  const o = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+  return o;
+};
+
+export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number } = {}): ProcessadorPort {
+  return {
+    async processar(bytes, tipo) {
+      try {
+        const r = await fetch(`${base}/processar-foto`, { method: 'POST', headers: { 'content-type': tipo }, body: bytes, signal: AbortSignal.timeout(op.timeoutMs ?? 8000) });
+        if (r.status === 422) return { tipo: 'invalida' };
+        if (r.status !== 200) return { tipo: 'indisponivel' };
+        const j = (await r.json()) as Record<string, unknown>;
+        const w1600 = desb64(j.webp_1600_b64); const w480 = desb64(j.webp_480_b64);
+        if (!w1600 || !w480 || typeof j.largura !== 'number' || typeof j.altura !== 'number' || typeof j.dhash !== 'string' || typeof j.sha_pixels !== 'string') return { tipo: 'indisponivel' };
+        return { tipo: 'ok', largura: j.largura, altura: j.altura, dhash: j.dhash, shaPixels: j.sha_pixels, w1600, w480 };
+      } catch {
+        return { tipo: 'indisponivel' };
+      }
+    }
+  };
+}
+
+export function criarArmazenamentoSimulado(base: string, op: { timeoutMs?: number } = {}): ArmazenamentoPort {
+  const t = op.timeoutMs ?? 5000;
+  const url = (chave: string) => `${base}/objeto/fotos/${chave}`;
+  return {
+    async gravar(chave, bytes) {
+      try { return (await fetch(url(chave), { method: 'PUT', body: bytes, signal: AbortSignal.timeout(t) })).status === 201; } catch { return false; }
+    },
+    async ler(chave) {
+      try {
+        const r = await fetch(url(chave), { signal: AbortSignal.timeout(t) });
+        if (r.status === 404) return null;
+        return r.status === 200 ? new Uint8Array(await r.arrayBuffer()) : 'erro';
+      } catch { return 'erro'; }
+    },
+    async apagar(chave) {
+      try { const s = (await fetch(url(chave), { method: 'DELETE', signal: AbortSignal.timeout(t) })).status; return s === 204 || s === 404; } catch { return false; }
+    }
+  };
+}
