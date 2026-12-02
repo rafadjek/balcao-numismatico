@@ -17,6 +17,7 @@ export type FuncaoRpc =
   | 'contato_revelar' | 'negociacao_confirmar' | 'negociacoes_minhas' | 'avaliacao_criar' | 'perfil_reputacao'
   | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado'
   | 'exportacao_criar' | 'exportacao_ler' | 'exclusao_pedir' | 'exclusao_cancelar' | 'admin_saude' | 'canal_definir'
+  | 'auditoria_listar' | 'config_definir' | 'dados_contato_pedir'
   | FuncaoInterna;
 
 /**

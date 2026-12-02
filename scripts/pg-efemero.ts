@@ -26,7 +26,9 @@ const PERFIS: Record<string, string[][]> = {
 };
 
 const perfil = process.argv[2] ?? '';
-const comandos = PERFIS[perfil];
+const filtro = process.argv.slice(3);
+// com filtro (nome de arquivo), roda só o último comando do perfil, filtrado: `node scripts/pg-efemero.ts integracao varredura`
+const comandos = filtro.length ? PERFIS[perfil]?.slice(-1).map((c) => [...c, ...filtro]) : PERFIS[perfil];
 if (!comandos) {
   console.error(`uso: node scripts/pg-efemero.ts <${Object.keys(PERFIS).join('|')}>`);
   process.exit(2);

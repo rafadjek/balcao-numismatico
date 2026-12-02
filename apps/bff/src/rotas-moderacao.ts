@@ -3,16 +3,18 @@
  * Papel, conflito de interesse, JA_DECIDIDO, VERSAO_ALTERADA, moderador único e reautenticação são decididos SÓ pelo banco (RPCs):
  * aqui entram sessão, CSRF, validação pelo contrato, mapeamento da resposta e links de foto. Nenhuma resposta traz e-mail nem telefone;
  * motivo e prazo da sanção só chegam à própria pessoa (/auth/sessao, /decisoes, /notificacoes) e à moderação.
- * L6B2: saúde do admin e liga/desliga de canal (A46/A47). Fora ainda (contrato v3 as tem, o lote não): dados-contato, auditoria e configuração.
+ * L6B2: saúde do admin e liga/desliga de canal (A46/A47).
+ * L8: dados de contato pedidos pela moderação (único caminho da moderação que devolve dado pessoal: decifrado só aqui, no-store),
+ * auditoria do admin e ajuste de configuração (0190).
  */
 import type { Hono } from 'hono';
 import {
-  Aceito, CanalAtualizado, CODIGOS_ERRO, Canal, Contestacao, DecisaoRegistrada, DetalheModeracao, FilaAnuncios, FilaContestacoes, FilaDenuncias, ListaContestacoes, ListaDecisoes,
+  Aceito, Auditoria, CanalAtualizado, CODIGOS_ERRO, ConfigAtualizada, DadoContatoPedido, Canal, Contestacao, DecisaoRegistrada, DetalheModeracao, FilaAnuncios, FilaContestacoes, FilaDenuncias, ListaContestacoes, ListaDecisoes,
   ListaNotificacoes, ListaSancoes, PapelConcedido, ROTAS_M1, SancaoRegistrada, SaudeAdmin, type CodigoErro, type EstadoCanal
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
-import { bytes, sha256Hex } from './cripto.ts';
+import { bytes, decifrarAes, sha256Hex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { ipHmac } from './ip.ts';
 import { montarLink } from './midia.ts';
@@ -237,6 +239,29 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     const b = corpoDe(c, 'POST /moderacao/contas/:id/sancoes');
     return c.json(SancaoRegistrada.parse(ok(await rpc('sancao_aplicar', hash, ctx, { ...b, conta_id: p.id }), 201)), 201);
   });
+  app.post('/api/moderacao/contas/:id/dados-contato', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const p = paramsDe(c, 'POST /moderacao/contas/:id/dados-contato');
+    const b = corpoDe(c, 'POST /moderacao/contas/:id/dados-contato');
+    c.header('Cache-Control', 'no-store');
+    const r = await rpc('dados_contato_pedir', hash, ctx, { conta_id: p.id, caso_id: b.caso_id, motivo: b.motivo, dado: b.dado });
+    // Reautenticação ausente: mesmo código das outras rotas de moderação (o contrato também lista INCOMPLETA, que aqui é o 503 de sessão).
+    const k = ok(r, 200);
+    const cfg = c.get('config');
+    const chaves = b.dado === 'email' ? cfg.contas?.cifra : cfg.contato?.cifra;
+    const chave = chaves && typeof k.versao === 'number' ? chaves[k.versao] : undefined;
+    // o banco devolve o id em minúsculas; o parâmetro pode vir em maiúsculas (o UUID aceita as duas)
+    const conta = typeof k.conta_id === 'string' && k.conta_id.toLowerCase() === String(p.id).toLowerCase() ? k.conta_id : null;
+    const valor = chave && conta && typeof k.cifrado === 'string' && typeof k.nonce === 'string'
+      ? await decifrarAes(chave, k.cifrado, k.nonce, `${conta}|${b.dado === 'email' ? 'email' : 'telefone'}|${k.versao}`) : null;
+    const ret = valor ? DadoContatoPedido.safeParse({ dado: b.dado, valor, restantes_hoje: k.restantes_hoje }) : null;
+    if (!ret?.success) {
+      d.log({ evento: 'dado_contato_ilegivel' });   // sem o dado nem a conta no log
+      throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json(ret.data);
+  });
   app.post('/api/moderacao/sancoes/:id/encerrar', async (c) => {
     const { hash, ctx } = await entrada(c, true);
     const p = paramsDe(c, 'POST /moderacao/sancoes/:id/encerrar');
@@ -286,6 +311,22 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     if (r.status === 409 && r.corpo.codigo === 'CANAL_SEM_CREDENCIAL') throw new ErroApi('VALIDACAO', 'Falta cadastrar a credencial deste canal no servidor.');
     const k = ok(r, 200);
     return c.json(CanalAtualizado.parse({ nome: k.nome, estado: estadoCanal(k), versao: k.versao }));
+  });
+
+  app.get('/api/admin/auditoria', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const corpo = ok(await rpc('auditoria_listar', hash, ctx, consulta(c, 'GET /admin/auditoria')), 200);
+    // ator_tipo fica de fora (não está no contrato); ator nulo (sistema) não entra na lista do contrato, que exige id.
+    const itens = (corpo.itens as Obj[]).filter((i) => typeof i.ator_id === 'string')
+      .map((i) => ({ id: i.id, em: i.em, ator_id: i.ator_id, acao: i.acao, alvo_tipo: i.alvo_tipo, alvo_id: i.alvo_id ?? '', antes: i.antes ?? null, depois: i.depois ?? null }));
+    return c.json(Auditoria.parse({ itens, proximo_cursor: corpo.proximo_cursor ?? null }));
+  });
+  app.patch('/api/admin/config/:nome', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const p = paramsDe(c, 'PATCH /admin/config/:nome');
+    const b = corpoDe(c, 'PATCH /admin/config/:nome');
+    const k = ok(await rpc('config_definir', hash, ctx, { nome: p.nome, valor: b.valor, versao: b.versao }), 200);
+    return c.json(ConfigAtualizada.parse({ nome: k.nome, valor: k.valor, versao: k.versao }));
   });
 
   app.delete('/api/admin/papeis/:contaId/:papel', async (c) => {

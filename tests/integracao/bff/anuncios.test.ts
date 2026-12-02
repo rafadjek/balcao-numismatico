@@ -186,17 +186,34 @@ describe('visibilidade: matriz estado x pausa x conta em lista, detalhe, HTML e 
       if (resto && e === 'vendido') expect(det.json.faixa).toBe('vendida');
       const html = await get(A, `/anuncio/${numero(v.codigo)}`);
       expect(html.status, `html ${rot}`).toBe(resto ? 200 : 404);
-      if (!resto) expect(html.texto).not.toContain('matriz de visibilidade');
+      if (!resto) {
+        expect(html.texto).not.toContain('matriz de visibilidade');
+        expect(html.texto, `og ${rot}`).not.toMatch(/og:(title|description|image|url)|rel="canonical"/);   // L8: metadados de compartilhamento também somem
+        expect(html.texto).toContain('noindex');
+      }
       expect((await fetch(`${B.url}${urlFoto}`)).status, `midia ${rot}`).toBe(resto ? 200 : 404);
     }
     await estado(v.id, 'ativo');
-    await a.adm.query(`UPDATE balcao.conta SET estado = 'suspensa' WHERE id = $1`, [dono.id]);
-    expect(codigosDe(await buscar(A, `q=${encodeURIComponent('matriz visibilidade')}`))).not.toContain(v.codigo);
-    expect((await get(A, `/api/anuncios/${numero(v.codigo)}`)).status).toBe(404);
-    expect((await get(A, `/anuncio/${numero(v.codigo)}`)).status).toBe(404);
-    expect((await fetch(`${A.url}${urlFoto}`)).status).toBe(404);
+    // L8: toda conta que não está ativa esconde o anúncio em todas as saídas (antes só 'suspensa' era conferida)
+    for (const ec of ['suspensa', 'banida', 'carencia', 'excluindo', 'excluida']) {
+      await a.adm.query(`UPDATE balcao.conta SET estado = $2 WHERE id = $1`, [dono.id, ec]);
+      expect(codigosDe(await buscar(A, `q=${encodeURIComponent('matriz visibilidade')}`)), `lista conta ${ec}`).not.toContain(v.codigo);
+      expect((await get(A, `/api/anuncios/${numero(v.codigo)}`)).status, `detalhe conta ${ec}`).toBe(404);
+      const hx = await get(A, `/anuncio/${numero(v.codigo)}`);
+      expect(hx.status, `html conta ${ec}`).toBe(404);
+      expect(hx.texto).not.toMatch(/og:title|matriz de visibilidade/);
+      expect((await fetch(`${A.url}${urlFoto}`)).status, `midia conta ${ec}`).toBe(404);
+      expect((await get(A, `/api/perfis/${dono.id}`)).status, `perfil conta ${ec}`).toBe(404);
+    }
     await a.adm.query(`UPDATE balcao.conta SET estado = 'ativa' WHERE id = $1`, [dono.id]);
     expect((await get(A, `/api/anuncios/${numero(v.codigo)}`)).status).toBe(200);
+  });
+
+  it('A05: não existe /sitemap.xml (nenhum anúncio listado para buscadores)', async () => {
+    const r = await get(A, '/sitemap.xml');
+    expect(r.status).toBe(404);
+    expect(r.texto).not.toMatch(/NUM-\d/);
+    expect((await get(A, '/api/sitemap.xml')).status).toBe(404);
   });
 
   it('404 uniforme: inexistente, malformado e oculto têm a mesma resposta; o HTML 404 não traz dado do anúncio', async () => {
