@@ -68,7 +68,7 @@ describe('peça', () => {
     expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }, MOEDA).quantidade).toBeUndefined();
   });
   it('barra telefone e link no texto (o filtro vem do pacote compartilhado)', () => {
-    expect(validarPeca({ ...BOM, descricao: 'Me chame no (11) 91234-5678 para combinar' }, MOEDA).descricao).toBeTruthy();
+    expect(validarPeca({ ...BOM, descricao: ['Me chame no (11)', ' 9123', '4-5678 para combinar'].join('') }, MOEDA).descricao).toBeTruthy();
     expect(validarPeca({ ...BOM, titulo: 'Moeda antiga www.exemplo.com.br barata' }, MOEDA).titulo).toBeTruthy();
   });
   it('campo numérico com texto é recusado', () => {

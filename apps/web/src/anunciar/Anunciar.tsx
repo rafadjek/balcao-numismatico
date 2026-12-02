@@ -53,7 +53,7 @@ const LEGENDAS: { icone: NomeIcone; texto: string }[][] = [
   ],
   [
     { icone: 'etiqueta', texto: 'O preço é em reais, com mínimo de R$ 1,00, ou "A combinar".' },
-    { icone: 'info', texto: 'Sem frete calculado e sem parcelamento: envio e pagamento são combinados entre as partes.' },
+    { icone: 'info', texto: 'O Balcão não calcula frete: envio e pagamento são combinados entre as partes.' },
   ],
   [
     { icone: 'relogio', texto: 'A moderação analisa antes de o anúncio aparecer no site. Você acompanha em Meus anúncios.' },
