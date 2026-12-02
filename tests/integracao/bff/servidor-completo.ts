@@ -1,0 +1,177 @@
+/**
+ * L8 (A48): o Balcão inteiro num endereço só, para o navegador percorrer o fluxo real.
+ * Banco REAL local (base efêmera), Auth/Storage/processador simulados, BFF em HTTP real e a tela montada (apps/web/dist).
+ * A tela vai em https com certificado próprio de uso único (o cookie da sessão é `__Host-`, que exige conexão segura).
+ * O endereço da tela (`web`) serve os arquivos da tela e repassa /api, /midia e /anuncio ao BFF, como o Pages fará.
+ * O endereço de controle (`controle`) só existe aqui: caixa de e-mail, papéis, canais e o tick. Nunca vai para produção.
+ *
+ * Uso: node tests/integracao/bff/servidor-completo.ts  → imprime {"web":"...","controle":"..."} e espera o stdin fechar.
+ */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assinarChamada } from '../../../apps/agendador/src/assinatura.ts';
+import type { ProcessadorPort } from '../../../apps/bff/src/portas.ts';
+import { flags, montarAmbiente } from './ambiente.ts';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DIST = path.join(RAIZ, 'apps', 'web', 'dist');
+if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+  console.error('falta o build da tela: npm.cmd --workspace=apps/web run build');
+  process.exit(2);
+}
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const TIPOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
+};
+
+/** Certificado autoassinado para 127.0.0.1, gerado pelo openssl do Git (nunca guardado no repositório). */
+function certificado(): { key: Buffer; cert: Buffer } {
+  const pasta = fs.mkdtempSync(path.join(process.env.TEMP ?? 'D:/Temp', 'balcao-tls-'));
+  const candidatos = ['openssl'];
+  try {
+    const exec = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim();
+    candidatos.push(path.resolve(exec, '..', '..', 'bin', 'openssl.exe'), path.resolve(exec, '..', '..', '..', 'usr', 'bin', 'openssl.exe'));
+  } catch { /* sem git: só o openssl do PATH */ }
+  const kp = path.join(pasta, 'k.pem'); const cp = path.join(pasta, 'c.pem');
+  for (const bin of candidatos) {
+    try {
+      execFileSync(bin, ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
+        '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', kp, '-out', cp], { stdio: 'ignore' });
+      const r = { key: fs.readFileSync(kp), cert: fs.readFileSync(cp) };
+      fs.rmSync(pasta, { recursive: true, force: true });
+      return r;
+    } catch { /* tenta o próximo */ }
+  }
+  fs.rmSync(pasta, { recursive: true, force: true });
+  console.error('openssl não encontrado (vem com o Git para Windows)');
+  process.exit(2);
+}
+
+const ouvir = (s: http.Server): Promise<number> => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok((s.address() as { port: number }).port)));
+
+// O canal de e-mail fica de verdade no banco (o PoolBanco o apaga a cada cadastro quando canalReal é falso).
+flags.canalReal = true;
+const a = await montarAmbiente();
+await a.config('email_teto_dia', 100000);
+
+// Processador: o simulado confere a assinatura; a imagem guardada é a própria foto enviada (o navegador mostra JPEG/PNG).
+const procReal: ProcessadorPort = {
+  async processar(bytes, tipo, fotoId) {
+    const r = await a.processador.porta.processar(bytes, tipo, fotoId);
+    return r.tipo === 'ok' ? { ...r, w1600: bytes, w480: bytes } : r;
+  }
+};
+
+let alvo = '';
+const web = https.createServer(certificado(), (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://x');
+  if (/^\/(api|midia|anuncio)(\/|$)/.test(url.pathname)) {
+    const cab = { ...req.headers, host: new URL(alvo).host, 'x-ip-teste': (req.headers['x-ip-teste'] as string | undefined) ?? '203.0.113.50' };
+    const p = http.request(`${alvo}${req.url}`, { method: req.method, headers: cab }, (r) => {
+      res.writeHead(r.statusCode ?? 502, r.headers);
+      r.pipe(res);
+    });
+    p.on('error', () => { res.writeHead(502); res.end(); });
+    req.pipe(p);
+    return;
+  }
+  const arq = path.join(DIST, path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''));
+  const dentro = arq.startsWith(DIST + path.sep) && fs.existsSync(arq) && fs.statSync(arq).isFile();
+  const final = dentro ? arq : path.join(DIST, 'index.html');
+  res.writeHead(200, {
+    'content-type': TIPOS[path.extname(final)] ?? 'application/octet-stream', 'content-security-policy': CSP,
+    'x-content-type-options': 'nosniff', 'cache-control': 'no-store'
+  });
+  fs.createReadStream(final).pipe(res);
+});
+const portaWeb = await ouvir(web as unknown as http.Server);
+const origem = `https://127.0.0.1:${portaWeb}`;
+const bff = await a.criarBff({
+  env: { SITE_ORIGIN: origem }, processador: procReal, buscaPorMinuto: 10_000,
+  modeloHtml: async () => fs.promises.readFile(path.join(DIST, 'index.html'), 'utf8')
+});
+alvo = bff.url;
+
+/* ------------------------------------------------------------------------------------------- controle */
+async function tick(): Promise<number> {
+  const corpo = JSON.stringify({ lote: 20 });
+  const c = await assinarChamada({ chave: a.env.TICK_HMAC as string, metodo: 'POST', caminho: '/api/interno/tick', corpo, agora: Date.now() });
+  const r = await fetch(`${bff.url}/api/interno/tick`, { method: 'POST', headers: { ...c, 'content-type': 'application/json', 'x-ip-teste': '203.0.113.99' }, body: corpo });
+  await r.text();
+  return r.status;
+}
+const idPorNome = async (nome: string): Promise<string> => {
+  const r = await a.q<{ id: string }>(`SELECT id FROM balcao.conta WHERE nome = $1`, [nome]);
+  if (r.length !== 1) throw new Error(`conta "${nome}": ${r.length} encontradas`);
+  return r[0]!.id;
+};
+const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
+  /** Último link mandado ao e-mail, já apontando para a tela. */
+  async caixa(d) {
+    const link = (await a.caixa()).filter((m) => m.para === d.email).pop()?.link ?? '';
+    return { link: link.replace(/^http:\/\/127\.0\.0\.1/, origem) };
+  },
+  async papel(d) {
+    await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [await idPorNome(d.nome!), d.papel]);
+    return {};
+  },
+  /** ausentes: os três canais externos nem existem; fora_do_ar: ligados, com falhas e o circuito aberto. */
+  async canais(d) {
+    if (d.modo === 'ausentes') await a.adm.query(`DELETE FROM balcao.canal WHERE nome IN ('whatsapp','ia','facebook')`);
+    else {
+      await a.adm.query(`INSERT INTO balcao.canal (nome) VALUES ('whatsapp'),('ia'),('facebook') ON CONFLICT DO NOTHING`);
+      await a.adm.query(`UPDATE balcao.canal SET ligado = true, estado = 'degradado', falhas = 9, aberto_ate = now() + interval '1 hour',
+        ultima_checagem = now(), erro_codigo = 'FORA_DO_AR' WHERE nome IN ('whatsapp','ia','facebook')`);
+    }
+    return { canais: await a.q(`SELECT nome, ligado, estado FROM balcao.canal ORDER BY nome`) };
+  },
+  async tick() { return { status: await tick() }; },
+  /** Exclusão pedida pela tela: passa a carência, o diário é conferido (L7) e o tick termina o serviço. */
+  async excluir(d) {
+    const id = await idPorNome(d.nome!);
+    const liberar = () => a.adm.query(`UPDATE balcao.pedido_exclusao SET proxima_tentativa_em = now() - interval '1 second' WHERE conta_id = $1`, [id]);
+    await a.adm.query(`UPDATE balcao.pedido_exclusao SET executar_em = now() - interval '1 second' WHERE conta_id = $1`, [id]);
+    await tick();
+    await a.adm.query(`UPDATE balcao.supressao SET exportado_em = now() WHERE referencia = $1 AND exportado_em IS NULL`, [id]);
+    await liberar(); await tick();
+    await liberar(); await tick();
+    const p = (await a.q<{ estado: string }>(`SELECT estado FROM balcao.pedido_exclusao WHERE conta_id = $1`, [id]))[0];
+    const c = (await a.q<{ estado: string }>(`SELECT estado FROM balcao.conta WHERE id = $1`, [id]))[0];
+    return { pedido: p?.estado ?? null, conta: c?.estado ?? null };
+  },
+  async anuncio(d) {
+    return (await a.q(`SELECT estado, titulo FROM balcao.anuncio WHERE titulo = $1`, [d.titulo]))[0] ?? null;
+  }
+};
+const controle = http.createServer((req, res) => {
+  let corpo = '';
+  req.on('data', (b: Buffer) => { corpo += b.toString(); });
+  req.on('end', () => {
+    const nome = (req.url ?? '').replace(/^\/__teste\//, '');
+    const fn = acoes[nome];
+    const responder = (st: number, j: unknown) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
+    if (!fn || req.method !== 'POST') return responder(404, { erro: 'ação desconhecida' });
+    fn(corpo ? (JSON.parse(corpo) as Record<string, string>) : {}).then((j) => responder(200, j ?? {}), (e: Error) => responder(500, { erro: e.message }));
+  });
+});
+const portaControle = await ouvir(controle);
+
+let saindo = false;
+async function sair(): Promise<void> {
+  if (saindo) return;
+  saindo = true;
+  web.closeAllConnections(); web.close(); controle.close();
+  await a.encerrar().catch((e: Error) => console.error(e.message));
+  process.exit(0);
+}
+process.stdin.on('end', () => void sair());
+process.stdin.on('close', () => void sair());
+process.stdin.resume();
+for (const s of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(s, () => void sair());
+setTimeout(() => void sair(), Number(process.env.VIDA_MAX_S ?? 1800) * 1000).unref();
+console.log(JSON.stringify({ web: origem, controle: `http://127.0.0.1:${portaControle}` }));
