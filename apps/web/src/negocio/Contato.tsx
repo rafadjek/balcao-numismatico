@@ -89,7 +89,7 @@ export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
         <h2 id="contato-titulo">Contato de {vendedor}</h2>
         {fase.tipo === 'email' ? (
           <>
-            <p className="contato__telefone">
+            <p className="contato__telefone contato__telefone--email">
               <Icone nome="envelope" tamanho={22} />
               <a href={`mailto:${fase.email}`} className="quebra">
                 {fase.email}

@@ -95,6 +95,15 @@ a.botao-icone {
   gap: var(--e-3);
   font-size: 1.375rem;
 }
+.contato__telefone--email {
+  font-size: 1rem;
+  font-weight: 600;
+  align-items: flex-start;
+}
+.contato__telefone--email svg {
+  flex: none;
+  margin-top: 12px;
+}
 .contato__telefone a {
   min-height: var(--alvo);
   display: inline-flex;

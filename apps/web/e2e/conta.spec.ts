@@ -436,7 +436,7 @@ test('Conta: contato para compradores (C1): sem contato avisa; e-mail com aceite
   await expect(s.page.getByText(/Digite o telefone com DDD/)).toBeVisible();
   expect(s.chamadas.filter((c) => c === 'PUT /conta/contato')).toHaveLength(0);
   // troca para e-mail: vem preenchido com o e-mail da conta
-  await s.page.getByText('E-mail', { exact: true }).click();
+  await s.page.getByRole('radio', { name: 'E-mail' }).check();
   await expect(s.page.getByLabel('E-mail de contato')).toHaveValue('maria@exemplo.com.br');
   await s.page.screenshot({ path: `${CAPTURAS}/conta-contato-form-390-claro.png`, fullPage: true });
   await botao(s, 'Salvar contato').click();
@@ -533,7 +533,7 @@ const TELAS: { nome: string; caminho: string; plano?: Plano; passos?: (s: Sessao
   { nome: 'conta', caminho: '/conta', espera: 'Sua conta' },
   { nome: 'conta-ativa', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: CONTA } } }, espera: 'Sua conta' },
   { nome: 'conta-sem-contato', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO } } }, espera: 'Sua conta' },
-  { nome: 'conta-contato-form', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO } } }, espera: 'Sua conta', passos: async (s) => { await botao(s, 'Cadastrar contato').click(); await s.page.getByText('E-mail', { exact: true }).click(); } },
+  { nome: 'conta-contato-form', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO } } }, espera: 'Sua conta', passos: async (s) => { await botao(s, 'Cadastrar contato').click(); await s.page.getByRole('radio', { name: 'E-mail' }).check(); } },
   { nome: 'privacidade', caminho: '/privacidade', espera: 'Privacidade' },
   { nome: 'privacidade-modal', caminho: '/privacidade', espera: 'Privacidade', passos: async (s) => { await botao(s, 'Excluir minha conta').first().click(); await s.page.getByRole('dialog').waitFor(); } },
 ];

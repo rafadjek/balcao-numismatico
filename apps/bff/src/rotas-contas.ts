@@ -161,12 +161,17 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     return ContaResumo.parse({ id, nome: conta.nome, uf: conta.uf, email, email_confirmado: conta.email_confirmado === true, estado: conta.estado });
   }
 
+  /** A28: motivo e prazo da sanção, que o banco só devolve na sessão da própria pessoa (sessao_resolver, 0130). */
+  function suspensaoDe(v: Record<string, unknown>): { motivo: string; fim: string | null } | null {
+    const sancao = v.sancao as { motivo?: string; fim?: string | null } | undefined;
+    return sancao && typeof sancao.motivo === 'string' ? { motivo: sancao.motivo, fim: sancao.fim ?? null } : null;
+  }
+
   async function sessaoCompleta(c: Contexto, v: Record<string, unknown>, token: string) {
     const conta = await contaResumo(c, v.conta as Record<string, unknown>);
     const papeis = Array.isArray(v.papeis) ? (v.papeis as string[]) : [];
     // A28: motivo e prazo da sanção só para a própria pessoa (o banco só os devolve para a sessão dela)
-    const sancao = v.sancao as { motivo?: string; fim?: string | null } | undefined;
-    const suspensao = sancao && typeof sancao.motivo === 'string' ? { motivo: sancao.motivo, fim: sancao.fim ?? null } : null;
+    const suspensao = suspensaoDe(v);
     return Sessao.parse({
       visitante: false, conta, suspensao, papeis: ['usuario', ...papeis], escopo: 'completo',
       csrf: await csrfDe(token), reautenticado_ate: (v.reautenticado_ate as string | null) ?? null
@@ -462,7 +467,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     return k;
   };
 
-  async function contaPropria(c: Contexto, j: Record<string, unknown>): Promise<z.infer<typeof ContaPropria>> {
+  async function contaPropria(c: Contexto, j: Record<string, unknown>, v: Record<string, unknown>): Promise<z.infer<typeof ContaPropria>> {
     const resumo = await contaResumo(c, j);
     const ct = j.contato as { tipo?: string; cifrado: string; nonce: string; versao: number } | null;
     let proprio: { tipo: 'telefone' | 'email'; mascarado: string } | null = null;
@@ -477,21 +482,21 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
       }
       proprio = { tipo, mascarado: mascararContato(tipo, valor) };
     }
-    return ContaPropria.parse({ ...resumo, cidade: (j.cidade as string | null) ?? null, criada_em: j.criada_em, contato: proprio, suspensao: null });
+    return ContaPropria.parse({ ...resumo, cidade: (j.cidade as string | null) ?? null, criada_em: j.criada_em, contato: proprio, suspensao: suspensaoDe(v) });
   }
 
   app.get('/api/conta', async (c) => {
     semConsulta(c);
     const s = await sessao(c, { csrf: false });
     const r = exigirOk(await rpc('conta_ler', s.hash, s.ctx), 200);
-    return c.json(await contaPropria(c, r.corpo));
+    return c.json(await contaPropria(c, r.corpo, s.v));
   });
 
   app.patch('/api/conta', async (c) => {
     const b = corpoValidado(c, corpoDe('PATCH /conta')) as Record<string, unknown>; // nome e cidade passam por validarTextoPublico (A14/A37)
     const s = await sessao(c, { csrf: true });
     const r = exigirOk(await rpc('conta_atualizar', s.hash, s.ctx, b), 200);
-    return c.json(await contaPropria(c, r.corpo));
+    return c.json(await contaPropria(c, r.corpo, s.v));
   });
 
   app.put('/api/conta/contato', async (c) => {
@@ -571,7 +576,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const chave = c.get('config').midiaHmac;
     if (!chave) throw new ErroApi('INDISPONIVEL', MSG_INDISP);
     const dados = r.corpo.dados as Record<string, unknown>;
-    const perfil = await contaPropria(c, exigirOk(await rpc('conta_ler', s.hash, s.ctx), 200).corpo);
+    const perfil = await contaPropria(c, exigirOk(await rpc('conta_ler', s.hash, s.ctx), 200).corpo, s.v);
     const agora = (d.agora ?? Date.now)();
     const anuncios = await Promise.all((dados.anuncios as Array<Record<string, unknown>>).map(async (a) => ({
       ...a,

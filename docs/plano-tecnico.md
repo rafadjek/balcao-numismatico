@@ -222,7 +222,7 @@ Schemas: `balcao` (tabelas), `interno` (auxiliares) e `api` (RPC). **Só `api` f
 | M4 | `catalogo_dia`: dia PK, arquivo_id, estado, bytes, gerado_em. `catalogo_item`: PK(dia,anuncio_id), anuncio_id sem FK | P só se publicado; retirada de um item invalida o arquivo |
 | M4 | `amostra_preco`: negociacao_id PK, tipo, denominacao, ano, conservacao, centavos, confirmada_em, estado(valida/contestada/excluida); índice(tipo,denominacao,ano,conservacao,confirmada_em) WHERE valida | S; o público só vê o agregado com 5 ou mais; a exclusão da conta tira o vínculo e refaz o agregado |
 
-`contato.tipo` só aceita telefone. Outro tipo de contato depende da decisão C1 (seção 17).
+`contato.tipo` aceita `telefone` ou `email` (decisão C1, migração 0180, contrato v5). A coluna `telefone_hmac` guarda o HMAC do contato de qualquer tipo.
 
 ## 7. Máquina de estados e transações
 
@@ -553,7 +553,7 @@ O frontend importa **só contratos, formatos e filtro de texto seguros** de `@ba
 
 ## 17. Critérios em conflito ou condicionados
 
-**Situação em 01/12/2026:** **C6 e C7 aceitas pelo CTO**. **C8 e C11 bloqueadas até haver provas**. **C1 a C5, C9 e C10 pendentes com o Rafael, sem aprovação.** **Atualização 02/12/2026: C1 aprovada pelo Rafael na opção sugerida (telefone ou e-mail de contato).** **C12 pendente com o CTO; bloqueia L2B1, mas não L1.** Os 96 critérios continuam. Nas pendentes, **prevalece o texto da spec**: a opção abaixo não pode ser implementada nem usada para aprovar o critério. O CTO leva ao Rafael só o que muda regra ou produto.
+**Situação em 01/12/2026:** **C6 e C7 aceitas pelo CTO**. **C8 e C11 bloqueadas até haver provas**. **C1 a C5, C9 e C10 pendentes com o Rafael, sem aprovação.** **Atualização 02/12/2026: C1 aprovada pelo Rafael na opção sugerida (telefone ou e-mail de contato) e implementada (migração 0180, contrato v5).** **C12 pendente com o CTO; bloqueia L2B1, mas não L1.** Os 96 critérios continuam. Nas pendentes, **prevalece o texto da spec**: a opção abaixo não pode ser implementada nem usada para aprovar o critério. O CTO leva ao Rafael só o que muda regra ou produto.
 
 | # | Critério e motivo | Opção recomendada |
 |---|---|---|
