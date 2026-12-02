@@ -3,6 +3,34 @@ import { Icone, type NomeIcone } from './Icone';
 import { Link } from './Link';
 import { navegar, useConsulta } from '../roteador';
 import { useEffect, useState, type FormEvent } from 'react';
+import type { DadosSessao } from '../api/cliente';
+import { FaixaSuspensa } from '../conta/comum';
+
+/** Sessão para a casca: carrega o cliente da API depois da primeira tela e acompanha entradas e saídas. Sem resposta, vale como visitante. */
+type SessaoCasca = Extract<DadosSessao, { visitante: false }> | null;
+function useSessaoCasca(): SessaoCasca {
+  const [s, setS] = useState<SessaoCasca>(null);
+  useEffect(() => {
+    let vivo = true;
+    let sair = () => {};
+    const aplicar = (d: DadosSessao | null) => vivo && setS(d && !d.visitante ? d : null);
+    import('../api/cliente')
+      .then(async (api) => {
+        if (!vivo) return;
+        sair = api.aoMudarSessao(aplicar);
+        const atual = api.sessaoEmMemoria();
+        if (atual) return aplicar(atual);
+        await api.sessao();
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+      sair();
+    };
+  }, []);
+  return s;
+}
+const ehModerador = (s: SessaoCasca) => Boolean(s && (s.papeis.includes('moderador') || s.papeis.includes('admin')));
 
 /** Marca tipográfica: "balcão" minúsculo, com a janela redonda da cartela no lugar do miolo do último "o". */
 export function Marca() {
@@ -75,7 +103,7 @@ function FormBusca({ interceptar }: { interceptar: boolean }) {
   );
 }
 
-export function Cabecalho({ caminho, faixaBusca = false }: { caminho: string; faixaBusca?: boolean }) {
+export function Cabecalho({ caminho, faixaBusca = false, sessao = null }: { caminho: string; faixaBusca?: boolean; sessao?: SessaoCasca }) {
   return (
     <header>
       <div className="cabecalho">
@@ -87,10 +115,26 @@ export function Cabecalho({ caminho, faixaBusca = false }: { caminho: string; fa
                 {i.rotulo}
               </Link>
             ))}
+            {sessao && (
+              <Link href="/avisos" className="nav-link" aria-current={atual('/avisos', caminho)}>
+                Avisos
+              </Link>
+            )}
+            {ehModerador(sessao) && (
+              <Link href="/moderacao" className="nav-link" aria-current={atual('/moderacao', caminho)}>
+                Moderação
+              </Link>
+            )}
           </nav>
-          <Link href="/entrar" className="botao botao--secundario botao--compacto">
-            Entrar
-          </Link>
+          {sessao ? (
+            <Link href="/conta" className="botao botao--secundario botao--compacto">
+              Minha conta
+            </Link>
+          ) : (
+            <Link href="/entrar" className="botao botao--secundario botao--compacto">
+              Entrar
+            </Link>
+          )}
         </div>
       </div>
       {faixaBusca && (
@@ -105,11 +149,11 @@ export function Cabecalho({ caminho, faixaBusca = false }: { caminho: string; fa
   );
 }
 
-export function BarraInferior({ caminho }: { caminho: string }) {
+export function BarraInferior({ caminho, sessao = null }: { caminho: string; sessao?: SessaoCasca }) {
   return (
     <nav className="barra-inferior" aria-label="Principal no celular">
       <ul>
-        {ITENS.map((i) => (
+        {ITENS.map((i) => (i.href === '/entrar' && sessao ? { ...i, href: '/conta' } : i)).concat(ehModerador(sessao) ? [{ href: '/moderacao', rotulo: 'Moderação', icone: 'escudo' as NomeIcone }] : []).map((i) => (
           <li key={i.href}>
             <Link href={i.href} aria-current={atual(i.href, caminho)}>
               <Icone nome={i.icone} />
@@ -145,17 +189,25 @@ interface PropsCasca {
 }
 
 export function Casca({ caminho, faixaBusca, children }: PropsCasca) {
+  const sessao = useSessaoCasca();
   return (
     <div className="app">
       <a className="pular" href="#conteudo">
         Pular para o conteúdo
       </a>
-      <Cabecalho caminho={caminho} faixaBusca={faixaBusca} />
+      <Cabecalho caminho={caminho} faixaBusca={faixaBusca} sessao={sessao} />
       <main id="conteudo" className="app__conteudo" tabIndex={-1}>
-        <div className="pagina">{children}</div>
+        <div className="pagina">
+          {sessao?.suspensao && !['/anunciar', '/conta'].includes(caminho) && (
+            <div className="faixa-suspensa">
+              <FaixaSuspensa motivo={sessao.suspensao.motivo} fim={sessao.suspensao.fim} />
+            </div>
+          )}
+          {children}
+        </div>
       </main>
       <Rodape />
-      <BarraInferior caminho={caminho} />
+      <BarraInferior caminho={caminho} sessao={sessao} />
     </div>
   );
 }

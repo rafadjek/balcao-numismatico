@@ -77,7 +77,7 @@ function anuncio(n: number, over: Json = {}): Json {
     pausas_abertas: [], decisao_recente: null, versao: 3, criado_em: iso(4), atualizado_em: iso(3), ...over,
   };
 }
-interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[] }
+interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[]; origem?: string }
 const dono = (n: number, nova = false) => ({ id: U(50 + n), nome: `Vendedor ${n}`, uf: 'MG', conta_nova: nova });
 const HIST = [
   { em: iso(30), tipo: 'anuncio_aprovado', resumo: 'Anúncio #NUM-0990 aprovado (cédula 1 mil réis).' },
@@ -90,11 +90,11 @@ const planoPadrao = () => ({
     { a: anuncio(3), enviado: iso(0, 0, 12), dono: { id: MOD, nome: 'Moderadora Alice', uf: 'SP', conta_nova: false }, historico: [] },
   ] as CasoA[],
   denuncias: [
-    { id: U(300), alvo_tipo: 'anuncio', alvo_id: U(105), motivo: 'Foto de outra pessoa', criada_em: iso(0, 3) },
-    { id: U(301), alvo_tipo: 'anuncio', alvo_id: U(106), motivo: 'Preço enganoso', criada_em: iso(2) },
-    { id: U(302), alvo_tipo: 'anuncio', alvo_id: U(106), motivo: 'Peça falsificada', criada_em: iso(0, 8) },
-    { id: U(303), alvo_tipo: 'anuncio', alvo_id: U(106), motivo: 'Contato no texto', criada_em: iso(0, 1) },
-    { id: U(304), alvo_tipo: 'conta', alvo_id: U(77), motivo: 'Assédio nas mensagens', criada_em: iso(1, 2) },
+    { id: U(300), alvo_tipo: 'anuncio', alvo_id: U(105), denuncias_no_alvo: 1, motivo: 'Foto de outra pessoa', criada_em: iso(0, 3) },
+    { id: U(301), alvo_tipo: 'anuncio', alvo_id: U(106), denuncias_no_alvo: 3, motivo: 'Preço enganoso', criada_em: iso(2) },
+    { id: U(302), alvo_tipo: 'anuncio', alvo_id: U(106), denuncias_no_alvo: 3, motivo: 'Peça falsificada', criada_em: iso(0, 8) },
+    { id: U(303), alvo_tipo: 'anuncio', alvo_id: U(106), denuncias_no_alvo: 3, motivo: 'Contato no texto', criada_em: iso(0, 1) },
+    { id: U(304), alvo_tipo: 'conta', alvo_id: U(77), denuncias_no_alvo: 1, motivo: 'Assédio nas mensagens', criada_em: iso(1, 2) },
   ] as Json[],
   contestacoes: [
     { id: U(400), decisao_id: U(410), criada_em: iso(1, 6), voce: false },
@@ -159,12 +159,14 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
       if (tipo === 'anuncios') {
         const x = plano.anuncios.find((y) => y.a.id === id);
         if (!x) return resp(naoAchou);
-        return json(200, { tipo, anuncio: x.a, dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }] });
+        return json(200, { tipo, anuncio: x.a, origem: x.origem ?? 'web', dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }] });
       }
       if (tipo === 'denuncias') {
         const d = plano.denuncias.find((y) => y.id === id);
         if (!d) return resp(naoAchou);
-        return json(200, { tipo, item: d, texto: d.id === U(304) ? null : 'A foto parece ser de um catálogo de leilão, não da peça à venda.', historico: [] });
+        const item = { ...d };
+        delete item.denuncias_no_alvo;
+        return json(200, { tipo, item, versao: 7, texto: d.id === U(304) ? null : 'A foto parece ser de um catálogo de leilão, não da peça à venda.', historico: [] });
       }
       const k = plano.contestacoes.find((y) => y.id === id);
       if (!k) return resp(naoAchou);
@@ -173,6 +175,7 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
         item: { id: k.id, decisao_id: k.decisao_id, texto: 'As duas fotos estão na descrição e a peça é minha. Segue o verso nítido, tirado hoje.', estado: 'aberta', criada_em: k.criada_em, resultado_em: null },
         decisao: { id: k.decisao_id, alvo_tipo: 'anuncio', alvo_resumo: 'Moeda de 2 mil réis, 1938, prata 900', tipo: 'recusa', motivo: 'Fotos insuficientes', em: iso(2), contestavel_ate: iso(-5), contestada: true },
         decisor_anterior_e_voce: k.voce,
+        versao: 5,
         historico: [{ em: iso(2), tipo: 'recusa', resumo: 'Anúncio recusado: fotos insuficientes.' }],
       });
     }
@@ -407,7 +410,7 @@ test('denúncias: três ou mais no mesmo alvo vêm primeiro, denunciante oculto,
   await s.page.getByLabel('Justificativa').fill('A foto é de um leilão de 2019.');
   await s.page.getByRole('button', { name: 'Registrar decisão' }).click();
   await expect(s.page.getByText('Denúncia decidida.')).toBeVisible();
-  expect(chamadasDe(s, 'POST /moderacao/denuncias/:id/decisao')[0]?.body).toMatchObject({ resultado: 'procedente', acao: 'pausar_anuncio', motivo: 'fraude', justificativa: 'A foto é de um leilão de 2019.' });
+  expect(chamadasDe(s, 'POST /moderacao/denuncias/:id/decisao')[0]?.body).toMatchObject({ resultado: 'procedente', acao: 'pausar_anuncio', motivo: 'fraude', justificativa: 'A foto é de um leilão de 2019.', versao: 7 });
   await expect(s.page.locator('.mod-item')).toHaveCount(4);
   await s.page.context().close();
 });
@@ -434,7 +437,7 @@ test('contestações: moderador único vê o aviso das 24 h e precisa de nova ju
   s.plano.custom = {};
   await s.page.getByRole('button', { name: 'Registrar decisão' }).click();
   await expect(s.page.getByText(/Revisão sem segundo moderador registrada e auditada/)).toBeVisible();
-  expect(chamadasDe(s, 'POST /moderacao/contestacoes/:id/decisao').at(-1)?.body).toMatchObject({ resultado: 'procedente', acao: 'restaurar', motivo: 'fotos_insuficientes' });
+  expect(chamadasDe(s, 'POST /moderacao/contestacoes/:id/decisao').at(-1)?.body).toMatchObject({ resultado: 'procedente', acao: 'restaurar', motivo: 'fotos_insuficientes', versao: 5 });
   await s.page.context().close();
 });
 

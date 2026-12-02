@@ -8,15 +8,18 @@ import { ErroCarga, PedeEntrar, carregarApi, traduzirErro, useSessao, type Falha
 import { curto, type Detalhe, type Sessao } from './base';
 import { CasoAnuncio } from './Anuncio';
 import { CasoContestacao, CasoDenuncia } from './Casos';
-import { TEXTO_PAUSA, contarPorAlvo, idadeDe, ordenarDenuncias } from './regras';
+import { AbaSancoes } from './Sancoes';
+import { LIMITE_PRIORIDADE, TEXTO_PAUSA, idadeDe, ordenarDenuncias } from './regras';
 
-type Aba = 'anuncios' | 'denuncias' | 'contestacoes';
+type Aba = 'anuncios' | 'denuncias' | 'contestacoes' | 'sancoes';
+type AbaFila = Exclude<Aba, 'sancoes'>;
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'anuncios', rotulo: 'Anúncios' },
   { id: 'denuncias', rotulo: 'Denúncias' },
   { id: 'contestacoes', rotulo: 'Contestações' },
+  { id: 'sancoes', rotulo: 'Sanções' },
 ];
-const ABA_OK = (v: string | null): v is Aba => v === 'anuncios' || v === 'denuncias' || v === 'contestacoes';
+const ABA_OK = (v: string | null): v is Aba => v === 'anuncios' || v === 'denuncias' || v === 'contestacoes' || v === 'sancoes';
 
 interface ItemFila {
   id: string;
@@ -32,26 +35,25 @@ interface ItemFila {
 type Fila = { fase: 'carregando' } | { fase: 'erro'; falha: Falha } | { fase: 'ok'; itens: ItemFila[]; cursor: string | null; carregandoMais: boolean; falhaMais: Falha | null };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function paraItens(aba: Aba, brutos: any[]): ItemFila[] {
+function paraItens(aba: AbaFila, brutos: any[]): ItemFila[] {
   if (aba === 'anuncios') {
     return brutos.map((i) => ({ id: i.id, desde: i.enviado_em, titulo: i.titulo || 'Sem título', meta: i.codigo ?? 'Sem código', pausas: i.pausas_abertas, grave: false }));
   }
   if (aba === 'denuncias') {
-    const n = contarPorAlvo(brutos);
     return ordenarDenuncias(brutos).map((i) => ({
       id: i.id,
       desde: i.criada_em,
       titulo: i.motivo,
       meta: `${i.alvo_tipo === 'anuncio' ? 'Anúncio' : i.alvo_tipo === 'conta' ? 'Conta' : 'Avaliação'} ${curto(i.alvo_id)}`,
       pausas: [],
-      grave: (n.get(i.alvo_id) ?? 0) >= 3,
+      grave: i.denuncias_no_alvo >= LIMITE_PRIORIDADE,
       alvoId: i.alvo_id,
     }));
   }
   return brutos.map((i) => ({ id: i.id, desde: i.criada_em, titulo: 'Contestação de decisão', meta: `Caso ${curto(i.id)}`, pausas: [], grave: false }));
 }
 
-function useFila(aba: Aba, ativo: boolean) {
+function useFila(aba: AbaFila, ativo: boolean) {
   const [fila, setFila] = useState<Fila>({ fase: 'carregando' });
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -129,7 +131,7 @@ function setaNaLista(e: KeyboardEvent<HTMLUListElement>) {
   botoes[Math.min(botoes.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
 }
 
-const VAZIOS: Record<Aba, [string, string]> = {
+const VAZIOS: Record<AbaFila, [string, string]> = {
   anuncios: ['Nenhum anúncio esperando', 'A fila está em dia. Os anúncios novos aparecem aqui, do mais antigo para o mais novo.'],
   denuncias: ['Nenhuma denúncia aberta', 'Quando alguém denunciar um anúncio ou uma conta, o caso entra aqui.'],
   contestacoes: ['Nenhuma contestação aberta', 'Quando um vendedor contestar uma recusa ou remoção, o caso entra aqui.'],
@@ -143,7 +145,8 @@ function Painel({ sessao }: { sessao: Sessao }) {
   const caso = params.get('caso') ?? '';
   const agora = useAgora();
   const f = { anuncios: useFila('anuncios', true), denuncias: useFila('denuncias', true), contestacoes: useFila('contestacoes', true) };
-  const atual = f[aba];
+  const abaFila: AbaFila = aba === 'sancoes' ? 'anuncios' : aba;
+  const atual = f[abaFila];
   const [aviso, setAviso] = useState('');
   const [conflito, setConflito] = useState(false);
   const [releitura, setReleitura] = useState('');
@@ -155,11 +158,11 @@ function Painel({ sessao }: { sessao: Sessao }) {
   const ir = (a: Aba, c?: string) => navegar(`/moderacao?aba=${a}${c ? `&caso=${encodeURIComponent(c)}` : ''}`);
 
   useEffect(() => {
-    if (!caso) return;
+    if (!caso || aba === 'sancoes') return;
     const ctl = new AbortController();
     setDet({ fase: 'carregando' });
     carregarApi()
-      .then((api) => api.chamar<Detalhe>('GET /moderacao/:tipo/:id', { params: { tipo: aba, id: caso }, sinal: ctl.signal }))
+      .then((api) => api.chamar<Detalhe>('GET /moderacao/:tipo/:id', { params: { tipo: aba as AbaFila, id: caso }, sinal: ctl.signal }))
       .then((r) => {
         if (r.ok) return setDet({ fase: 'ok', d: r.dados });
         const fa = traduzirErro(r.erro);
@@ -202,6 +205,7 @@ function Painel({ sessao }: { sessao: Sessao }) {
   }
 
   const contagem = (a: Aba) => {
+    if (a === 'sancoes') return '';
     const fi = f[a].fila;
     return fi.fase === 'ok' ? `${fi.itens.length}${fi.cursor ? '+' : ''}` : '';
   };
@@ -250,6 +254,8 @@ function Painel({ sessao }: { sessao: Sessao }) {
         )}
       </div>
 
+      {aba === 'sancoes' && <AbaSancoes aoAviso={setAviso} />}
+      {aba !== 'sancoes' && (
       <div className="mod__grade">
         <nav className="mod-fila" aria-label={`Fila de ${ABAS.find((x) => x.id === aba)?.rotulo.toLowerCase()}`}>
           <p className="mod-fila__regra">{aba === 'denuncias' ? 'Três denúncias ou mais primeiro; depois o mais antigo.' : 'O mais antigo primeiro.'}</p>
@@ -262,7 +268,7 @@ function Painel({ sessao }: { sessao: Sessao }) {
             </div>
           )}
           {atual.fila.fase === 'erro' && <ErroCarga falha={atual.fila.falha} aoTentar={atual.recarregar} />}
-          {atual.fila.fase === 'ok' && itens.length === 0 && <EstadoVazio nivel={3} titulo={VAZIOS[aba][0]} texto={VAZIOS[aba][1]} />}
+          {atual.fila.fase === 'ok' && itens.length === 0 && <EstadoVazio nivel={3} titulo={VAZIOS[abaFila][0]} texto={VAZIOS[abaFila][1]} />}
           {itens.length > 0 && (
             <ul className="mod-lista" onKeyDown={setaNaLista}>
               {itens.map((it) => (
@@ -306,6 +312,7 @@ function Painel({ sessao }: { sessao: Sessao }) {
           {caso && det.fase === 'ok' && det.d.tipo === 'contestacoes' && aba === 'contestacoes' && <CasoContestacao key={det.d.item.id} d={det.d} eu={sessao} aoDecidir={decidido} aoConflito={() => setConflito(true)} />}
         </section>
       </div>
+      )}
     </div>
   );
 }

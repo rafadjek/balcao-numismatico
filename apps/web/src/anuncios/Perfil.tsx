@@ -1,6 +1,7 @@
 import { Aviso } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
+import { Denunciar } from '../usuario/Denunciar';
 import { parametros } from '../rotas';
 import { useCaminho } from '../roteador';
 import { diaBr, ehNaoEncontrado, useCargaPublica, type Perfil as DadosPerfil } from './dados';
@@ -80,6 +81,9 @@ export default function Perfil() {
           <dd>{avaliacoes}</dd>
         </div>
       </dl>
+      <div className="perfil__denunciar">
+        <Denunciar alvoTipo="conta" alvoId={p.id} rotulo="Denunciar este perfil" voltar={`/perfil/${p.id}`} />
+      </div>
     </section>
   );
 }

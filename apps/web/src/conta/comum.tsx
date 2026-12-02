@@ -3,6 +3,7 @@ import type { DadosSessao, ErroApi, Resposta } from '../api/cliente';
 import { Aviso } from '../ui/Faixas';
 import { Icone, type NomeIcone } from '../ui/Icone';
 import { Link } from '../ui/Link';
+import { ROTULO_MOTIVO } from '../moderacao/regras';
 
 /** Carrega o apiClient só quando uma tela de conta precisa dele (Zod e contratos ficam fora da primeira tela). */
 export const carregarApi = () => import('../api/cliente');
@@ -221,7 +222,8 @@ export function CartelaCarregando({ texto }: { texto: string }) {
 export function FaixaSuspensa({ motivo, fim }: { motivo: string; fim: string | null }) {
   return (
     <Aviso tom="aviso">
-      Conta suspensa: {motivo}
+      Conta suspensa: {ROTULO_MOTIVO[motivo] ?? motivo}
+      {/[.!?]$/.test(motivo) ? '' : '.'}
       {fim ? ` Você volta ao normal em ${dataBr(fim)}.` : ' A moderação não informou um prazo.'} Você pode ver seus dados, exportar e excluir a conta.
     </Aviso>
   );

@@ -44,7 +44,7 @@ let A: Conta; let B: Conta; let S: Conta;
 beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco); m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131']);
   const l = await abrirLogins(adm, banco, 'service_role', 12); bff = l.clientes; fecharBff = l.fechar;
   A = await mkConta('ativa', 'SP', 'Vendedora A'); B = await mkConta('ativa', 'RJ', 'Vendedor B'); S = await mkConta('suspensa', 'MG', 'Conta Suspensa');
 });

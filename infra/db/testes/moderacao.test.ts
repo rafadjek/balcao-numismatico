@@ -94,7 +94,7 @@ beforeAll(async () => {
   banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131']);
   const l = await abrirLogins(adm, banco, 'service_role', 12);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -282,7 +282,7 @@ describe('fila, aprovação e conflito de interesse (A16, A17, A23)', () => {
     expect(vis.corpo.decisao_recente).toMatchObject({ tipo: 'recusa', motivo: 'fotos_insuficientes' });
     const dec = await R('decisoes_minhas', dono.hash, {});
     expect(JSON.stringify(dec.corpo)).not.toContain(mod.id);
-    expect((dec.corpo.itens as Array<{ nota: string }>)[0]?.nota).toBe('Faltou o reverso');
+    expect(Object.keys((dec.corpo.itens as Array<Record<string, unknown>>)[0] ?? {}).sort()).toEqual(['alvo_resumo', 'alvo_tipo', 'contestada', 'contestavel_ate', 'em', 'id', 'motivo', 'tipo']);   // 0131: só o contrato v3 (a nota interna não sai)
     const nt = await R('notificacoes_listar', dono.hash, {});
     expect((nt.corpo.itens as Array<{ tipo: string }>).map((x) => x.tipo)).toContain('anuncio_recusado');
     expect((await R('notificacoes_listar', mod.hash, {})).corpo.itens).toEqual([]);   // só as próprias
@@ -436,7 +436,8 @@ describe('denúncias (A25, A26) e pausas x venda', () => {
     expect((await denunciar(d1, alvos[0]!)).corpo.codigo).toBe('CASO_PROPRIO');
     expect((await R('denuncia_criar', den.hash, { alvo_tipo: 'anuncio', alvo_id: alvos[1], motivo: 'inventado' })).status).toBe(400);
     expect((await R('denuncia_criar', den.hash, { alvo_tipo: 'anuncio', alvo_id: alvos[1], motivo: 'abuso', texto: 'x'.repeat(1001) })).status).toBe(400);
-    expect((await R('denuncia_criar', den.hash, { alvo_tipo: 'conta', alvo_id: alvos[1], motivo: 'abuso' })).status).toBe(400);
+    expect((await R('denuncia_criar', den.hash, { alvo_tipo: 'conta', alvo_id: alvos[1], motivo: 'abuso' })).status).toBe(404);   // 0131: conta é alvo válido, mas esse id não é de uma conta
+    expect((await R('denuncia_criar', den.hash, { alvo_tipo: 'pessoa', alvo_id: alvos[1], motivo: 'abuso' })).status).toBe(400);
     const rasc = await rascunho(d1);
     expect((await denunciar(den, rasc.id)).status).toBe(404);                                  // não se vê, não se denuncia
     for (let i = 1; i < 10; i++) expect((await denunciar(den, alvos[i]!)).status, `denúncia ${i + 1}`).toBe(202);
@@ -470,8 +471,8 @@ describe('denúncias (A25, A26) e pausas x venda', () => {
     expect(await publico(a.id)).toBe(false);
     const aviso = await q<{ tipo: string }>(`SELECT tipo FROM balcao.notificacao WHERE conta_id = $1 AND alvo_id = $2`, [dono.id, a.id]);
     expect(aviso.map((x) => x.tipo)).toContain('anuncio_pausado_denuncia');
-    const fila = (await R('moderacao_fila', mod.hash, { tipo: 'denuncias', limite: 50 })).corpo.itens as Array<{ alvo_id: string; prioridade: boolean }>;
-    expect(fila.filter((x) => x.alvo_id === a.id).every((x) => x.prioridade)).toBe(true);
+    const fila = (await R('moderacao_fila', mod.hash, { tipo: 'denuncias', limite: 50 })).corpo.itens as Array<{ alvo_id: string; denuncias_no_alvo: number }>;
+    expect(fila.filter((x) => x.alvo_id === a.id).every((x) => x.denuncias_no_alvo === 3)).toBe(true);
     // só moderador reativa (com confirmação explícita); o dono não
     expect((await R('anuncio_acao', dono.hash, { id: a.id, acao: 'reativar', versao: (await estadoDe(a.id)).versao })).status).toBe(409);
     expect((await decidir(mod, a.id, 'reativar', (await estadoDe(a.id)).versao)).corpo.codigo).toBe('CONFIRMACAO_EXPLICITA_OBRIGATORIA');

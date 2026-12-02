@@ -6,7 +6,7 @@ import { Selecao } from '../ui/Selecao';
 import { GrupoOpcoes, Opcao } from '../ui/Opcoes';
 import { Link } from '../ui/Link';
 import { dataHoraBr, useEnvio, type Falha } from '../conta/comum';
-import { AvisoMod, VERSAO_CASO_PROVISORIA, resultadoDe, curto, type Decisao, type DetalheContestacao, type DetalheDenuncia, type Sessao } from './base';
+import { AvisoMod, resultadoDe, curto, type Decisao, type DetalheContestacao, type DetalheDenuncia, type Sessao } from './base';
 import { PainelSancao } from './Sancao';
 import { MOTIVOS } from './regras';
 
@@ -92,7 +92,7 @@ export function CasoDenuncia({ d, eu, aoDecidir, aoConflito }: PropsCaso<Detalhe
     if (just.trim().length < 10) e.just = 'Escreva a justificativa, com pelo menos 10 letras.';
     setErros(e);
     if (Object.keys(e).length) return;
-    void enviar({ resultado, acao: resultado === 'procedente' ? acao : undefined, motivo, justificativa: just.trim(), versao: VERSAO_CASO_PROVISORIA });
+    void enviar({ resultado, acao: resultado === 'procedente' ? acao : undefined, motivo, justificativa: just.trim(), versao: d.versao });
   }
 
   return (
@@ -181,7 +181,7 @@ export function CasoContestacao({ d, aoDecidir, aoConflito }: PropsCaso<DetalheC
     if (just.trim().length < 10) e.just = voce ? 'Escreva a nova justificativa, com pelo menos 10 letras.' : 'Escreva a justificativa, com pelo menos 10 letras.';
     setErros(e);
     if (Object.keys(e).length) return;
-    void enviar({ resultado, acao: resultado === 'procedente' ? 'restaurar' : 'manter', motivo, justificativa: just.trim(), versao: VERSAO_CASO_PROVISORIA });
+    void enviar({ resultado, acao: resultado === 'procedente' ? 'restaurar' : 'manter', motivo, justificativa: just.trim(), versao: d.versao });
   }
 
   return (

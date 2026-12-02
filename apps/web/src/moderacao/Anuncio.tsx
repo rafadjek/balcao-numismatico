@@ -11,6 +11,8 @@ import { PainelSancao } from './Sancao';
 import { ITENS_CHECKLIST, MOTIVOS, PAUSAS_BLOQUEANTES, PAUSAS_CONFIRMAVEIS, TEXTO_PAUSA, type ChaveChecklist } from './regras';
 import type { PropsCaso } from './Casos';
 
+/** Canal pelo qual o anúncio foi criado. */
+const ORIGEM: Record<string, string> = { web: 'Site', ia: 'Assistente de IA', robo: 'Robô do WhatsApp' };
 const CATEGORIA: Record<string, string> = { peca_avulsa: 'Peça avulsa', lote_colecao: 'Lote de coleção', lote: 'Lote' };
 const PAPEL_FOTO: Record<string, string> = { anverso: 'Frente', reverso: 'Verso', detalhe: 'Detalhe' };
 const ESTADO: Record<string, string> = { rascunho: 'rascunho', pendente: 'em análise', ativo: 'ativo', recusado: 'recusado', pausado: 'pausado', vendido: 'vendido', removido: 'removido' };
@@ -129,6 +131,10 @@ export function CasoAnuncio({ d, eu, aoDecidir, aoConflito, aoRecarregar }: Prop
           <section className="mod-bloco" aria-labelledby="mod-campos-t">
             <h3 id="mod-campos-t">Dados da peça</h3>
             <dl className="mod-campos">
+              <div>
+                <dt>Origem do anúncio</dt>
+                <dd>{ORIGEM[d.origem] ?? d.origem}</dd>
+              </div>
               <div>
                 <dt>Categoria</dt>
                 <dd>{CATEGORIA[a.categoria] ?? a.categoria}</dd>

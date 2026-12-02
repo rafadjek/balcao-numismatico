@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contarPorAlvo, fimDaSuspensao, idadeDe, ordenarDenuncias, textoErroDecisao } from './regras';
+import { fimDaSuspensao, idadeDe, ordenarDenuncias, textoErroDecisao } from './regras';
 
 const AGORA = Date.parse('2026-12-02T12:00:00Z');
 const antes = (min: number) => new Date(AGORA - min * 60_000).toISOString();
@@ -14,16 +14,15 @@ describe('idadeDe', () => {
 });
 
 describe('ordenarDenuncias', () => {
-  it('põe alvos com 3 ou mais denúncias primeiro e o mais antigo antes', () => {
+  it('usa denuncias_no_alvo: 3 ou mais primeiro e, dentro do grupo, o mais antigo antes', () => {
     const itens = [
-      { alvo_id: 'a', criada_em: antes(10) },
-      { alvo_id: 'b', criada_em: antes(100) },
-      { alvo_id: 'b', criada_em: antes(50) },
-      { alvo_id: 'b', criada_em: antes(20) },
-      { alvo_id: 'c', criada_em: antes(500) },
+      { alvo_id: 'a', denuncias_no_alvo: 1, criada_em: antes(10) },
+      { alvo_id: 'b', denuncias_no_alvo: 3, criada_em: antes(100) },
+      { alvo_id: 'b', denuncias_no_alvo: 3, criada_em: antes(20) },
+      { alvo_id: 'd', denuncias_no_alvo: 2, criada_em: antes(30) },
+      { alvo_id: 'c', denuncias_no_alvo: 1, criada_em: antes(500) },
     ];
-    expect(contarPorAlvo(itens).get('b')).toBe(3);
-    expect(ordenarDenuncias(itens).map((i) => i.alvo_id)).toEqual(['b', 'b', 'b', 'c', 'a']);
+    expect(ordenarDenuncias(itens).map((i) => i.alvo_id)).toEqual(['b', 'b', 'c', 'd', 'a']);
   });
 });
 

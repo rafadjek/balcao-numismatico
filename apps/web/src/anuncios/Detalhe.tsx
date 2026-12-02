@@ -10,6 +10,7 @@ import { EtiquetaPreco, EtiquetaReplica, EtiquetaTipo } from '../ui/Etiqueta';
 import { parametros } from '../rotas';
 import { useCaminho } from '../roteador';
 import { useSessao } from '../conta/comum';
+import { Denunciar } from '../usuario/Denunciar';
 import { Galeria } from './Galeria';
 import { diaBr, ehNaoEncontrado, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
 
@@ -113,7 +114,7 @@ function Vendedor({ anuncio }: { anuncio: DetalheAnuncio }) {
   );
 }
 
-function Acoes({ codigo }: { codigo: string }) {
+function Acoes({ codigo, anuncioId }: { codigo: string; anuncioId: string }) {
   const { estado } = useSessao();
   const voltar = encodeURIComponent(`/anuncio/${codigo.slice(1)}`);
   const visitante = estado.fase !== 'pronta' || estado.sessao.visitante;
@@ -131,15 +132,7 @@ function Acoes({ codigo }: { codigo: string }) {
           Ver contato
         </Botao>
       )}
-      {visitante ? (
-        <Link href={`/entrar?voltar=${voltar}`} className="botao botao--secundario botao--cheio acoes__denunciar">
-          Denunciar
-        </Link>
-      ) : (
-        <Botao variante="secundario" cheio motivoDesabilitado="A denúncia chega no próximo lote.">
-          Denunciar
-        </Botao>
-      )}
+      <Denunciar alvoTipo="anuncio" alvoId={anuncioId} rotulo="Denunciar este anúncio" voltar={decodeURIComponent(voltar)} className="botao--cheio acoes__denunciar" />
     </div>
   );
 }
@@ -240,7 +233,7 @@ export default function Detalhe() {
               {a.preco_por_peca && <span className="detalhe__por-peca medida">{formatarReais(a.preco_por_peca.centavos)} {a.preco_por_peca.rotulo}</span>}
             </div>
           </header>
-          {!vendida && <Acoes codigo={a.codigo} />}
+          {!vendida && <Acoes codigo={a.codigo} anuncioId={a.id} />}
           <p className="aviso-fixo">
             <Icone nome="info" tamanho={20} />
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>

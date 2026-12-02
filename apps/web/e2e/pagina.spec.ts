@@ -62,6 +62,8 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
     reducedMotion: extra.reduzirMovimento ? 'reduce' : 'no-preference',
     deviceScaleFactor: 1,
   });
+  // A casca pergunta a sessão (para o link da moderação); aqui não há servidor, então responde visitante.
+  await ctx.route('**/api/sessao', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ visitante: true }) }));
   const page = await ctx.newPage();
   const coleta: Coleta = { problemas: [], externas: [] };
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') coleta.problemas.push(`console ${m.type()}: ${m.text()}`); });

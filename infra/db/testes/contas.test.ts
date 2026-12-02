@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -147,7 +147,7 @@ const FUNCOES_API = [
   'foto_apagar', 'fotos_apagar_listar', 'fotos_apagar_concluir', 'midia_conferir',
   // 0130
   'papel_conceder', 'papel_retirar', 'papeis_listar', 'auditoria_listar', 'moderacao_fila', 'moderacao_detalhe', 'moderacao_decidir', 'denuncia_criar', 'denuncia_decidir',
-  'contestacao_criar', 'contestacao_decidir', 'decisoes_minhas', 'contestacoes_minhas', 'sancao_aplicar', 'sancoes_expirar', 'conta_moderacao', 'notificacoes_listar', 'notificacoes_lidas',
+  'contestacao_criar', 'contestacao_decidir', 'decisoes_minhas', 'contestacoes_minhas', 'sancao_aplicar', 'sancao_encerrar', 'sancoes_expirar', 'sancoes_listar', 'conta_moderacao', 'notificacoes_listar', 'notificacoes_lidas',
 ];
 const PUBLICAS_LEITURA = ['anuncios_publicos', 'anuncio_publico'];
 
@@ -168,7 +168,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2 + 3); // + leitura_sel em anuncio, item e foto
   });
 
-  it('as 66 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121 e 18 da 0130): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
+  it('as 68 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121, 18 da 0130 e 2 da 0131): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
     const f = await q<{ esq: string; nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
       `SELECT n.nspname AS esq, p.proname AS nome, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg, pg_get_userbyid(p.proowner) AS dono,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
@@ -965,7 +965,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

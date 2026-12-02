@@ -154,8 +154,11 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   async function sessaoCompleta(c: Contexto, v: Record<string, unknown>, token: string) {
     const conta = await contaResumo(c, v.conta as Record<string, unknown>);
     const papeis = Array.isArray(v.papeis) ? (v.papeis as string[]) : [];
+    // A28: motivo e prazo da sanção só para a própria pessoa (o banco só os devolve para a sessão dela)
+    const sancao = v.sancao as { motivo?: string; fim?: string | null } | undefined;
+    const suspensao = sancao && typeof sancao.motivo === 'string' ? { motivo: sancao.motivo, fim: sancao.fim ?? null } : null;
     return Sessao.parse({
-      visitante: false, conta, suspensao: null, papeis: ['usuario', ...papeis], escopo: 'completo',
+      visitante: false, conta, suspensao, papeis: ['usuario', ...papeis], escopo: 'completo',
       csrf: await csrfDe(token), reautenticado_ate: (v.reautenticado_ate as string | null) ?? null
     });
   }

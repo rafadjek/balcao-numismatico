@@ -69,17 +69,12 @@ export function idadeDe(desde: string, agora: number): Idade {
   return { texto, atrasado: min >= 1440, extenso };
 }
 
-/** Quantas denúncias cada alvo tem na página carregada. */
-export function contarPorAlvo(itens: { alvo_id: string }[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const i of itens) m.set(i.alvo_id, (m.get(i.alvo_id) ?? 0) + 1);
-  return m;
-}
+/** Prioridade da fila de denúncias: 3 denunciantes distintos ou mais no alvo (campo `denuncias_no_alvo` do contrato v3). */
+export const LIMITE_PRIORIDADE = 3;
 
-/** Denúncias: alvos com 3 ou mais denúncias vêm primeiro (a 3ª pausa o anúncio); dentro de cada grupo, o mais antigo primeiro. */
-export function ordenarDenuncias<T extends { alvo_id: string; criada_em: string }>(itens: T[]): T[] {
-  const n = contarPorAlvo(itens);
-  const grave = (i: T) => (n.get(i.alvo_id) ?? 0) >= 3;
+/** Alvos com 3 ou mais denunciantes vêm primeiro (a 3ª pausa o anúncio); dentro de cada grupo, o mais antigo primeiro. */
+export function ordenarDenuncias<T extends { denuncias_no_alvo: number; criada_em: string }>(itens: T[]): T[] {
+  const grave = (i: T) => i.denuncias_no_alvo >= LIMITE_PRIORIDADE;
   return [...itens].sort((a, b) => Number(grave(b)) - Number(grave(a)) || new Date(a.criada_em).getTime() - new Date(b.criada_em).getTime());
 }
 

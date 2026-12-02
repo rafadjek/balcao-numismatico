@@ -1,0 +1,225 @@
+/* ---------- Usuário (L4F-b): denunciar, avisos, decisões; sanções na moderação ---------- */
+
+.faixa-suspensa {
+  margin-bottom: var(--e-4);
+}
+
+/* Filtro de sanções */
+.sancoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+}
+.sancoes__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-5);
+}
+.sancoes__topo h2 {
+  font-size: 1.375rem;
+}
+.mod-filtro {
+  display: inline-flex;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+.mod-filtro__botao {
+  min-height: var(--alvo);
+  padding: 0 var(--e-4);
+  background: var(--superficie);
+  color: var(--texto);
+  font-weight: 600;
+  border-right: 1px solid var(--borda-campo);
+}
+.mod-filtro__botao:last-child {
+  border-right: 0;
+}
+.mod-filtro__botao:hover {
+  background: var(--primaria-tinta);
+}
+.mod-filtro__botao[aria-pressed="true"] {
+  background: var(--primaria);
+  color: var(--sobre-primaria);
+}
+.sancoes__lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.sancao-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-2) var(--e-5);
+  padding: var(--e-3) var(--e-4);
+  border-top: 1px solid var(--linha);
+  align-items: start;
+}
+.sancao-linha:first-child {
+  border-top: 0;
+}
+.sancao-linha__nome {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sancao-linha__tipo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1);
+  margin: var(--e-1) 0 0;
+}
+.sancao-linha .mod-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: 24px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  border: 1px solid var(--linha);
+}
+.sancao-linha .mod-chip.mod-chip--grave {
+  background: var(--erro-fundo);
+  color: var(--erro-texto);
+  border-color: var(--erro-texto);
+}
+.sancao-linha__dados {
+  display: grid;
+  gap: var(--e-1);
+  margin: 0;
+}
+.sancao-linha__dados div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--e-2);
+}
+.sancao-linha__dados dt {
+  color: var(--texto-2);
+}
+.sancao-linha__dados dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sancao-linha__form {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  max-width: 40rem;
+}
+@media (min-width: 1024px) {
+  .sancao-linha {
+    grid-template-columns: 14rem minmax(0, 1fr) auto;
+  }
+  .sancao-linha__acao {
+    justify-self: end;
+  }
+}
+
+/* Denunciar */
+.denuncia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio);
+}
+.denuncia h2 {
+  font-size: 1.125rem;
+}
+.denuncia__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+}
+.perfil__denunciar {
+  margin-top: var(--e-5);
+  max-width: 28rem;
+}
+
+/* Avisos e decisões */
+.avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  max-width: 44rem;
+  margin: 0 auto;
+}
+.avisos__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-4);
+}
+.avisos__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin: 0;
+}
+.avisos__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aviso-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.aviso-item[data-nova] {
+  border-color: var(--primaria-texto);
+}
+.aviso-item--coluna {
+  flex-direction: column;
+  align-items: stretch;
+}
+.aviso-item__corpo {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.aviso-item__corpo h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: 1.125rem;
+}
+.aviso-item__corpo p {
+  margin: var(--e-1) 0 0;
+}
+.aviso-item__nova {
+  background: var(--primaria-tinta);
+  color: var(--primaria-texto);
+}
+.contestar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+}
+@media (max-width: 767.98px) {
+  .avisos__acoes .botao {
+    flex: 1 1 100%;
+  }
+}

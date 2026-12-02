@@ -14,12 +14,6 @@ export type Decisao = z.infer<typeof DecisaoRegistrada>;
 export type Sancao = z.infer<typeof SancaoRegistrada>;
 export type Sessao = Extract<DadosSessao, { visitante: false }>;
 
-/**
- * As rotas de decisão de denúncia e contestação pedem `versao`, mas o detalhe delas não devolve versão (lacuna do contrato v2).
- * Até o contrato trazer o campo, a tela envia 1 e deixa o servidor decidir pela trava do caso (JA_DECIDIDO).
- */
-export const VERSAO_CASO_PROVISORIA = 1;
-
 export interface Resultado {
   falha: Falha | null;
   texto: TextoErro | null;

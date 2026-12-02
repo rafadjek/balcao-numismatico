@@ -10,6 +10,9 @@ export type FuncaoRpc =
   | 'verificar_acao' | 'texto_vigente' | 'conta_ler' | 'conta_atualizar' | 'consentimentos_listar' | 'consentimento_registrar'
   | 'anuncios_publicos' | 'anuncio_publico' | 'anuncio_criar' | 'anuncio_editar' | 'anuncio_preco' | 'anuncio_acao' | 'anuncio_dono' | 'anuncios_dono'
   | 'foto_reservar' | 'foto_concluir' | 'foto_apagar' | 'fotos_apagar_listar' | 'fotos_apagar_concluir' | 'midia_conferir'
+  | 'moderacao_fila' | 'moderacao_detalhe' | 'moderacao_decidir' | 'denuncia_criar' | 'denuncia_decidir' | 'contestacao_criar' | 'contestacao_decidir'
+  | 'decisoes_minhas' | 'contestacoes_minhas' | 'sancao_aplicar' | 'sancoes_listar' | 'sancao_encerrar' | 'notificacoes_listar' | 'notificacoes_lidas'
+  | 'papel_conceder' | 'papel_retirar' | 'papeis_listar'
   | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado';
 
 /** Envelope devolvido pelas RPCs do schema api: {status, corpo}. */
