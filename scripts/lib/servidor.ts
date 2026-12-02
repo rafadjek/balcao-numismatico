@@ -116,15 +116,34 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
 
     const porta = await portaLivre(HOST_LOCAL);
     const fd = fs.openSync(c.log, 'a');
+    // Windows: o postmaster NÃO pode ser filho direto de um processo sem console (detached). Assim cada backend aloca
+    // um console próprio e o Windows Terminal (terminal padrão) adota ~80 deles numa rajada: o terminal cai e os
+    // postgres.exe saem com 0xC000013A. Dentro de um cmd.exe (detached, fora do job do chamador) o postmaster recebe
+    // UM console oculto e todos os filhos o herdam.
+    const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=warning`;
+    const pidArq = path.join(c.dados, 'postmaster.pid');
+    fs.rmSync(pidArq, { force: true });
     const filho = spawn(
-      bin.postgres,
-      ['-D', c.dados, '-p', String(porta), '-c', `listen_addresses=${HOST_LOCAL}`, '-c', 'password_encryption=scram-sha-256', '-c', 'log_min_messages=warning'],
-      { env: ambienteMinimo(bin), detached: true, stdio: ['ignore', fd, fd], windowsHide: true },
+      process.env.ComSpec ?? 'cmd.exe',
+      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg}"`],
+      { env: ambienteMinimo(bin), detached: true, stdio: ['ignore', fd, fd], windowsHide: true, windowsVerbatimArguments: true },
     );
     filho.unref();
     fs.closeSync(fd);
-    const pid = filho.pid;
-    if (pid === undefined) throw new Error('não foi possível iniciar o Postgres.');
+    if (filho.pid === undefined) throw new Error('não foi possível iniciar o Postgres.');
+    // o PID do postmaster é a 1ª linha do postmaster.pid (o PID do filho direto é o do cmd.exe)
+    let pid: number | undefined;
+    for (let i = 0; i < 100 && pid === undefined; i++) {
+      try {
+        const n = Number(fs.readFileSync(pidArq, 'utf8').split(/\r?\n/)[0]);
+        if (Number.isInteger(n) && n > 0) pid = n;
+      } catch { /* ainda não gravado */ }
+      if (pid === undefined) await esperar(100);
+    }
+    if (pid === undefined) {
+      spawnSync('taskkill.exe', ['/PID', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      throw new Error('não foi possível iniciar o Postgres.');
+    }
 
     let info = infoProcesso(pid);
     for (let i = 0; i < 10 && !info?.criadoEm; i++) {

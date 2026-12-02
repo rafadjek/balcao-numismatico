@@ -60,7 +60,10 @@ const buscar = (bff: Bff, qs: string): Promise<Resp> => http(bff.url, 'GET', `/a
 const codigosDe = (r: Resp): string[] => (r.json.itens as Array<{ codigo: string }>).map((x) => x.codigo);
 const get = (bff: Bff, caminho: string): Promise<Resp> => http(bff.url, 'GET', caminho, { ip: novoIp() });
 const SEM_CONTATO = /wa\.me|telefone|whatsapp|\+?\d{10,}|@[a-z0-9-]+\.[a-z]{2,}/i;
-const semLinks = (s: string): string => s.replace(/e=\d+&(amp;)?a=[\w-]+/g, '');
+// Remove links assinados e UUIDs (ids internos podem ter 10+ dígitos seguidos por acaso e disparar
+// o padrão de telefone sem ser contato). O padrão de telefone continua valendo para todo o resto.
+const semLinks = (s: string): string =>
+  s.replace(/e=\d+&(amp;)?a=[\w-]+/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>');
 
 beforeAll(async () => {
   a = await montarAmbiente();
