@@ -30,7 +30,7 @@ export const TEXTOS_RASCUNHO: Readonly<Record<string, Readonly<Record<string, Te
       titulo: 'Política de Privacidade (rascunho, a validar juridicamente)',
       conteudo:
         `${AVISO}\n\nPontos que o texto definitivo deverá tratar, ainda sem redação final:\n` +
-        '- quais dados são guardados (e-mail, nome, UF, telefone opcional) e para quê;\n' +
+        '- quais dados são guardados (e-mail, nome, UF, telefone ou e-mail de contato opcional) e para quê;\n' +
         '- consentimentos e como revogá-los;\n' +
         '- exportação dos dados e exclusão da conta, com prazos;\n' +
         '- o que permanece depois da exclusão e por quanto tempo (registros de moderação, cópias de segurança);\n' +

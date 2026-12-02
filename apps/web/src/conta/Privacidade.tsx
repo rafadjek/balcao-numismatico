@@ -16,7 +16,7 @@ type Dados = z.infer<typeof ContaPropria>;
 const TIPOS: { tipo: Tipo; titulo: string; descricao: string }[] = [
   { tipo: 'termos', titulo: 'Termos de uso', descricao: 'As regras para anunciar e negociar no Balcão.' },
   { tipo: 'privacidade', titulo: 'Política de privacidade', descricao: 'Como guardamos e usamos os seus dados.' },
-  { tipo: 'contato', titulo: 'Contato por telefone', descricao: 'Deixa o seu telefone aparecer só para quem pedir contato em um anúncio seu.' },
+  { tipo: 'contato', titulo: 'Contato para compradores', descricao: 'Deixa o seu telefone ou e-mail de contato aparecer só para quem pedir contato em um anúncio seu.' },
 ];
 
 const versaoBr = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v);

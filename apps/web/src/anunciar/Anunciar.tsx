@@ -10,6 +10,7 @@ import { Aviso } from '../ui/Faixas';
 import { Icone, type NomeIcone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, FolhaConta, PedeEntrar, carregarApi, traduzirErro, useSessao, type Falha } from '../conta/comum';
+import { AvisoSemContato } from '../conta/ContatoVenda';
 import { EtapaFotos, EtapaPeca, EtapaPreco, EtapaRevisar, Progresso, MAX_DETALHES } from './etapas';
 import { FOTOS_MAX, mensagemErroFoto } from './fotos';
 import { prepararFoto } from './reduzir';
@@ -447,6 +448,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
             {etapa === 1 && <EtapaFotos f={f} erros={erros} aoEscolher={(p, a) => void escolherFoto(p, a)} aoRemover={removerFoto} />}
             {etapa === 2 && <EtapaPeca f={f} erros={erros} catalogo={catalogo} set={set} />}
             {etapa === 3 && <EtapaPreco f={f} erros={erros} set={set} />}
+            {etapa === 4 && <AvisoSemContato />}
             {etapa === 4 && <EtapaRevisar f={f} erros={erros} catalogo={catalogo} proibidos={proibidos} set={set} irPara={ir} />}
 
             <div aria-live="polite">

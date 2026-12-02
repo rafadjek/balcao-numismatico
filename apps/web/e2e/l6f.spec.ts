@@ -102,7 +102,7 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
     if (chave === 'GET /sessao') return json(200, plano.visitante ? { visitante: true } : sessaoDe(plano.papeis));
     if (chave === 'GET /conta') {
       if (plano.visitante) return resp(erroApi('NAO_AUTENTICADO'));
-      return json(200, { ...sessaoDe([]).conta, estado: plano.estadoConta, cidade: 'Campinas', criada_em: iso(40), telefone_mascarado: null, suspensao: null });
+      return json(200, { ...sessaoDe([]).conta, estado: plano.estadoConta, cidade: 'Campinas', criada_em: iso(40), contato: null, suspensao: null });
     }
     if (chave === 'GET /conta/consentimentos') {
       return json(200, { itens: [{ tipo: 'termos', versao: '2026-12-01', acao: 'aceitou', em: iso(30) }, { tipo: 'privacidade', versao: '2026-12-01', acao: 'aceitou', em: iso(30) }] });

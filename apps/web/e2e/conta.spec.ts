@@ -13,7 +13,8 @@ const RAIZ = resolve(__dirname, '..');
 const RAIZ_REPO = resolve(RAIZ, '..', '..');
 const FRAG = '/confirmar#th=abcdef0123456789abcdef&tipo=convite';
 const CONFIRMADO = { escopo: 'cadastro', expira_em: '2026-12-02T03:00:00Z', revisao: { nome: 'Maria Silva', uf: 'SP' }, versoes_vigentes: { termos: '2026-12-01', privacidade: '2026-12-01' } };
-const CONTA = { id: 'a0000000-0000-4000-8000-000000000001', nome: 'Maria Silva', uf: 'SP', email: 'maria@exemplo.com.br', email_confirmado: true, estado: 'ativa', cidade: 'Campinas', criada_em: '2026-12-01T15:00:00Z', telefone_mascarado: '+55 ** *****-1234', suspensao: null };
+const CONTA = { id: 'a0000000-0000-4000-8000-000000000001', nome: 'Maria Silva', uf: 'SP', email: 'maria@exemplo.com.br', email_confirmado: true, estado: 'ativa', cidade: 'Campinas', criada_em: '2026-12-01T15:00:00Z', contato: { tipo: 'telefone', mascarado: '+55 ******* 1234' }, suspensao: null };
+const SEM_CONTATO = { ...CONTA, contato: null };
 const erroApi = (codigo: string, mensagem: string) => ({ erro: { codigo, mensagem }, requisicao_id: 'a0000000-0000-4000-8000-0000000000bb' });
 
 let sim: ChildProcess;
@@ -403,7 +404,7 @@ test('Conta: suspensão com motivo e prazo, edição, sair', async () => {
   await ir(s, '/conta');
   await expect(s.page.getByRole('heading', { level: 1, name: 'Sua conta' })).toBeVisible();
   await expect(s.page.getByText(/Conta suspensa: .*Você volta ao normal em 08\/12\/2026/)).toBeVisible();
-  await expect(s.page.getByText('+55 ** *****-1234')).toBeVisible();
+  await expect(s.page.getByText('+55 ******* 1234')).toBeVisible();
   await s.page.getByRole('button', { name: 'Editar dados' }).click();
   await s.page.getByLabel('Nome de exibição').fill('M');
   await botao(s, 'Salvar dados').click();
@@ -415,6 +416,46 @@ test('Conta: suspensão com motivo e prazo, edição, sair', async () => {
   await limpo(s.page);
   await botao(s, 'Sair deste aparelho').click();
   await expect(s.page).toHaveURL(/\/entrar$/);
+  await s.page.context().close();
+});
+
+test('Conta: contato para compradores (C1): sem contato avisa; e-mail com aceite e senha; validação; remover', async () => {
+  const s = await abrir(390, 844, 'light', { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO }, 'PUT /conta/contato': { status: 200, body: { tipo: 'email', mascarado: 'ma***@exemplo.com.br' } } } });
+  await ir(s, '/conta');
+  await expect(s.page.getByRole('heading', { name: 'Contato para compradores' })).toBeVisible();
+  await expect(s.page.getByText(/Sem contato, quem se interessar/)).toBeVisible();
+  await botao(s, 'Cadastrar contato').click();
+  // telefone é o padrão; vazio e sem aceite = dois erros, foco no primeiro
+  await botao(s, 'Salvar contato').click();
+  await expect(s.page.getByText(/Digite o telefone com DDD/)).toBeVisible();
+  await expect(s.page.getByText(/Marque a autorização/)).toBeVisible();
+  expect(await focado(s.page)).toBe('telefone');
+  await s.page.getByLabel('Telefone', { exact: true }).fill('12345');
+  await s.page.getByText(/Autorizo mostrar este contato/).click();
+  await botao(s, 'Salvar contato').click();
+  await expect(s.page.getByText(/Digite o telefone com DDD/)).toBeVisible();
+  expect(s.chamadas.filter((c) => c === 'PUT /conta/contato')).toHaveLength(0);
+  // troca para e-mail: vem preenchido com o e-mail da conta
+  await s.page.getByText('E-mail', { exact: true }).click();
+  await expect(s.page.getByLabel('E-mail de contato')).toHaveValue('maria@exemplo.com.br');
+  await s.page.screenshot({ path: `${CAPTURAS}/conta-contato-form-390-claro.png`, fullPage: true });
+  await botao(s, 'Salvar contato').click();
+  const dialogo = s.page.getByRole('dialog');
+  await expect(dialogo.getByRole('heading', { name: 'Salvar o contato?' })).toBeVisible();
+  await dialogo.getByLabel('Senha', { exact: true }).fill('senha-correta-123');
+  await dialogo.getByRole('button', { name: 'Salvar contato' }).click();
+  await expect(s.page.getByText(/Contato salvo/)).toBeVisible();
+  await expect(s.page.getByText('ma***@exemplo.com.br')).toBeVisible();
+  expect(s.chamadas.filter((c) => c === 'PUT /conta/contato')).toHaveLength(1);
+  await limpo(s.page);
+  // remover pede a senha e volta ao aviso
+  await botao(s, 'Remover contato').click();
+  const d2 = s.page.getByRole('dialog');
+  await d2.getByLabel('Senha', { exact: true }).fill('senha-correta-123');
+  await d2.getByRole('button', { name: 'Remover contato' }).click();
+  await expect(s.page.getByText(/Contato removido/)).toBeVisible();
+  await expect(s.page.getByText(/Sem contato, quem se interessar/)).toBeVisible();
+  expect(s.chamadas).toContain('DELETE /conta/contato');
   await s.page.context().close();
 });
 
@@ -491,6 +532,8 @@ const TELAS: { nome: string; caminho: string; plano?: Plano; passos?: (s: Sessao
   { nome: 'reautenticar', caminho: '/reautenticar', espera: 'Confirme a sua senha' },
   { nome: 'conta', caminho: '/conta', espera: 'Sua conta' },
   { nome: 'conta-ativa', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: CONTA } } }, espera: 'Sua conta' },
+  { nome: 'conta-sem-contato', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO } } }, espera: 'Sua conta' },
+  { nome: 'conta-contato-form', caminho: '/conta', plano: { custom: { 'GET /conta': { status: 200, body: SEM_CONTATO } } }, espera: 'Sua conta', passos: async (s) => { await botao(s, 'Cadastrar contato').click(); await s.page.getByText('E-mail', { exact: true }).click(); } },
   { nome: 'privacidade', caminho: '/privacidade', espera: 'Privacidade' },
   { nome: 'privacidade-modal', caminho: '/privacidade', espera: 'Privacidade', passos: async (s) => { await botao(s, 'Excluir minha conta').first().click(); await s.page.getByRole('dialog').waitFor(); } },
 ];

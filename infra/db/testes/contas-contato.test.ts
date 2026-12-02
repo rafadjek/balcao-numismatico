@@ -339,7 +339,7 @@ describe('telefone cifrado (contato)', () => {
     expect(() => decifrar(ct, c.id, 'telefone')).toThrow(); // AAD de outro tipo
     expect(await n(`SELECT count(*) AS n FROM balcao.contato x WHERE x::text LIKE $1`, [`%${email.split('@')[0]}%`])).toBe(0);
     // e-mail no limite de 254 caracteres
-    const longo = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(57)}.br`;
+    const longo = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(58)}.br`;
     expect(longo.length).toBe(254);
     expect((await R('contato_definir', c.hash, dadosEmail(c.id, longo))).status).toBe(200);
     expect(decifrar((await R('conta_ler', c.hash)).corpo.contato as { cifrado: string; nonce: string; versao: number }, c.id, 'email')).toBe(longo);

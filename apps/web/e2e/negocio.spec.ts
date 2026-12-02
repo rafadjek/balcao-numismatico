@@ -52,7 +52,8 @@ const DET = (extra: Json = {}) => ({
 });
 const perfil = (q: number, nota: number | null, neg: number) => ({ id: VEND, nome: 'Colecionador Sul', uf: 'RS', membro_desde: '2026-03-10', negociacoes_confirmadas: neg, avaliacoes: { quantidade: q, nota_media: nota }, rotulo_reputacao: q === 0 ? 'Sem avaliações' : `${q} avaliações` });
 const PAG = (itens: unknown[], cursor: string | null = null) => ok({ itens, proximo_cursor: cursor });
-const CONTATO = { telefone: '+5551987654321', link_externo: 'https://wa.me/5551987654321' };
+const CONTATO = { tipo: 'telefone', telefone: '+5551987654321', link_externo: 'https://wa.me/5551987654321' };
+const CONTATO_EMAIL = { tipo: 'email', email: 'colecionador.sul@exemplo.com.br' };
 
 interface Sessao { page: Page; chamadas: { chave: string; url: URL; body: any }[]; custom: Record<string, Resp> }
 async function abrir(largura: number, altura: number, esquema: 'light' | 'dark', custom: Record<string, Resp> = {}): Promise<Sessao> {
@@ -172,7 +173,7 @@ test('ver contato: nada de telefone antes, confirma, revela uma vez, mostra o li
   await s.page.getByRole('button', { name: 'Agora não' }).click();
   await expect(s.page.getByRole('button', { name: 'Ver contato' })).toBeFocused();
   await s.page.getByRole('button', { name: 'Ver contato' }).click();
-  await s.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+  await s.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(s.page.getByRole('heading', { name: 'Contato de Colecionador Sul' })).toBeVisible();
   await expect(s.page.getByRole('link', { name: '+55 (51) 98765-4321' })).toBeVisible();
   const ext = s.page.getByRole('link', { name: /Abrir conversa/ });
@@ -186,11 +187,26 @@ test('ver contato: nada de telefone antes, confirma, revela uma vez, mostra o li
   await s.page.context().close();
 });
 
+test('ver contato (C1): vendedor com e-mail mostra o e-mail com mailto, sem WhatsApp, e pede o código na mensagem', async () => {
+  const s = await abrir(390, 844, 'light', { ...DETALHE_BASE, 'POST /anuncios/:id/contato': ok(CONTATO_EMAIL) });
+  await ir(s, '/anuncio/NUM-1234');
+  expect(await s.page.content()).not.toMatch(/colecionador\.sul|mailto:/i);
+  await s.page.getByRole('button', { name: 'Ver contato' }).click();
+  await s.page.getByRole('button', { name: 'Mostrar o contato' }).click();
+  await expect(s.page.getByRole('heading', { name: 'Contato de Colecionador Sul' })).toBeVisible();
+  await expect(s.page.getByRole('link', { name: 'colecionador.sul@exemplo.com.br' })).toHaveAttribute('href', 'mailto:colecionador.sul@exemplo.com.br');
+  await expect(s.page.getByText(/citando o código #NUM-1234/)).toBeVisible();
+  await expect(s.page.getByRole('link', { name: /Abrir conversa/ })).toHaveCount(0);
+  await limpo(s.page);
+  await foto(s, 'detalhe-contato-email-390-claro');
+  await s.page.context().close();
+});
+
 test('ver contato: 429 com "volta em", sem contato, bloqueado e serviço fora do ar', async () => {
   const s = await abrir(390, 844, 'light', { ...DETALHE_BASE, 'POST /anuncios/:id/contato': erro(429, 'LIMITE_ATINGIDO', { tentar_em: iso(0, -3) }) });
   await ir(s, '/anuncio/NUM-1234');
   await s.page.getByRole('button', { name: 'Ver contato' }).click();
-  await s.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+  await s.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(s.page.getByText(/limite de 20 contatos por dia\. Volta em 3 h/)).toBeVisible();
   expect(await s.page.content()).not.toMatch(/wa\.me|tel:/);
   await foto(s, 'detalhe-contato-429-390-claro');
@@ -199,7 +215,7 @@ test('ver contato: 429 com "volta em", sem contato, bloqueado e serviço fora do
   const sem = await abrir(390, 844, 'light', { ...DETALHE_BASE, 'POST /anuncios/:id/contato': erro(409, 'SEM_CONTATO') });
   await ir(sem, '/anuncio/NUM-1234');
   await sem.page.getByRole('button', { name: 'Ver contato' }).click();
-  await sem.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+  await sem.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(sem.page.getByText('Sem contato disponível.')).toBeVisible();
   expect(await sem.page.content()).not.toMatch(/wa\.me|tel:/);
   await foto(sem, 'detalhe-sem-contato-390-claro');
@@ -208,16 +224,16 @@ test('ver contato: 429 com "volta em", sem contato, bloqueado e serviço fora do
   const b = await abrir(390, 844, 'light', { ...DETALHE_BASE, 'POST /anuncios/:id/contato': erro(403, 'BLOQUEADO') });
   await ir(b, '/anuncio/NUM-1234');
   await b.page.getByRole('button', { name: 'Ver contato' }).click();
-  await b.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+  await b.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(b.page.getByText('Você não pode ver o contato deste vendedor.')).toBeVisible();
   await b.page.context().close();
 
   const f = await abrir(390, 844, 'light', { ...DETALHE_BASE, 'POST /anuncios/:id/contato': erro(503, 'INDISPONIVEL') });
   await ir(f, '/anuncio/NUM-1234');
   await f.page.getByRole('button', { name: 'Ver contato' }).click();
-  await f.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+  await f.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(f.page.getByText(/fora do ar agora/)).toBeVisible();
-  await expect(f.page.getByRole('button', { name: 'Mostrar o telefone' })).toBeVisible();
+  await expect(f.page.getByRole('button', { name: 'Mostrar o contato' })).toBeVisible();
   await f.page.context().close();
 });
 
@@ -455,7 +471,7 @@ for (const esquema of ['light', 'dark'] as const) {
       await d.page.getByRole('button', { name: 'Tenho interesse' }).click();
       await d.page.getByRole('button', { name: 'Ver contato' }).click();
       await conferir(d, 'confirmação do contato');
-      await d.page.getByRole('button', { name: 'Mostrar o telefone' }).click();
+      await d.page.getByRole('button', { name: 'Mostrar o contato' }).click();
       await expect(d.page.getByRole('heading', { name: /Contato de/ })).toBeVisible();
       await conferir(d, 'contato revelado');
       if (largura === 390 || largura === 1280) await foto(d, `detalhe-contato-${largura}-${tema}`);

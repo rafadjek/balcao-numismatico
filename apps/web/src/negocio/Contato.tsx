@@ -13,7 +13,14 @@ interface Props {
   vendedor: string;
 }
 
-type Fase = { t: 'fechado' } | { t: 'confirmar' } | { t: 'revelado'; telefone: string; link: string | null } | { t: 'sem' } | { t: 'bloqueado' };
+type Revelado = { tipo: 'telefone'; telefone: string; link_externo: string } | { tipo: 'email'; email: string };
+type Fase =
+  | { t: 'fechado' }
+  | { t: 'confirmar' }
+  | { t: 'revelado'; tipo: 'telefone'; telefone: string; link: string | null }
+  | { t: 'revelado'; tipo: 'email'; email: string }
+  | { t: 'sem' }
+  | { t: 'bloqueado' };
 
 function Limite({ tentarEm }: { tentarEm?: string }) {
   const falta = useContagem(tentarEm);
@@ -24,7 +31,7 @@ function Limite({ tentarEm }: { tentarEm?: string }) {
   );
 }
 
-/** "Ver contato": só para quem entrou, com confirmação antes. Telefone e link só existem no HTML depois da revelação. */
+/** "Ver contato": só para quem entrou, com confirmação antes. Telefone, e-mail e link só existem no HTML depois da revelação. */
 export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
   const [fase, setFase] = useState<Fase>({ t: 'fechado' });
   const [falha, setFalha] = useState<Falha | null>(null);
@@ -55,9 +62,12 @@ export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
 
   async function revelar() {
     setFalha(null);
-    const r = await executar((api) => api.chamar<{ telefone: string; link_externo: string }>('POST /anuncios/:id/contato', { params: { id: anuncioId } }));
+    const r = await executar((api) => api.chamar<Revelado>('POST /anuncios/:id/contato', { params: { id: anuncioId } }));
     if (!r) return;
-    if (r.ok) return setFase({ t: 'revelado', telefone: r.dados.telefone, link: linkExterno(r.dados.link_externo) });
+    if (r.ok) {
+      const d = r.dados;
+      return setFase(d.tipo === 'email' ? { t: 'revelado', tipo: 'email', email: d.email } : { t: 'revelado', tipo: 'telefone', telefone: d.telefone, link: linkExterno(d.link_externo) });
+    }
     if (r.erro.tipo === 'cancelada') return;
     if (r.erro.tipo === 'api' && r.erro.codigo === 'SEM_CONTATO') return setFase({ t: 'sem' });
     if (r.erro.tipo === 'api' && r.erro.codigo === 'BLOQUEADO') return setFase({ t: 'bloqueado' });
@@ -77,13 +87,25 @@ export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
     return (
       <section className="contato contato--aberto" aria-labelledby="contato-titulo" tabIndex={-1} ref={painel}>
         <h2 id="contato-titulo">Contato de {vendedor}</h2>
-        <p className="contato__telefone">
-          <Icone nome="telefone" tamanho={22} />
-          <a href={`tel:${fase.telefone}`} className="codigo">
-            {telefoneLegivel(fase.telefone)}
-          </a>
-        </p>
-        {fase.link && (
+        {fase.tipo === 'email' ? (
+          <>
+            <p className="contato__telefone">
+              <Icone nome="envelope" tamanho={22} />
+              <a href={`mailto:${fase.email}`} className="quebra">
+                {fase.email}
+              </a>
+            </p>
+            <p className="contato__nota">Escreva para este e-mail citando o código {codigo}, para o vendedor saber de qual peça você fala.</p>
+          </>
+        ) : (
+          <p className="contato__telefone">
+            <Icone nome="telefone" tamanho={22} />
+            <a href={`tel:${fase.telefone}`} className="codigo">
+              {telefoneLegivel(fase.telefone)}
+            </a>
+          </p>
+        )}
+        {fase.tipo === 'telefone' && fase.link && (
           <a href={fase.link} className="botao botao--secundario botao--cheio" target="_blank" rel="noopener noreferrer">
             Abrir conversa
             <Icone nome="externo" tamanho={20} />
@@ -101,7 +123,7 @@ export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
         <Aviso tom="info" viva>
           {fase.t === 'sem' ? (
             <>
-              <strong>Sem contato disponível.</strong> Este vendedor ainda não tem um telefone cadastrado.
+              <strong>Sem contato disponível.</strong> Este vendedor ainda não cadastrou um telefone ou e-mail de contato.
             </>
           ) : (
             'Você não pode ver o contato deste vendedor.'
@@ -126,7 +148,7 @@ export function Contato({ visao, anuncioId, codigo, vendedor }: Props) {
       )}
       <div className="acoes-linha">
         <Botao carregando={enviando} textoCarregando="Buscando…" onClick={() => void revelar()}>
-          Mostrar o telefone
+          Mostrar o contato
         </Botao>
         <button
           type="button"
