@@ -1,0 +1,459 @@
+/* ---------- Negociação (L5F): favoritar, interesse, contato, bloqueio, favoritos, negociações, avaliar ---------- */
+
+/* Título do anúncio com o coração ao lado */
+.detalhe__titulo-linha {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+.detalhe__titulo-linha h1 {
+  min-width: 0;
+  flex: 1;
+}
+.favoritar {
+  flex: none;
+}
+.favoritar__erro {
+  max-width: 14rem;
+  margin-top: var(--e-1);
+  font-size: 0.9375rem;
+  color: var(--erro-texto);
+}
+.botao-icone--espera {
+  opacity: 0.5;
+}
+.botao--espera {
+  opacity: 0.4;
+  pointer-events: none;
+}
+a.botao-icone {
+  text-decoration: none;
+}
+
+/* Bloco de ações do detalhe */
+.acoes > .botao,
+.acoes .interesse .botao {
+  width: 100%;
+}
+.acoes .botao svg {
+  flex: none;
+}
+.interesse {
+  display: grid;
+  gap: var(--e-2);
+}
+.interesse .acoes__ajuda {
+  margin-top: 0;
+}
+.interesse__feito {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--e-1) var(--e-3);
+  align-items: start;
+  padding: var(--e-3) var(--e-4);
+  background: var(--sucesso-fundo);
+  color: var(--sucesso-texto);
+  border-radius: var(--raio);
+}
+.interesse__feito svg {
+  margin-top: 1px;
+}
+.interesse__feito p {
+  color: var(--texto);
+}
+.interesse__feito .botao-texto {
+  grid-column: 2;
+  justify-self: start;
+  min-height: var(--alvo);
+}
+
+/* Ver contato: confirmação e revelação, sem janela flutuante */
+.contato {
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio);
+}
+.contato:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.contato h2 {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.contato--aberto {
+  border: 2px solid var(--primaria-texto);
+  padding: calc(var(--e-4) - 1px);
+}
+.contato__telefone {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  font-size: 1.375rem;
+}
+.contato__telefone a {
+  min-height: var(--alvo);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  color: var(--texto);
+  text-decoration-color: var(--primaria-texto);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.contato__nota {
+  font-size: 0.9375rem;
+  color: var(--texto-2);
+}
+.contato .acoes-linha {
+  margin-top: var(--e-1);
+}
+.botao .so-leitor {
+  white-space: nowrap;
+}
+
+/* Bloquear no perfil */
+.bloqueio {
+  display: grid;
+  gap: var(--e-3);
+}
+.bloqueio__mudo {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+
+/* Perfil público: identidade e reputação ao lado, peças do vendedor na frente */
+.perfil {
+  max-width: none;
+}
+.perfil__grade {
+  display: grid;
+  gap: var(--e-5);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .perfil__grade {
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+    gap: var(--e-6);
+  }
+}
+.perfil__lado {
+  display: grid;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+@media (min-width: 768px) {
+  .perfil__lado {
+    padding: var(--e-5);
+  }
+}
+.perfil__lado .perfil__topo {
+  margin-bottom: 0;
+}
+.perfil__subtitulo {
+  margin-top: var(--e-2);
+  font-size: 1.125rem;
+}
+.perfil__lado .dados-lista--perfil {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--linha);
+  border-radius: 0;
+}
+.perfil__nota {
+  font-size: 0.9375rem;
+  color: var(--texto-2);
+}
+.perfil__acoes {
+  display: grid;
+  gap: var(--e-3);
+  padding-top: var(--e-3);
+  border-top: 1px solid var(--linha);
+}
+.perfil__acoes .botao {
+  width: 100%;
+}
+.perfil__lado .denuncia {
+  border-color: var(--linha);
+}
+.perfil__pecas {
+  display: grid;
+  gap: var(--e-4);
+  min-width: 0;
+}
+.perfil__pecas h2 {
+  font-size: 1.375rem;
+}
+@media (min-width: 960px) {
+  .grade-cartelas--perfil {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.dados-lista dd {
+  display: grid;
+  justify-items: end;
+  gap: var(--e-1);
+}
+.dados-lista__apoio {
+  font-weight: 400;
+  font-size: 0.9375rem;
+  color: var(--texto-2);
+}
+
+/* Favoritos */
+.favoritos {
+  display: grid;
+  gap: var(--e-4);
+}
+.favoritos__topo p {
+  color: var(--texto-2);
+  margin-top: var(--e-1);
+}
+
+/* Negociações */
+.negocs {
+  display: grid;
+  gap: var(--e-4);
+  max-width: 44rem;
+  margin: 0 auto;
+  width: 100%;
+}
+.negocs__topo p {
+  margin-top: var(--e-1);
+  color: var(--texto-2);
+}
+.negocs__lista {
+  display: grid;
+  gap: var(--e-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.negoc {
+  display: grid;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.negoc__papel {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.negoc__titulo {
+  margin-top: var(--e-1);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.negoc__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+  margin-top: var(--e-2);
+  color: var(--texto-2);
+}
+.negoc__pedido {
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  background: var(--primaria-tinta);
+  border-radius: var(--raio);
+}
+.negoc__estado {
+  font-weight: 600;
+}
+.negoc__estado--ok {
+  color: var(--sucesso-texto);
+}
+.negoc__nota {
+  color: var(--texto-2);
+}
+.negoc__acoes {
+  margin: 0;
+}
+
+/* Avaliar: nota de 1 a 5 em botões de escolha (setas do teclado) e comentário */
+.avaliar {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-4);
+  background: var(--superficie-2);
+  border: 1px dashed var(--borda-campo);
+  border-radius: var(--raio);
+}
+.avaliar:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.avaliar h3 {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.avaliar__nota {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.avaliar__nota legend {
+  padding: 0;
+  margin-bottom: var(--e-2);
+  font-weight: 600;
+}
+.avaliar__opcoes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--e-2);
+}
+.avaliar__opcao {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: var(--e-2) 2px;
+  background: var(--superficie);
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.avaliar__opcao:hover {
+  background: var(--primaria-tinta);
+}
+.avaliar__opcao input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.avaliar__opcao:has(input:checked) {
+  background: var(--primaria);
+  color: var(--sobre-primaria);
+  border-color: var(--primaria);
+}
+.avaliar__opcao:has(input:focus-visible) {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.avaliar__numero {
+  font-family: var(--fonte-titulo);
+  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.avaliar__palavra {
+  font-size: 0.875rem;
+}
+.avaliar__contagem {
+  margin-top: var(--e-1);
+  text-align: right;
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
+
+/* Interessados e venda */
+.meu__painel:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: -3px;
+}
+.meu__painel .meu__confirma {
+  margin-top: 0;
+}
+.interessados h3,
+.venda h3 {
+  font-size: 1.125rem;
+}
+.interessados__lista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.interessados__lista li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  border-bottom: 1px solid var(--linha);
+}
+.interessados__lista li:last-child {
+  border-bottom: 0;
+}
+.interessados__nome {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.interessados__data {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+.venda__comprador {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.venda__comprador legend {
+  padding: 0;
+  margin-bottom: var(--e-1);
+  font-weight: 600;
+}
+.venda__opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-height: var(--alvo);
+  cursor: pointer;
+}
+.venda__opcao input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--primaria);
+}
+.venda__opcao span {
+  overflow-wrap: anywhere;
+}
+
+/* Nome no perfil: tamanho próprio na coluna estreita, sem partir a palavra no meio */
+.perfil__lado .perfil__topo > div {
+  min-width: 0;
+}
+.perfil__lado .perfil__topo h1 {
+  font-size: clamp(1.5rem, 2vw, 1.875rem);
+  overflow-wrap: break-word;
+}
+.perfil__lado .perfil__topo .janela {
+  flex: none;
+}
+@media (min-width: 960px) {
+  .perfil__grade {
+    grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
+  }
+}

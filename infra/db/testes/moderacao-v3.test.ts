@@ -72,7 +72,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140']);
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -90,7 +90,7 @@ describe('0131: tabelas e permissões', () => {
     const dec = await ativo(await mkConta(), await mkMod());
     const ins = (alvo: string): Promise<{ ok: boolean; code?: string }> => comoPapel(adm, 'balcao_app',
       `INSERT INTO balcao.denuncia (denunciante_id, alvo_tipo, alvo_id, motivo) VALUES ('${crypto.randomUUID()}', '${alvo}', '${dec.id}', 'abuso')`);
-    expect((await ins('avaliacao')).code).toBe('23514');                     // negativo: avaliação não existe no banco antes do L5
+    expect((await ins('avaliacao')).code).toBe('23503');                     // 0140: avaliação passa a ser alvo válido (aqui só falha a FK do denunciante fictício)
     expect((await ins('qualquer')).code).toBe('23514');
     expect((await ins('conta')).code).toBe('23503');                        // passou pelo CHECK; parou na FK do denunciante
     const mod = await mkMod(); const alvo = await mkConta();

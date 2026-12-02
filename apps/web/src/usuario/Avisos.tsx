@@ -62,6 +62,9 @@ export default function Avisos() {
       <header className="avisos__topo">
         <h1 id="avisos-titulo">Avisos</h1>
         <p className="avisos__acoes">
+          <Link href="/negociacoes" className="botao botao--secundario botao--compacto">
+            Negociações
+          </Link>
           <Link href="/contestacoes" className="botao botao--secundario botao--compacto">
             Decisões e contestações
           </Link>

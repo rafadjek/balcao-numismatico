@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -131,7 +131,8 @@ afterAll(async () => {
 const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'limite_evento'];
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
 const TABELAS_0120 = ['anuncio', 'item', 'foto', 'anuncio_versao', 'preco_historico', 'pausa', 'decisao', 'anuncio_evento', 'evento_seguranca', 'idempotencia', 'denuncia', 'contestacao', 'sancao', 'notificacao', 'auditoria']; // 0120 + idempotencia (0121)
-const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120]; // 0111, 0112 e 0120
+const TABELAS_0140 = ['favorito', 'interesse', 'bloqueio', 'negociacao', 'avaliacao', 'revelacao_contato'];
+const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120, ...TABELAS_0140]; // 0111, 0112 e 0120
 const FUNCOES_API = [
   'abrir_sessao', 'abrir_sessao_restrita', 'concluir_cadastro', 'concluir_recuperacao', 'concluir_tentativa', 'encerrar_sessao',
   'iniciar_cadastro', 'iniciar_conclusao', 'marcar_cadastro_expirando', 'reautenticar_sessao', 'reservar_tentativa', 'resolver_sessao',
@@ -148,6 +149,9 @@ const FUNCOES_API = [
   // 0130
   'papel_conceder', 'papel_retirar', 'papeis_listar', 'auditoria_listar', 'moderacao_fila', 'moderacao_detalhe', 'moderacao_decidir', 'denuncia_criar', 'denuncia_decidir',
   'contestacao_criar', 'contestacao_decidir', 'decisoes_minhas', 'contestacoes_minhas', 'sancao_aplicar', 'sancao_encerrar', 'sancoes_expirar', 'sancoes_listar', 'conta_moderacao', 'notificacoes_listar', 'notificacoes_lidas',
+  // 0140
+  'favorito_definir', 'favoritos_listar', 'interesse_registrar', 'interesse_remover', 'interesses_listar', 'bloqueio_definir', 'bloqueios_listar',
+  'contato_revelar', 'negociacao_confirmar', 'negociacoes_minhas', 'avaliacao_criar', 'perfil_reputacao',
 ];
 const PUBLICAS_LEITURA = ['anuncios_publicos', 'anuncio_publico'];
 
@@ -168,7 +172,7 @@ describe('estrutura e acesso: nenhum acesso direto pelos papéis da API', () => 
     expect(pol).toHaveLength((TABELAS.length + TABELAS_0111.length) * 2 + 3); // + leitura_sel em anuncio, item e foto
   });
 
-  it('as 68 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121, 18 da 0130 e 2 da 0131): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
+  it('as 80 RPCs (16 da 0110, 7 da 0111, 11 da 0112, 10 da 0120, 4 da 0121, 18 da 0130, 2 da 0131 e 12 da 0140): dono balcao_app (as 2 de leitura pública: balcao_leitura), SECURITY DEFINER, search_path vazio e EXECUTE só para service_role; interno fechado', async () => {
     const f = await q<{ esq: string; nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
       `SELECT n.nspname AS esq, p.proname AS nome, p.prosecdef AS definer, p.proconfig @> ARRAY['search_path=""'] AS cfg, pg_get_userbyid(p.proowner) AS dono,
               has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
@@ -965,7 +969,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

@@ -476,7 +476,8 @@ test('Detalhe: dados reais, aviso fixo, Ver contato leva a Entrar, nada de telef
   // Vendedor: só dados reais; a nota aparece com 3 ou mais avaliações.
   await expect(s.page.getByText('Membro desde')).toBeVisible();
   await expect(s.page.getByText('10/03/2026')).toBeVisible();
-  await expect(s.page.getByText('Nota 4,7 de 5 em 5 avaliações')).toBeVisible();
+  await expect(s.page.getByText('Nota 4,7 de 5')).toBeVisible();
+  await expect(s.page.getByText('em 5 avaliações')).toBeVisible();
   await expect(s.page.getByRole('link', { name: 'Colecionador Sul' })).toHaveAttribute('href', `/perfil/${VENDEDOR}`);
   await expect(s.page.getByText('Entre para ver o contato.')).toBeVisible();
   await expect(s.page.getByRole('link', { name: 'Denunciar' })).toBeVisible();
@@ -495,11 +496,11 @@ test('Detalhe: dados reais, aviso fixo, Ver contato leva a Entrar, nada de telef
   await t.page.context().close();
 });
 
-test('Detalhe: conta logada vê "Ver contato" bloqueado com o motivo escrito; Vendida mostra a faixa e esconde as ações', async () => {
+test('Detalhe: conta logada vê "Ver contato" e "Tenho interesse"; Vendida mostra a faixa e esconde as ações', async () => {
   let s = await abrir(390, 844, 'light', { custom: { 'GET /anuncios/:codigo': { status: 200, body: DETALHE() } } });
   await ir(s, '/anuncio/NUM-1234');
-  await expect(s.page.getByRole('button', { name: 'Ver contato' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(s.page.getByText('A revelação do contato chega no próximo lote.')).toBeVisible();
+  await expect(s.page.getByRole('button', { name: 'Ver contato' })).toBeEnabled();
+  await expect(s.page.getByRole('button', { name: 'Tenho interesse' })).toBeVisible();
   await s.page.context().close();
 
   s = await abrir(390, 844, 'light', { custom: { 'GET /sessao': VISITANTE, 'GET /anuncios/:codigo': { status: 200, body: DETALHE({ estado: 'vendido', faixa: 'vendida' }) } } });
@@ -560,7 +561,8 @@ test('Perfil público: só dados reais', async () => {
   await expect(s.page.getByRole('heading', { level: 1, name: 'Colecionador Sul' })).toBeVisible();
   await expect(s.page.getByText('Vendedor em RS')).toBeVisible();
   await expect(s.page.getByText('10/03/2026')).toBeVisible();
-  await expect(s.page.getByText('Nota 4,7 de 5 em 5 avaliações')).toBeVisible();
+  await expect(s.page.getByText('Nota 4,7 de 5')).toBeVisible();
+  await expect(s.page.getByText('em 5 avaliações')).toBeVisible();
   await semProibidos(s);
   await s.page.screenshot({ path: `${CAPTURAS}/perfil-claro-390.png` });
   await limpo(s.page);

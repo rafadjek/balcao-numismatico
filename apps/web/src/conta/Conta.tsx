@@ -172,6 +172,12 @@ export default function Conta() {
             <Link href="/meus-anuncios" className="botao botao--secundario">
               Abrir Meus anúncios
             </Link>
+            <Link href="/negociacoes" className="botao botao--secundario">
+              Negociações
+            </Link>
+            <Link href="/favoritos" className="botao botao--secundario">
+              Favoritos
+            </Link>
           </div>
         </CartelaConta>
         <CartelaConta icone="envelope" titulo="Acesso" nivel={2} id="acesso">

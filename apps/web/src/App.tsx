@@ -27,6 +27,8 @@ const Anunciar = lazy(() => import('./anunciar/Anunciar'));
 const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
 const Avisos = lazy(() => import('./usuario/Avisos'));
 const Decisoes = lazy(() => import('./usuario/Decisoes'));
+const Favoritos = lazy(() => import('./negocio/Favoritos'));
+const Negociacoes = lazy(() => import('./negocio/Negociacoes'));
 const Moderacao = lazy(() => import('./moderacao/Moderacao'));
 
 const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
@@ -123,6 +125,14 @@ export function App() {
   }
   else if (caminho === '/avisos' || caminho === '/contestacoes') {
     const Tela = caminho === '/avisos' ? Avisos : Decisoes;
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Tela />
+      </Suspense>
+    );
+  }
+  else if (caminho === '/favoritos' || caminho === '/negociacoes') {
+    const Tela = caminho === '/favoritos' ? Favoritos : Negociacoes;
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <Tela />

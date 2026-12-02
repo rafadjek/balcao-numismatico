@@ -17,12 +17,16 @@ interface Props {
   demonstracao?: boolean;
   /** Presente só para quem pode favoritar (conta); sem contador. */
   favoritavel?: boolean;
+  /** Quando a tela controla o favorito (lista de Favoritos), passa o estado e o que fazer ao tocar. */
+  guardada?: boolean;
+  aoAlternarFavorito?: () => void;
   prioridade?: boolean;
 }
 
 /** Cartela de anúncio: foto 1:1 sobre o tapete, legenda em até 2 linhas, etiquetas. O card inteiro é o link. */
-export function Cartela({ href, titulo, codigo, foto, tipo, precoCentavos, uf, replica, vendida, demonstracao, favoritavel, prioridade }: Props) {
-  const [guardada, setGuardada] = useState(false);
+export function Cartela({ href, titulo, codigo, foto, tipo, precoCentavos, uf, replica, vendida, demonstracao, favoritavel, prioridade, guardada: guardadaFora, aoAlternarFavorito }: Props) {
+  const [guardadaLocal, setGuardadaLocal] = useState(false);
+  const guardada = guardadaFora ?? guardadaLocal;
   return (
     <li className="cartela">
       <div className="cartela__foto">
@@ -49,7 +53,7 @@ export function Cartela({ href, titulo, codigo, foto, tipo, precoCentavos, uf, r
             className="botao-icone cartela__favorito"
             aria-pressed={guardada}
             aria-label={guardada ? `Remover dos favoritos: ${titulo}` : `Guardar nos favoritos: ${titulo}`}
-            onClick={() => setGuardada((v) => !v)}
+            onClick={() => (aoAlternarFavorito ? aoAlternarFavorito() : setGuardadaLocal((v) => !v))}
           >
             <Icone nome="coracao" />
           </button>

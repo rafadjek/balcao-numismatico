@@ -3,16 +3,19 @@ import type { z } from 'zod';
 import type { TiposPeca } from '@balcao/shared/contratos';
 import { formatarReais } from '@balcao/shared/formatos';
 import { Aviso, FaixaEstado } from '../ui/Faixas';
-import { Botao } from '../ui/Botao';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { EtiquetaPreco, EtiquetaReplica, EtiquetaTipo } from '../ui/Etiqueta';
 import { parametros } from '../rotas';
 import { useCaminho } from '../roteador';
-import { useSessao } from '../conta/comum';
 import { Denunciar } from '../usuario/Denunciar';
 import { Galeria } from './Galeria';
-import { diaBr, ehNaoEncontrado, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
+import { Contato } from '../negocio/Contato';
+import { Favoritar } from '../negocio/Favoritar';
+import { Interesse } from '../negocio/Interesse';
+import { Reputacao } from '../negocio/Reputacao';
+import { useVisao, type Visao } from '../negocio/util';
+import { ehNaoEncontrado, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
 
 type Tipos = z.infer<typeof TiposPeca>;
 
@@ -76,27 +79,6 @@ export function Medidas({ anuncio, tipos }: { anuncio: DetalheAnuncio; tipos: Ti
   );
 }
 
-function Reputacao({ perfil }: { perfil: Perfil }) {
-  const { quantidade, nota_media } = perfil.avaliacoes;
-  const nota = nota_media !== null && quantidade >= 3 ? `Nota ${nota_media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} de 5 em ${quantidade} avaliações` : perfil.rotulo_reputacao;
-  return (
-    <dl className="dados-lista">
-      <div>
-        <dt>Membro desde</dt>
-        <dd className="medida">{diaBr(perfil.membro_desde)}</dd>
-      </div>
-      <div>
-        <dt>Negociações confirmadas</dt>
-        <dd>{perfil.negociacoes_confirmadas === 0 ? 'Sem negociações confirmadas' : <span className="medida">{perfil.negociacoes_confirmadas}</span>}</dd>
-      </div>
-      <div>
-        <dt>Avaliações</dt>
-        <dd>{nota}</dd>
-      </div>
-    </dl>
-  );
-}
-
 function Vendedor({ anuncio }: { anuncio: DetalheAnuncio }) {
   const v = anuncio.vendedor;
   const { estado: perfil } = useCargaPublica(v.id, (api, sinal) => api.chamar<Perfil>('GET /perfis/:id', { params: { id: v.id }, sinal }));
@@ -107,32 +89,29 @@ function Vendedor({ anuncio }: { anuncio: DetalheAnuncio }) {
         <Link href={`/perfil/${v.id}`}>{v.nome}</Link>
         <span className="vendedor__uf">{v.uf}</span>
       </p>
-      {perfil.fase === 'ok' && <Reputacao perfil={perfil.dados} />}
+      {perfil.fase === 'ok' && <Reputacao perfil={perfil.dados} compacto />}
       {perfil.fase === 'carregando' && <p className="detalhe__nota">Carregando os dados do vendedor…</p>}
       {perfil.fase === 'erro' && <p className="detalhe__nota">Não deu para carregar os dados do vendedor agora.</p>}
     </section>
   );
 }
 
-function Acoes({ codigo, anuncioId }: { codigo: string; anuncioId: string }) {
-  const { estado } = useSessao();
-  const voltar = encodeURIComponent(`/anuncio/${codigo.slice(1)}`);
-  const visitante = estado.fase !== 'pronta' || estado.sessao.visitante;
+function Acoes({ a, visao }: { a: DetalheAnuncio; visao: Visao }) {
+  if (visao.fase === 'conta' && visao.id === a.vendedor.id) {
+    return (
+      <div className="acoes">
+        <p className="acoes__ajuda">Este anúncio é seu.</p>
+        <Link href="/meus-anuncios" className="botao botao--secundario botao--cheio">
+          Ver interessados em Meus anúncios
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="acoes">
-      {visitante ? (
-        <>
-          <Link href={`/entrar?voltar=${voltar}`} className="botao botao--primario botao--cheio">
-            Ver contato
-          </Link>
-          <p className="acoes__ajuda">Entre para ver o contato.</p>
-        </>
-      ) : (
-        <Botao cheio motivoDesabilitado="A revelação do contato chega no próximo lote.">
-          Ver contato
-        </Botao>
-      )}
-      <Denunciar alvoTipo="anuncio" alvoId={anuncioId} rotulo="Denunciar este anúncio" voltar={decodeURIComponent(voltar)} className="botao--cheio acoes__denunciar" />
+      <Contato visao={visao} anuncioId={a.id} codigo={a.codigo} vendedor={a.vendedor.nome} />
+      <Interesse visao={visao} anuncioId={a.id} codigo={a.codigo} />
+      <Denunciar alvoTipo="anuncio" alvoId={a.id} rotulo="Denunciar este anúncio" voltar={`/anuncio/${a.codigo.slice(1)}`} className="botao--cheio acoes__denunciar" />
     </div>
   );
 }
@@ -172,6 +151,7 @@ export default function Detalhe() {
   const caminho = useCaminho();
   const codigo = parametros('/anuncio/:codigo', caminho)?.codigo ?? '';
   const { estado, recarregar } = useCargaPublica(codigo, (api, sinal) => api.chamar<DetalheAnuncio>('GET /anuncios/:codigo', { params: { codigo }, sinal }));
+  const visao = useVisao();
   const tipos = useCargaPublica('tipos', (api, sinal) => api.chamar<Tipos>('GET /tipos-peca', { sinal }));
 
   useEffect(() => {
@@ -225,7 +205,10 @@ export default function Detalhe() {
               {a.replica && <EtiquetaReplica />}
               <span className="codigo detalhe__codigo">{a.codigo}</span>
             </div>
-            <h1 id="anuncio-titulo">{a.titulo}</h1>
+            <div className="detalhe__titulo-linha">
+              <h1 id="anuncio-titulo">{a.titulo}</h1>
+              {!(visao.fase === 'conta' && visao.id === a.vendedor.id) && !vendida && <Favoritar visao={visao} anuncioId={a.id} codigo={a.codigo} titulo={a.titulo} />}
+            </div>
             <div className="detalhe__preco">
               <span className="etiqueta-preco-grande">
                 <EtiquetaPreco centavos={a.preco_centavos} />
@@ -233,7 +216,7 @@ export default function Detalhe() {
               {a.preco_por_peca && <span className="detalhe__por-peca medida">{formatarReais(a.preco_por_peca.centavos)} {a.preco_por_peca.rotulo}</span>}
             </div>
           </header>
-          {!vendida && <Acoes codigo={a.codigo} anuncioId={a.id} />}
+          {!vendida && <Acoes a={a} visao={visao} />}
           <p className="aviso-fixo">
             <Icone nome="info" tamanho={20} />
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>

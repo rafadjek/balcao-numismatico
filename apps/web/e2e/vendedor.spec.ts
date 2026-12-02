@@ -663,12 +663,12 @@ test('Meus anúncios: cada estado com faixa em destaque e as ações certas (390
   const botoes = async (id: number) => (await p.locator(`.meu:has(#m-${U(id)}) .meu__acoes .botao`).allInnerTexts()).map((t) => t.split(':')[0]?.trim());
   expect(await botoes(101)).toEqual(['Continuar editando', 'Descartar rascunho']);
   expect(await botoes(102)).toEqual(['Retirar para editar', 'Remover']);
-  expect(await botoes(103)).toEqual(['Ver no site', 'Pausar', 'Marcar como vendida', 'Remover']);
+  expect(await botoes(103)).toEqual(['Ver interessados', 'Ver no site', 'Pausar', 'Marcar como vendida', 'Remover']);
   expect(await botoes(104)).toEqual(['Corrigir e reenviar', 'Contestar', 'Remover']);
-  expect(await botoes(105)).toEqual(['Reativar', 'Marcar como vendida', 'Remover']);
-  expect(await botoes(106)).toEqual(['Remover']);
+  expect(await botoes(105)).toEqual(['Ver interessados', 'Reativar', 'Marcar como vendida', 'Remover']);
+  expect(await botoes(106)).toEqual(['Ver interessados', 'Remover']);
   await expect(p.locator('.meu[data-estado="pausado"]').nth(1)).toContainText('Só a moderação pode reativar');
-  expect(await botoes(107)).toEqual(['Desfazer venda', 'Ver no site', 'Remover']);
+  expect(await botoes(107)).toEqual(['Ver interessados', 'Desfazer venda', 'Ver no site', 'Remover']);
   await expect(p.locator('.meu[data-estado="vendido"]')).toContainText('Você pode desfazer a venda até');
   expect(await botoes(108)).toEqual(['Contestar']);
   await expect(p.locator('.meu[data-estado="rascunho"] .meu__codigo')).toHaveText('Sem código ainda');
@@ -719,7 +719,7 @@ test('Meus anúncios: pausar, reativar, vender (com confirmação), desfazer, re
   await expect(card(103).locator('.faixa')).toHaveText(/^Ativo\./);
   // Vender: confirmação; cancelar não chama a API
   await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();
-  await expect(card(103).getByRole('group')).toContainText('Marcar como vendida?');
+  await expect(card(103).getByRole('group')).toContainText('Marcar como vendida');
   await card(103).getByRole('button', { name: 'Cancelar' }).click();
   expect(acoes()).toHaveLength(2);
   await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();

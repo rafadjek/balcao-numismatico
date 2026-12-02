@@ -9,6 +9,7 @@ import { Aviso, FaixaEstado, type EstadoAnuncio } from '../ui/Faixas';
 import { ListaCarregando } from '../ui/Carregando';
 import { Link } from '../ui/Link';
 import { navegar } from '../roteador';
+import { FormVenda, ListaInteressados } from '../negocio/Interessados';
 import { AvisoFalha, ErroCarga, PedeEntrar, carregarApi, dataBr, dataHoraBr, traduzirErro, type Falha } from '../conta/comum';
 import { CONFIRMACAO, MOTIVO_PAUSA_DONO, ROTULO_ACAO, TEXTO_PAUSA, acoesPermitidas, limiteDesfazer, temPausaBloqueante, type AcaoId, type ItemMeu } from '../anunciar/acoes';
 
@@ -92,7 +93,7 @@ interface PropsCartao {
 }
 
 function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
-  const [modo, setModo] = useState<{ tipo: 'confirmar'; acao: AcaoId } | { tipo: 'contestar' } | null>(null);
+  const [modo, setModo] = useState<{ tipo: 'confirmar'; acao: AcaoId } | { tipo: 'contestar' } | { tipo: 'interessados' } | { tipo: 'vender' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<{ falha: Falha | null; recarregar: boolean } | null>(null);
   const [info, setInfo] = useState('');
@@ -109,7 +110,7 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
     if (modo) painel.current?.focus();
   }, [modo]);
 
-  async function chamarAcao(acao: AcaoId) {
+  async function chamarAcao(acao: AcaoId, extra: { comprador_id?: string; valor?: number } = {}, comprador: string | null = null) {
     if (trava.current) return;
     trava.current = true;
     setOcupado(true);
@@ -119,6 +120,7 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
       const api = await carregarApi();
       const corpo: Record<string, unknown> = { acao, versao: item.versao };
       if (acao === 'pausar') corpo.motivo = MOTIVO_PAUSA_DONO;
+      if (acao === 'vender') Object.assign(corpo, extra);
       const r = await api.chamar('POST /meus-anuncios/:id/acoes', { params: { id: item.id }, corpo });
       if (!r.ok) {
         if (r.erro.tipo !== 'cancelada') setErro(erroAcao(r.erro));
@@ -126,7 +128,7 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
       }
       setModo(null);
       if (acao === 'corrigir') return navegar(`/anunciar/${item.id}`);
-      aoMudar(OK_ACAO[acao] ?? 'Feito.', acao === 'remover' || acao === 'descartar');
+      aoMudar(acao === 'vender' && comprador ? `Anúncio marcado como vendido. ${comprador} vai receber um aviso para confirmar a compra. Você pode desfazer por 7 dias.` : (OK_ACAO[acao] ?? 'Feito.'), acao === 'remover' || acao === 'descartar');
     } finally {
       trava.current = false;
       setOcupado(false);
@@ -138,6 +140,7 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
     setInfo('');
     if (acao === 'continuar') return navegar(`/anunciar/${item.id}`);
     if (acao === 'contestar') return setModo({ tipo: 'contestar' });
+    if (acao === 'vender') return setModo({ tipo: 'vender' });
     if (CONFIRMACAO[acao]) return setModo({ tipo: 'confirmar', acao });
     void chamarAcao(acao);
   }
@@ -240,6 +243,17 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
         </div>
       )}
 
+      {modo?.tipo === 'vender' && (
+        <div ref={painel} tabIndex={-1} className="meu__painel">
+          <FormVenda anuncioId={item.id} carregando={ocupado} aoCancelar={() => setModo(null)} aoConfirmar={(extra, nome) => void chamarAcao('vender', extra, nome)} />
+        </div>
+      )}
+      {modo?.tipo === 'interessados' && (
+        <div ref={painel} tabIndex={-1} className="meu__painel">
+          <ListaInteressados anuncioId={item.id} aoFechar={() => setModo(null)} />
+        </div>
+      )}
+
       {modo?.tipo === 'contestar' && (
         <div className="meu__confirma" role="group" aria-labelledby={`${idTitulo}-ct`} ref={painel} tabIndex={-1}>
           <p id={`${idTitulo}-ct`}>
@@ -259,6 +273,12 @@ function Cartao({ item, aoMudar, recarregar }: PropsCartao) {
 
       {!modo && acoes.length > 0 && (
         <div className="meu__acoes">
+          {(item.estado === 'ativo' || item.estado === 'pausado' || item.estado === 'vendido') && (
+            <button type="button" className="botao botao--compacto botao--secundario" aria-disabled={ocupado || undefined} onClick={() => !ocupado && setModo({ tipo: 'interessados' })}>
+              Ver interessados
+              <span className="so-leitor">: {item.titulo.trim() || 'anúncio sem título'}</span>
+            </button>
+          )}
           {acoes.map((a) => {
             if (a === 'ver' && item.codigo) {
               return (
