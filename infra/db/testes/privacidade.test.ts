@@ -371,7 +371,7 @@ describe('exclusão: execução em fases (plano 12)', () => {
             viu = true;
             expect(p.estado === 'concluido').toBe(false);
             expect(p.concluido_em).toBeNull();
-            expect(p.etapas_feitas).toEqual(ORDEM.slice(0, ORDEM.indexOf(f.etapa)).filter((e) => (f.etapa === 'fase1' ? false : true)));
+            expect(p.etapas_feitas).toEqual(ORDEM.slice(0, ORDEM.indexOf(f.etapa)).filter(() => f.etapa !== 'fase1'));
             expect((await q<{ estado: string }>(`SELECT estado FROM balcao.conta WHERE id = $1`, [c.D.id]))[0]!.estado).toBe(f.etapa === 'varredura' ? 'excluindo' : f.etapa === 'fase1' ? 'ativa' : 'excluindo');
             if (f.etapa === 'fase1') expect(await estadoAnuncio(c.adAtivo)).toBe('pausado');   // a fase 1 inteira foi desfeita
             await adm.query(f.remover);

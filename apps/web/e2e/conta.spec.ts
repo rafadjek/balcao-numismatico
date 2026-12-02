@@ -457,7 +457,7 @@ test('Privacidade: revogar em um toque, exportar, excluir pede a senha', async (
   await expect(dlg.getByText('Digite a sua senha para continuar.')).toBeVisible();
   await dlg.getByLabel('Senha', { exact: true }).fill('senha-segura-123');
   await dlg.getByRole('button', { name: 'Excluir minha conta' }).click();
-  await expect(s.page.getByText(/Exclusão marcada para 08\/12\/2026/)).toBeVisible();
+  await expect(s.page.getByText(/Exclusão agendada para 08\/12\/2026/)).toBeVisible();
   expect(s.chamadas).toContain('POST /auth/reautenticar');
   await limpo(s.page);
   await s.page.context().close();
@@ -474,7 +474,7 @@ test('Privacidade: "em breve" quando a rota não existe e limite diário da expo
   const l = await abrir(390, 844, 'light', { erros: { 'POST /conta/exportacoes': 'LIMITE_ATINGIDO' } });
   await ir(l, '/privacidade');
   await l.page.getByRole('button', { name: 'Pedir exportação' }).click();
-  await expect(l.page.getByText(/Você já pediu a exportação de hoje\. Volta em/)).toBeVisible();
+  await expect(l.page.getByText(/Você já pediu a exportação de hoje\. (O próximo pedido vale a partir de|Dá para pedir de novo amanhã)/)).toBeVisible();
   await l.page.context().close();
 });
 
