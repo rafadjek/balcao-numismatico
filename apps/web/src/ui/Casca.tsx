@@ -30,6 +30,7 @@ function useSessaoCasca(): SessaoCasca {
   }, []);
   return s;
 }
+const ehAdmin = (s: SessaoCasca) => Boolean(s && s.papeis.includes('admin'));
 const ehModerador = (s: SessaoCasca) => Boolean(s && (s.papeis.includes('moderador') || s.papeis.includes('admin')));
 
 /** Marca tipográfica: "balcão" minúsculo, com a janela redonda da cartela no lugar do miolo do último "o". */
@@ -125,6 +126,11 @@ export function Cabecalho({ caminho, faixaBusca = false, sessao = null }: { cami
                 Moderação
               </Link>
             )}
+            {ehAdmin(sessao) && (
+              <Link href="/admin" className="nav-link" aria-current={atual('/admin', caminho)}>
+                Administração
+              </Link>
+            )}
           </nav>
           {sessao ? (
             <Link href="/conta" className="botao botao--secundario botao--compacto">
@@ -153,7 +159,7 @@ export function BarraInferior({ caminho, sessao = null }: { caminho: string; ses
   return (
     <nav className="barra-inferior" aria-label="Principal no celular">
       <ul>
-        {ITENS.map((i) => (i.href === '/entrar' && sessao ? { ...i, href: '/conta' } : i)).concat(ehModerador(sessao) ? [{ href: '/moderacao', rotulo: 'Moderação', icone: 'escudo' as NomeIcone }] : []).map((i) => (
+        {ITENS.map((i) => (i.href === '/entrar' && sessao ? { ...i, href: '/conta' } : i)).concat(ehAdmin(sessao) ? [{ href: '/admin', rotulo: 'Admin', icone: 'chave' as NomeIcone }] : ehModerador(sessao) ? [{ href: '/moderacao', rotulo: 'Moderação', icone: 'escudo' as NomeIcone }] : []).map((i) => (
           <li key={i.href}>
             <Link href={i.href} aria-current={atual(i.href, caminho)}>
               <Icone nome={i.icone} />

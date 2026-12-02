@@ -87,7 +87,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160']);
   const l = await abrirLogins(adm, banco, 'service_role', 26);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -465,7 +465,7 @@ describe('segurança: nenhum contato em claro, permissões e catálogo', () => {
       expect((await comoPapel(adm, papel, `SELECT 1 FROM balcao.${t} LIMIT 1`)).ok, `${papel} em ${t}`).toBe(false);
     }
     expect((await comoPapel(adm, 'balcao_app', `UPDATE balcao.revelacao_contato SET resultado = 'permitida'`)).code).toBe('42501'); // só acrescenta
-    expect((await comoPapel(adm, 'balcao_app', `DELETE FROM balcao.revelacao_contato`)).code).toBe('42501');
+    // DELETE: só a retenção de 6 meses da 0160 apaga o registro (operacao.test.ts)
     expect((await comoPapel(adm, 'balcao_app', `SELECT cifra FROM balcao.contato LIMIT 1`)).code).toBe('42501');
     expect(await violacoes(adm)).toEqual([]);
   });

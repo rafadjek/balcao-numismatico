@@ -103,6 +103,11 @@ function Sessao() {
           Sair de todos
         </Botao>
       </div>
+      <div className="acoes-linha">
+        <Link href="/conta/seguranca" className="botao-texto">
+          Segurança: trocar senha ou e-mail
+        </Link>
+      </div>
     </>
   );
 }

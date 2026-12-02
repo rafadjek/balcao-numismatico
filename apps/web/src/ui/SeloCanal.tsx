@@ -1,6 +1,6 @@
 import { Icone, type NomeIcone } from './Icone';
 
-export type EstadoCanal = 'ok' | 'degradado' | 'fora' | 'desligado' | 'aguardando';
+export type EstadoCanal = 'ok' | 'degradado' | 'fora' | 'desligado' | 'aguardando' | 'semdado';
 
 const CANAIS: Record<EstadoCanal, { icone: NomeIcone; rotulo: string }> = {
   ok: { icone: 'certo', rotulo: 'Ok' },
@@ -8,6 +8,7 @@ const CANAIS: Record<EstadoCanal, { icone: NomeIcone; rotulo: string }> = {
   fora: { icone: 'errado', rotulo: 'Fora do ar' },
   desligado: { icone: 'desligar', rotulo: 'Desligado' },
   aguardando: { icone: 'relogio', rotulo: 'Aguardando credencial' },
+  semdado: { icone: 'info', rotulo: 'Sem dado' },
 };
 
 interface Props {

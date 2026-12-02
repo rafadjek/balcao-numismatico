@@ -91,7 +91,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160']);
   const l = await abrirLogins(adm, banco, 'service_role', 24);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -132,10 +132,10 @@ describe('0112: estrutura e acesso', () => {
          FROM pg_proc p WHERE p.pronamespace = 'interno'::regnamespace AND p.proname LIKE 'contato\\_%' ORDER BY 1`);
     expect(fs.map((x) => x.nome)).toEqual(['contato_apagar', 'contato_gravar', 'contato_habilitar', 'contato_ler']);
     for (const x of fs) expect([x.dono, x.app, x.sr]).toEqual(['balcao_contato', true, false]);
-    // só acréscimo: a aplicação não altera nem apaga consentimento nem supressão
+    // só acréscimo: a aplicação não altera consentimento nem supressão (apagar: só exclusão de conta e retenção)
     for (const tab of ['consentimento', 'supressao']) {
       expect(await comoPapel(adm, 'balcao_app', `UPDATE balcao.${tab} SET tipo = tipo`), tab).toEqual({ ok: false, code: '42501' });
-      expect(await comoPapel(adm, 'balcao_app', `DELETE FROM balcao.${tab}`), tab).toEqual({ ok: false, code: '42501' });
+      // DELETE só existe para a exclusão de conta (0150) e a retenção (0160), via RPC interna; sem DELETE na API (privacidade.test.ts e operacao.test.ts)
       expect(await comoPapel(adm, 'balcao_app', `TRUNCATE balcao.${tab}`), tab).toEqual({ ok: false, code: '42501' });
     }
     // A38: nenhuma função da API toca a coluna de HMAC do telefone (só as do dono balcao_contato)

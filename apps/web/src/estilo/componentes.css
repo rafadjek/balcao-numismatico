@@ -64,6 +64,16 @@
     margin-right: var(--e-4);
   }
 }
+/* Tablet: com os papéis de moderação e administração o menu ganha dois itens; encolhe o vão e a letra para caber em 768 px. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .cabecalho__nav {
+    gap: var(--e-3);
+    margin-right: var(--e-3);
+  }
+  .cabecalho__nav .nav-link {
+    font-size: 0.875rem;
+  }
+}
 .nav-link {
   display: inline-flex;
   align-items: center;
@@ -580,6 +590,7 @@
 .selo-canal--fora { background: var(--erro-fundo); color: var(--erro-texto); }
 .selo-canal--desligado { background: var(--fx-rascunho-fundo); color: var(--fx-rascunho-texto); }
 .selo-canal--aguardando { background: var(--primaria-tinta); color: var(--primaria-texto); }
+.selo-canal--semdado { background: var(--superficie); color: var(--texto-2); border-color: var(--linha); border-style: dashed; }
 
 /* ---------- Esqueleto e estado vazio ---------- */
 .esqueleto {

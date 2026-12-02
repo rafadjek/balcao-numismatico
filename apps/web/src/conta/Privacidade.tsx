@@ -5,6 +5,7 @@ import type { ErroApi } from '../api/cliente';
 import { Aviso } from '../ui/Faixas';
 import { Botao } from '../ui/Botao';
 import { Icone } from '../ui/Icone';
+import { Link } from '../ui/Link';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, type Falha } from './comum';
 import { ModalReautenticar } from './Reautenticar';
 
@@ -86,18 +87,31 @@ function Exportar() {
     setFalha(traduzirErro(r.erro));
   }
 
+  const limite = falha?.tipo === 'limite';
   return (
     <>
-      <p>Baixe uma cópia dos dados da sua conta. Dá para pedir uma vez por dia.</p>
+      <p>Baixe uma cópia dos dados da sua conta: perfil, anúncios, interesses, avaliações e o que você aceitou. O arquivo é só seu e o link vale por 24 horas. Dá para pedir uma vez por dia.</p>
       {breve && (
         <Aviso tom="info" viva>
           Em breve. A exportação ainda não está ligada neste servidor.
         </Aviso>
       )}
-      <AvisoFalha falha={falha} contagem textoLimite="Você já pediu a exportação de hoje." />
+      {limite ? (
+        <Aviso tom="aviso" viva>
+          Você já pediu a exportação de hoje. {falha?.tentarEm ? `O próximo pedido vale a partir de ${dataHoraBr(falha.tentarEm)}.` : 'Dá para pedir de novo amanhã.'}
+        </Aviso>
+      ) : (
+        <AvisoFalha falha={falha} />
+      )}
+      {enviando && (
+        <p className="estado-preparo" role="status">
+          <Icone nome="relogio" tamanho={20} />
+          <span>Preparando o seu arquivo. Isso leva alguns instantes.</span>
+        </p>
+      )}
       {link && (
         <Aviso tom="sucesso" viva>
-          Pronto. O link vale até {dataHoraBr(link.expira_em)}.
+          Arquivo pronto. O link vale por 24 horas, até {dataHoraBr(link.expira_em)}.
         </Aviso>
       )}
       <div className="acoes-linha">
@@ -107,7 +121,7 @@ function Exportar() {
             Baixar meus dados
           </a>
         ) : (
-          <Botao variante="secundario" carregando={enviando} textoCarregando="Gerando…" onClick={gerar}>
+          <Botao variante="secundario" carregando={enviando} textoCarregando="Preparando…" onClick={gerar}>
             Pedir exportação
           </Botao>
         )}
@@ -116,19 +130,24 @@ function Exportar() {
   );
 }
 
-function Excluir() {
+function Excluir({ emExclusao, aoExecutada }: { emExclusao: boolean; aoExecutada: () => void }) {
   const [aberto, setAberto] = useState(false);
   const [falha, setFalha] = useState<Falha | null>(null);
   const [breve, setBreve] = useState(false);
   const [agendada, setAgendada] = useState<string | null>(null);
+  const [cancelada, setCancelada] = useState(false);
   const { enviando, executar } = useEnvio();
+  const marcada = !cancelada && (agendada !== null || emExclusao);
 
   async function excluir() {
     setAberto(false);
     setFalha(null);
     const r = await executar((api) => api.chamar<{ executar_em: string }>('POST /conta/exclusao'));
     if (!r) return;
-    if (r.ok) return setAgendada(r.dados.executar_em);
+    if (r.ok) {
+      setCancelada(false);
+      return setAgendada(r.dados.executar_em);
+    }
     if (emBreve(r.erro)) return setBreve(true);
     setFalha(traduzirErro(r.erro));
   }
@@ -137,26 +156,53 @@ function Excluir() {
     setFalha(null);
     const r = await executar((api) => api.chamar('DELETE /conta/exclusao'));
     if (!r) return;
-    if (r.ok) return setAgendada(null);
+    if (r.ok) {
+      setAgendada(null);
+      return setCancelada(true);
+    }
+    if (r.erro.tipo === 'api' && (r.erro.codigo === 'EXCLUSAO_EXECUTANDO' || r.erro.codigo === 'NAO_AUTENTICADO')) return aoExecutada();
     setFalha(traduzirErro(r.erro));
   }
 
   return (
     <>
-      <p>A exclusão é agendada. Até o dia marcado você ainda pode cancelar. Seus anúncios saem do ar.</p>
+      <p>A exclusão tem uma carência de 7 dias, e até o último dia você pode cancelar. Desde o pedido, seus anúncios saem do ar e o seu contato fica bloqueado.</p>
+      <div className="exclusao-listas">
+        <div>
+          <h3>O que some no fim da carência</h3>
+          <ul>
+            <li>E-mail e telefone</li>
+            <li>Fotos, alertas, interesses e favoritos</li>
+            <li>Todos os seus anúncios</li>
+          </ul>
+        </div>
+        <div>
+          <h3>O que fica</h3>
+          <ul>
+            <li>Avaliações que você escreveu, sem o seu nome</li>
+            <li>Registros de moderação</li>
+            <li>Uma marca “não contatar”, guardada só como código embaralhado</li>
+          </ul>
+        </div>
+      </div>
       {breve && (
         <Aviso tom="info" viva>
           Em breve. A exclusão ainda não está ligada neste servidor.
         </Aviso>
       )}
       <AvisoFalha falha={falha} contagem />
-      {agendada && (
+      {cancelada && (
+        <Aviso tom="sucesso" viva>
+          Exclusão cancelada. A sua conta segue ativa. Anúncios pausados por outro motivo continuam pausados.
+        </Aviso>
+      )}
+      {marcada && (
         <Aviso tom="aviso" viva>
-          Exclusão marcada para {dataHoraBr(agendada)}. Até lá, dá para cancelar.
+          {agendada ? `Exclusão agendada para ${dataBr(agendada)}. Até lá, dá para cancelar.` : 'A sua conta está marcada para exclusão. Dá para cancelar até o fim da carência de 7 dias.'}
         </Aviso>
       )}
       <div className="acoes-linha">
-        {agendada ? (
+        {marcada ? (
           <Botao variante="secundario" carregando={enviando} textoCarregando="Cancelando…" onClick={cancelar}>
             Cancelar a exclusão
           </Botao>
@@ -169,7 +215,7 @@ function Excluir() {
       {aberto && (
         <ModalReautenticar
           titulo="Excluir a conta?"
-          texto="Digite a sua senha para confirmar. A conta será marcada para exclusão e você ainda poderá cancelar até o dia marcado."
+          texto="Digite a sua senha para confirmar. A conta fica marcada por 7 dias, os seus anúncios saem do ar agora e você pode cancelar até o último dia."
           botao="Excluir minha conta"
           perigo
           aoConcluir={excluir}
@@ -181,9 +227,28 @@ function Excluir() {
 }
 
 export default function Privacidade() {
+  const [executada, setExecutada] = useState(false);
   const cons = useCarga<{ itens: Item[] }>('GET /conta/consentimentos');
   const conta = useCarga<Dados>('GET /conta');
 
+  async function sairDaConta() {
+    const api = await import('../api/cliente');
+    api.definirCsrf(null);
+    setExecutada(true);
+    void api.sessao();
+  }
+
+  if (executada) {
+    return (
+      <div className="simples">
+        <h1>Sua conta foi excluída</h1>
+        <p>A exclusão já foi executada e você saiu da conta. Os dados pessoais foram removidos, menos o que a Política de privacidade diz que fica.</p>
+        <Link href="/" className="botao botao--primario">
+          Ir para o início
+        </Link>
+      </div>
+    );
+  }
   if (cons.estado.fase === 'carregando') return <CartelaCarregando texto="Carregando os seus consentimentos…" />;
   if (cons.estado.fase === 'visitante') return <PedeEntrar texto="Os seus consentimentos ficam na conta. Entre para ver, revogar, exportar ou excluir." />;
   if (cons.estado.fase === 'erro') {
@@ -213,7 +278,7 @@ export default function Privacidade() {
           <Exportar />
         </CartelaConta>
         <CartelaConta icone="lixeira" titulo="Excluir a conta" nivel={2} id="excluir">
-          <Excluir />
+          <Excluir emExclusao={conta.estado.fase === 'ok' && conta.estado.dados.estado === 'em_exclusao'} aoExecutada={() => void sairDaConta()} />
         </CartelaConta>
       </div>
     </div>

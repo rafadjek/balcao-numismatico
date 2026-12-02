@@ -1,0 +1,373 @@
+import { useRef, useState, type FormEvent } from 'react';
+import type { z } from 'zod';
+import type { SaudeAdmin } from '@balcao/shared/contratos';
+import { Aviso } from '../ui/Faixas';
+import { Botao } from '../ui/Botao';
+import { Campo } from '../ui/Campo';
+import { AreaTexto } from '../ui/AreaTexto';
+import { Selecao } from '../ui/Selecao';
+import { Icone, type NomeIcone } from '../ui/Icone';
+import { Link } from '../ui/Link';
+import { SeloCanal, type EstadoCanal } from '../ui/SeloCanal';
+import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, PedeEntrar, dataHoraBr, traduzirErro, useCarga, useEnvio, useSessao, type Falha } from '../conta/comum';
+import { ModalReautenticar } from '../conta/Reautenticar';
+
+type Saude = z.infer<typeof SaudeAdmin>;
+type NomeCanal = Saude['canais'][number]['nome'];
+type EstadoContrato = Saude['canais'][number]['estado'];
+
+const NOME_CANAL: Record<NomeCanal, string> = { whatsapp: 'WhatsApp', ia: 'Identificação por foto (IA)', facebook: 'Facebook', email: 'E-mail' };
+const ESTADO: Record<EstadoContrato, EstadoCanal> = { ligado: 'ok', degradado: 'degradado', desligado: 'desligado', aguardando_credencial: 'aguardando', sem_dado: 'semdado' };
+const EXPLICA: Record<EstadoContrato, string> = {
+  ligado: 'Funcionando.',
+  degradado: 'Ligado, mas com falhas. O site segue funcionando sem este canal.',
+  desligado: 'Desligado por um administrador. O site segue funcionando sem este canal.',
+  aguardando_credencial: 'Falta cadastrar a credencial no servidor. O site segue funcionando sem este canal.',
+  sem_dado: 'Ainda não há medição deste canal. Isso não quer dizer que esteja tudo bem.',
+};
+
+/* ---------- Acesso ---------- */
+function NaoEncontrada() {
+  return (
+    <div className="simples">
+      <h1>Página não encontrada</h1>
+      <p>Esta página não existe ou não está disponível.</p>
+      <Link href="/" className="botao botao--primario">
+        Voltar para o início
+      </Link>
+    </div>
+  );
+}
+
+/* ---------- Canais ---------- */
+interface Alvo {
+  nome: NomeCanal;
+  ligar: boolean;
+}
+
+function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; aoAlterar: (nome: NomeCanal, estado: EstadoContrato, aviso: string) => void; aoConflito: (mensagem: string) => void }) {
+  const [alvo, setAlvo] = useState<Alvo | null>(null);
+  const [falha, setFalha] = useState<Falha | null>(null);
+  const versoes = useRef<Partial<Record<NomeCanal, number>>>({});
+  const { enviando, executar } = useEnvio();
+
+  async function aplicar() {
+    if (!alvo) return;
+    const { nome, ligar } = alvo;
+    setAlvo(null);
+    setFalha(null);
+    // O contrato não traz a versão do canal na leitura de saúde: começa em 1 e segue a que o servidor devolveu.
+    const r = await executar((api) => api.chamar<{ nome: NomeCanal; estado: EstadoContrato; versao: number }>('PATCH /admin/canais/:nome', { params: { nome }, corpo: { ligado: ligar, versao: versoes.current[nome] ?? 1 } }));
+    if (!r) return;
+    if (r.ok) {
+      versoes.current[nome] = r.dados.versao;
+      return aoAlterar(nome, r.dados.estado, `${NOME_CANAL[nome]}: ${ligar ? 'ligado' : 'desligado'}. A mudança ficou no registro de auditoria.`);
+    }
+    if (r.erro.tipo === 'api' && r.erro.codigo === 'VERSAO_ALTERADA') {
+      return aoConflito(`O canal ${NOME_CANAL[nome]} mudou depois que você abriu o painel. Atualizamos a lista: confira antes de tentar de novo.`);
+    }
+    setFalha(traduzirErro(r.erro));
+  }
+
+  return (
+    <>
+      <AvisoFalha falha={falha} contagem />
+      <ul className="adm-canais">
+        {canais.map((c) => {
+          const ligado = c.estado === 'ligado' || c.estado === 'degradado';
+          const espera = c.estado === 'aguardando_credencial';
+          return (
+            <li key={c.nome} className="adm-canal">
+              <SeloCanal canal={NOME_CANAL[c.nome]} estado={ESTADO[c.estado]} />
+              <p className="adm-canal__texto">{EXPLICA[c.estado]}</p>
+              <dl className="adm-canal__dados">
+                <div>
+                  <dt>Última checagem</dt>
+                  <dd>sem registro</dd>
+                </div>
+                <div>
+                  <dt>Último erro</dt>
+                  <dd>sem registro</dd>
+                </div>
+              </dl>
+              <Botao
+                variante={ligado ? 'perigo' : 'secundario'}
+                motivoDesabilitado={espera ? 'Cadastre a credencial antes de ligar.' : undefined}
+                onClick={() => setAlvo({ nome: c.nome, ligar: !ligado })}
+              >
+                {ligado ? 'Desligar' : 'Ligar'}
+                <span className="so-leitor"> {NOME_CANAL[c.nome]}</span>
+              </Botao>
+            </li>
+          );
+        })}
+      </ul>
+      {enviando && (
+        <p className="estado-preparo" role="status">
+          <Icone nome="relogio" tamanho={20} />
+          <span>Aplicando a mudança…</span>
+        </p>
+      )}
+      {alvo && (
+        <ModalReautenticar
+          titulo={alvo.ligar ? `Ligar ${NOME_CANAL[alvo.nome]}?` : `Desligar ${NOME_CANAL[alvo.nome]}?`}
+          texto={alvo.ligar ? 'O canal volta a receber e enviar mensagens. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.' : 'O canal para de receber e enviar mensagens para todos, e o site segue funcionando sem ele. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.'}
+          botao={alvo.ligar ? `Ligar ${NOME_CANAL[alvo.nome]}` : `Desligar ${NOME_CANAL[alvo.nome]}`}
+          perigo={!alvo.ligar}
+          aoConcluir={aplicar}
+          aoFechar={() => setAlvo(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ---------- Cotas ---------- */
+type NivelCota = 'semdado' | 'ok' | 'aviso' | 'bloqueio';
+export function nivelDaCota(pct: number | null): NivelCota {
+  if (pct === null) return 'semdado';
+  if (pct >= 95) return 'bloqueio';
+  if (pct >= 80) return 'aviso';
+  return 'ok';
+}
+const TEXTO_COTA: Record<NivelCota, { icone: NomeIcone; texto: string }> = {
+  semdado: { icone: 'info', texto: 'Sem dado. Ainda não há medição; não conta como “ok”.' },
+  ok: { icone: 'certo', texto: 'Dentro do limite.' },
+  aviso: { icone: 'alerta', texto: 'Perto do limite (aviso a partir de 80%). Vale limpar ou conferir o uso.' },
+  bloqueio: { icone: 'errado', texto: 'Limite atingido (95%). Novos envios de fotos estão bloqueados até liberar espaço.' },
+};
+
+function Cota({ rotulo, pct }: { rotulo: string; pct: number | null }) {
+  const nivel = nivelDaCota(pct);
+  const { icone, texto } = TEXTO_COTA[nivel];
+  const numero = pct === null ? 'Sem dado' : `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% usado`;
+  return (
+    <div className={`adm-cota adm-cota--${nivel}`}>
+      <div className="adm-cota__linha">
+        <h3>{rotulo}</h3>
+        <p className="adm-cota__numero">{numero}</p>
+      </div>
+      <meter className="adm-meter" min={0} max={100} low={79.99} high={94.99} optimum={0} value={pct ?? 0} aria-label={`${rotulo}: ${pct === null ? 'sem dado' : `${pct}% usado`}`} />
+      <p className="adm-cota__estado">
+        <Icone nome={icone} tamanho={20} />
+        <span>{texto}</span>
+      </p>
+    </div>
+  );
+}
+
+function Backup({ b }: { b: Saude['ultimo_backup'] }) {
+  if (b.estado === 'sem_dado' || !b.em) {
+    return (
+      <p className="adm-cota__estado">
+        <Icone nome="info" tamanho={20} />
+        <span>Sem dado. Nenhum backup registrado ainda; não conta como “ok”.</span>
+      </p>
+    );
+  }
+  return (
+    <p className={`adm-cota__estado${b.estado === 'falhou' ? ' adm-cota__estado--erro' : ''}`}>
+      <Icone nome={b.estado === 'ok' ? 'certo' : 'errado'} tamanho={20} />
+      <span>{b.estado === 'ok' ? `Backup concluído em ${dataHoraBr(b.em)}.` : `O backup de ${dataHoraBr(b.em)} falhou. Confira o registro da tarefa diária.`}</span>
+    </p>
+  );
+}
+
+/* ---------- Papéis ---------- */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Papel = 'moderador' | 'admin';
+const NOME_PAPEL: Record<Papel, string> = { moderador: 'moderador', admin: 'administrador' };
+
+function Papeis() {
+  const [conta, setConta] = useState('');
+  const [papel, setPapel] = useState<Papel>('moderador');
+  const [erro, setErro] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [erroMotivo, setErroMotivo] = useState('');
+  const [achado, setAchado] = useState<{ conta: string; papel: Papel; concedido: boolean } | null>(null);
+  const [pede, setPede] = useState<'conceder' | 'retirar' | null>(null);
+  const [falha, setFalha] = useState<Falha | null>(null);
+  const [aviso, setAviso] = useState('');
+  const { enviando, executar } = useEnvio();
+
+  async function consultar(e: FormEvent) {
+    e.preventDefault();
+    setAviso('');
+    setFalha(null);
+    setAchado(null);
+    const id = conta.trim();
+    if (!UUID.test(id)) return setErro('Cole o identificador da conta, no formato 00000000-0000-0000-0000-000000000000.');
+    setErro('');
+    const r = await executar((api) => api.chamar<{ concedido: boolean }>('GET /admin/papeis/:contaId/:papel', { params: { contaId: id, papel } }));
+    if (!r) return;
+    if (r.ok) return setAchado({ conta: id, papel, concedido: r.dados.concedido });
+    if (r.erro.tipo === 'api' && r.erro.status === 404) return setErro('Não achamos esta conta. Confira o identificador.');
+    setFalha(traduzirErro(r.erro));
+  }
+
+  function pedirConceder() {
+    if (motivo.trim().length < 5) return setErroMotivo('Explique o motivo em pelo menos 5 letras. Ele fica no registro de auditoria.');
+    setErroMotivo('');
+    setPede('conceder');
+  }
+
+  async function aplicar() {
+    if (!achado || !pede) return;
+    const acao = pede;
+    setPede(null);
+    setFalha(null);
+    const params = { contaId: achado.conta, papel: achado.papel };
+    const r = await executar((api) => (acao === 'conceder' ? api.chamar('PUT /admin/papeis/:contaId/:papel', { params, corpo: { motivo: motivo.trim() } }) : api.chamar('DELETE /admin/papeis/:contaId/:papel', { params })));
+    if (!r) return;
+    if (r.ok) {
+      setAviso(acao === 'conceder' ? `Papel de ${NOME_PAPEL[achado.papel]} concedido. Ficou no registro de auditoria.` : `Papel de ${NOME_PAPEL[achado.papel]} retirado. Ficou no registro de auditoria.`);
+      setAchado({ ...achado, concedido: acao === 'conceder' });
+      return setMotivo('');
+    }
+    if (r.erro.tipo === 'api' && r.erro.codigo === 'ULTIMO_ADMIN') {
+      return setFalha({ tipo: 'geral', codigo: r.erro.codigo, mensagem: 'Não dá para retirar o último administrador. Conceda o papel a outra pessoa antes.', campos: {} });
+    }
+    setFalha(traduzirErro(r.erro));
+  }
+
+  return (
+    <>
+      <p>Consulte uma conta pelo identificador e conceda ou retire o papel. Toda mudança pede a sua senha e fica no registro de auditoria.</p>
+      <form onSubmit={consultar} noValidate className="formulario adm-papeis__form">
+        <Campo rotulo="Identificador da conta" name="conta_id" autoComplete="off" spellCheck={false} value={conta} onChange={(e) => setConta(e.target.value)} erro={erro} />
+        <Selecao rotulo="Papel" name="papel" value={papel} onChange={(e) => setPapel(e.target.value as Papel)}>
+          <option value="moderador">Moderador</option>
+          <option value="admin">Administrador</option>
+        </Selecao>
+        <div className="acoes-linha">
+          <Botao type="submit" variante="secundario" carregando={enviando} textoCarregando="Consultando…">
+            Consultar
+          </Botao>
+        </div>
+      </form>
+      <AvisoFalha falha={falha} contagem />
+      {aviso && (
+        <Aviso tom="sucesso" viva>
+          {aviso}
+        </Aviso>
+      )}
+      {achado && (
+        <div className="adm-papeis__achado">
+          <p className="adm-cota__estado">
+            <Icone nome={achado.concedido ? 'certo' : 'info'} tamanho={20} />
+            <span>{achado.concedido ? `Esta conta é ${NOME_PAPEL[achado.papel]}.` : `Esta conta não é ${NOME_PAPEL[achado.papel]}.`}</span>
+          </p>
+          {achado.concedido ? (
+            <div className="acoes-linha">
+              <Botao variante="perigo" onClick={() => setPede('retirar')}>
+                Retirar o papel de {NOME_PAPEL[achado.papel]}
+              </Botao>
+            </div>
+          ) : (
+            <>
+              <AreaTexto rotulo="Motivo" ajuda="De 5 a 500 letras. Fica no registro de auditoria." rows={2} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} erro={erroMotivo} />
+              <div className="acoes-linha">
+                <Botao variante="primario" onClick={pedirConceder}>
+                  Conceder o papel de {NOME_PAPEL[achado.papel]}
+                </Botao>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {pede && achado && (
+        <ModalReautenticar
+          titulo={pede === 'conceder' ? `Conceder o papel de ${NOME_PAPEL[achado.papel]}?` : `Retirar o papel de ${NOME_PAPEL[achado.papel]}?`}
+          texto={pede === 'conceder' ? 'A conta passa a ter acesso às telas deste papel. Digite a sua senha para confirmar.' : 'A conta perde o acesso às telas deste papel agora. Digite a sua senha para confirmar.'}
+          botao={pede === 'conceder' ? 'Conceder o papel' : 'Retirar o papel'}
+          perigo={pede === 'retirar'}
+          aoConcluir={aplicar}
+          aoFechar={() => setPede(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ---------- Painel ---------- */
+function Painel() {
+  const { estado, recarregar, definir } = useCarga<Saude>('GET /admin/saude');
+  const [aviso, setAviso] = useState('');
+  const [conflito, setConflito] = useState('');
+
+  if (estado.fase === 'carregando') return <CartelaCarregando texto="Carregando o painel de saúde…" />;
+  if (estado.fase === 'visitante') return <PedeEntrar texto="Entre com a sua conta de administração para continuar." />;
+  if (estado.fase === 'erro') {
+    return (
+      <div className="pagina-conta">
+        <h1>Administração</h1>
+        <ErroCarga falha={estado.falha} aoTentar={recarregar} />
+      </div>
+    );
+  }
+  const s = estado.dados;
+  return (
+    <div className="pagina-conta">
+      <div className="adm-topo">
+        <h1>Administração</h1>
+        <div className="acoes-linha">
+          <button type="button" className="botao botao--secundario botao--compacto" onClick={() => { setAviso(''); setConflito(''); recarregar(); }}>
+            Atualizar painel
+          </button>
+          <Link href="/moderacao" className="botao botao--secundario botao--compacto">
+            Ir para a moderação
+          </Link>
+        </div>
+      </div>
+      {aviso && (
+        <Aviso tom="sucesso" viva>
+          {aviso}
+        </Aviso>
+      )}
+      {conflito && (
+        <Aviso tom="aviso" viva>
+          {conflito}
+        </Aviso>
+      )}
+      <CartelaConta icone="desligar" titulo="Canais" nivel={2} id="canais">
+        {s.canais.length === 0 ? (
+          <p>Nenhum canal cadastrado ainda.</p>
+        ) : (
+          <Canais
+            canais={s.canais}
+            aoConflito={(m) => {
+              setConflito(m);
+              recarregar();
+            }}
+            aoAlterar={(nome, est, msg) => {
+              definir({ ...s, canais: s.canais.map((c) => (c.nome === nome ? { ...c, estado: est } : c)) });
+              setAviso(msg);
+            }}
+          />
+        )}
+      </CartelaConta>
+      <div className="grade-conta">
+        <CartelaConta icone="pasta" titulo="Uso do plano gratuito" nivel={2} id="uso">
+          <Cota rotulo="Banco de dados" pct={s.uso.banco_percentual} />
+          <Cota rotulo="Arquivos e fotos" pct={s.uso.arquivos_percentual} />
+          <p className="adm-nota">A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança.</p>
+        </CartelaConta>
+        <CartelaConta icone="baixar" titulo="Último backup" nivel={2} id="backup">
+          <Backup b={s.ultimo_backup} />
+        </CartelaConta>
+      </div>
+      <CartelaConta icone="chave" titulo="Papéis" nivel={2} id="papeis">
+        <Papeis />
+      </CartelaConta>
+    </div>
+  );
+}
+
+export default function Admin() {
+  const { estado, recarregar } = useSessao();
+  if (estado.fase === 'carregando') return <p className="carregando__texto" role="status">Carregando…</p>;
+  if (estado.fase === 'erro') return <ErroCarga falha={estado.falha} aoTentar={recarregar} />;
+  if (estado.sessao.visitante) return <PedeEntrar texto="Entre com a sua conta de administração para continuar." />;
+  if (!estado.sessao.papeis.includes('admin')) return <NaoEncontrada />;
+  return <Painel />;
+}

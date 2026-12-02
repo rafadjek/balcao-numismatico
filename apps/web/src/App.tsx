@@ -16,6 +16,8 @@ const TELAS_CONTA = {
   '/reautenticar': lazy(() => import('./conta/Reautenticar')),
   '/conta': lazy(() => import('./conta/Conta')),
   '/privacidade': lazy(() => import('./conta/Privacidade')),
+  '/conta/seguranca': lazy(() => import('./conta/Seguranca')),
+  '/admin': lazy(() => import('./admin/Admin')),
 } as const;
 type CaminhoConta = keyof typeof TELAS_CONTA;
 const ehConta = (c: string): c is CaminhoConta => Object.prototype.hasOwnProperty.call(TELAS_CONTA, c);
