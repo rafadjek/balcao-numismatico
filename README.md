@@ -12,7 +12,7 @@ Marketplace aberto de numismática: qualquer pessoa cadastrada anuncia e procura
 - **Backup (L7, só local):** `npm.cmd run test:backup`; restauração pelo CTO `npm.cmd run backup:restaurar -- --dump <arq> --diario <arq>` (chave privada digitada, banco local novo); diário manual `npm.cmd run diario:exportar`. Workflows `.github/workflows/backup.yml` e `verificar.yml` só com acionamento manual. pg_dump/pg_restore 17 em `D:\Arquivos de Programas\PostgreSQL17\bin`.
 - **Modo remoto e publicação:** `db:migrar --remoto`, `db:inventario --remoto` e `npm.cmd run publicar` recusam tudo até o L9 (`infra/db/remoto-esperado.json` e `infra/publicacao.json` estão nulos).
 - **Fluxo real no navegador:** `npm.cmd --workspace=apps/web run build` e `npx playwright test -c apps/web/playwright.config.ts fluxo-real` (banco local, servidor real e tela em https local; capturas em `D:\Temp\balcao-l8\capturas`).
-- **Último teste validado:** 02/12/2026, noite (L8 parte 2: `verificar`, 3+154 de integração, 140 no navegador, incluindo o fluxo completo contra o servidor real; banco sem mudança desde os 482 da parte 1).
+- **Último teste validado:** 02/12/2026, noite (L8 parte 2: `verificar`, 3+154 de integração, 141 no navegador, incluindo o fluxo completo contra o servidor real; banco sem mudança desde os 482 da parte 1).
 
 ## Estado atual
 - Especificação (`docs/spec.md`, 96 critérios), identidade visual (`docs/branding.md`) e plano técnico (`docs/plano-tecnico.md`, v1.2). Detalhes e pendências: `docs/estado-atual.md`.
