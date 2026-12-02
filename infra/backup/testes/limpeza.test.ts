@@ -207,5 +207,9 @@ describe('regra pura da limpeza', () => {
     ];
     expect(planejarLimpeza(arqs, [], agora).apagar).toEqual([nomeDatado('diario', '2026-11-20', 'ccccccc1')]);
     expect(planejarLimpeza([arquivo(nomeDatado('diario', '2026-10-01', 'ccccccc3'), agora)], [], agora).apagar).toEqual([]);
+    // dois do mesmo dia (velho): fica o que chegou por último, não o de sufixo "maior"
+    const cedo = arquivo(nomeDatado('diario', '2026-10-01', 'fffffff1'), new Date(agora.getTime() - 3_600_000));
+    const tarde = arquivo(nomeDatado('diario', '2026-10-01', '00000001'), agora);
+    expect(planejarLimpeza([cedo, tarde], [], agora).apagar).toEqual([cedo.nome]);
   });
 });

@@ -42,8 +42,10 @@ export function planejarLimpeza(arquivos: readonly ArquivoRemoto[], conjuntos: r
     if (!doUltimo) apagar.add(a.nome);
   }
 
+  // Mais recente primeiro: pelo dia do nome e, no mesmo dia, pela hora de chegada (o sufixo do nome é aleatório)
+  const diaDe = (nome: string): string => { const n = lerNome(nome); return n && n.tipo !== 'foto' ? n.dia : ''; };
   const diarios = arquivos.map((a) => ({ a, n: lerNome(a.nome) })).filter((x) => x.n?.tipo === 'diario')
-    .sort((x, y) => (x.a.nome < y.a.nome ? 1 : -1));
+    .sort((x, y) => (diaDe(x.a.nome) !== diaDe(y.a.nome) ? (diaDe(x.a.nome) < diaDe(y.a.nome) ? 1 : -1) : y.a.modificado.getTime() - x.a.modificado.getTime()));
   diarios.forEach(({ a, n }, i) => {
     if (i > 0 && n && n.tipo === 'diario' && idadeDias(n.dia, agora) >= DIAS_DIARIO) apagar.add(a.nome);
   });

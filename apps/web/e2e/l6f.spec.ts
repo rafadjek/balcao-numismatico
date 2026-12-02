@@ -72,7 +72,8 @@ interface Sessao {
   chamadas: { chave: string; body: any }[];
   plano: Plano;
 }
-const saudePadrao = (): Json => ({ canais: CANAIS_PADRAO, uso: { banco_percentual: 50, arquivos_percentual: 85 }, ultimo_backup: { estado: 'ok', em: iso(0, 5) } });
+const saudePadrao = (): Json => ({ canais: CANAIS_PADRAO, uso: { banco_percentual: 50, arquivos_percentual: 85 }, ultimo_backup: { estado: 'ok', em: iso(0, 5) },
+  prazos: [{ nome: 'oauth_drive', alerta: 'ok', vence_em: iso(-90, 0) }, { nome: 'disparo', alerta: 'ok', vence_em: iso(-120, 0) }], operacao: { restaurado: false, cadastro_fechado: false } });
 
 async function abrir(largura: number, altura: number, esquema: 'light' | 'dark', parcial: Partial<Plano> = {}): Promise<Sessao> {
   const plano: Plano = { papeis: ['usuario'], estadoConta: 'ativa', exportacao: 'ok', cancelar: 'ok', saude: saudePadrao(), papelAtual: false, ...parcial };
@@ -377,9 +378,27 @@ test('cotas: 50% ok, 85% aviso, 97% bloqueio e sem dado, sempre com texto', asyn
   }
   const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), uso: { banco_percentual: null, arquivos_percentual: null }, ultimo_backup: { estado: 'sem_dado', em: null } } });
   await ir(v, '/admin');
-  await expect(v.page.getByText('Sem dado', { exact: true })).toHaveCount(2);
+  await expect(v.page.getByText('Sem dado', { exact: true })).toHaveCount(3); // 2 cotas + cópia completa
   await expect(v.page.getByText(/Nenhum backup registrado ainda/)).toBeVisible();
   await fim(v);
+});
+
+test('backup: 26 h sem cópia, prazos 30/14/1/sem data, restaurado e cadastro fechado, sempre com texto', async () => {
+  for (const [larg, esquema] of [[1280, 'light'], [390, 'dark']] as const) {
+    const s = await abrir(larg, 1400, esquema, { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(),
+      ultimo_backup: { estado: 'falhou', em: iso(2, 3) },
+      prazos: [{ nome: 'oauth_drive', alerta: '14', vence_em: iso(-10, 0) }, { nome: 'disparo', alerta: 'sem_dado', vence_em: null }],
+      operacao: { restaurado: true, cadastro_fechado: true } } });
+    await ir(s, '/admin');
+    await expect(s.page.getByText(/Banco restaurado de um backup/)).toBeVisible();
+    await expect(s.page.getByText(/Novos cadastros fechados/)).toBeVisible();
+    await expect(s.page.getByText('Nenhuma cópia completa nas últimas 26 horas.', { exact: false })).toBeVisible();
+    await expect(s.page.getByText(/Faltam menos de 14 dias/)).toBeVisible();
+    await expect(s.page.getByText(/Sem data de vencimento cadastrada/)).toBeVisible();
+    await expect(s.page.getByText('Sem data', { exact: true })).toBeVisible();
+    await s.page.screenshot({ path: `${CAPTURAS}/admin-backup-${larg}-${esquema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
+    await fim(s);
+  }
 });
 
 /* ------------------------------------------------------------ Administração: papéis */

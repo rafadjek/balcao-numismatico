@@ -89,8 +89,8 @@ describe('BFF por HTTP real (Node, 127.0.0.1)', () => {
   });
   it('agendador -> BFF: tick assinado passa; repetir o mesmo valor único é recusado', async () => {
     const env = { BFF_URL: srv.url, TICK_HMAC: CHAVE_TICK };
-    expect(await executarTick(env)).toEqual({ ok: true, status: 200 });
-    expect(await executarTick(env)).toEqual({ ok: true, status: 200 }); // valor único novo a cada chamada
+    expect(await executarTick(env)).toMatchObject({ ok: true, status: 200, contagens: { processados: 0 } });
+    expect(await executarTick(env)).toMatchObject({ ok: true, status: 200 }); // valor único novo a cada chamada
     expect(await executarTick({ ...env, TICK_HMAC: 'x'.repeat(40) })).toEqual({ ok: false, status: 401 });
     const velho = await executarTick(env, { agora: Date.now() - 120_000 });
     expect(velho).toEqual({ ok: false, status: 401 });

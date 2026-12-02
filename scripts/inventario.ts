@@ -37,7 +37,6 @@ if (process.argv[2] === '--remoto') {
     process.exit(CODIGO_SAIDA_RECUSA);
   }
   const c = clienteRemoto(conferido, senha, 'balcao_inventario');
-  senha = '';
   try {
     await c.connect();
     for (const linha of formatar(await coletar(c, conferido))) console.log(linha);

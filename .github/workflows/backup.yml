@@ -1,0 +1,112 @@
+# Backup diário (plano 12). Só acionamento manual/por API: o Worker agendador dispara no ramo `producao` (03:00 BRT, todos os
+# modos; com exclusão esperando o diário, só `diario` a cada 4 h). Nada de push, pull_request, pull_request_target ou schedule.
+# Segredos só no ambiente protegido `backup` (aceita apenas `producao`), só no passo que os usa, e o executor os tira do ambiente
+# ao começar. Sem artefato, sem cache, sem `set -x`: o log mostra só etapa e sucesso.
+# [A CONFIRMAR R5] destino (rclone/Drive da conta dedicada) e e-mail que recebe a falha do job de prazos.
+# [A CONFIRMAR L9] versão do PostgreSQL da imagem windows-2025 >= servidor Supabase (o executor recusa com PG_DUMP_ANTIGO).
+name: backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      modos:
+        description: Modos, em ordem
+        required: true
+        default: diario,completo,limpeza
+        type: choice
+        options:
+          - diario,completo,limpeza
+          - diario
+          - completo
+          - limpeza
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/producao'
+    runs-on: windows-2025
+    environment: backup
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Dependências (lockfile, sem scripts de instalação)
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: rclone (versão fixa, hash conferido)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'rclone.zip'
+          Invoke-WebRequest -Uri 'https://downloads.rclone.org/v1.76.0/rclone-v1.76.0-windows-amd64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc') { throw 'hash do rclone não confere' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH (Join-Path $env:RUNNER_TEMP 'rclone-v1.76.0-windows-amd64')
+      - name: Binários do PostgreSQL da imagem
+        shell: pwsh
+        run: Add-Content $env:GITHUB_ENV "BALCAO_PG_BIN=$env:PGBIN"
+      - name: Backup
+        shell: pwsh
+        env:
+          MODOS: ${{ inputs.modos }}
+          ALVO: ${{ vars.BACKUP_ALVO }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+          BACKUP_HMAC: ${{ secrets.BACKUP_HMAC }}
+          BFF_URL: ${{ secrets.BFF_URL }}
+          RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG }}
+          AGE_DESTINATARIO_PUBLICO: ${{ secrets.AGE_DESTINATARIO_PUBLICO }}
+        run: node infra/backup/cli.ts backup --modos "$env:MODOS" --alvo "$env:ALVO"
+
+  # Separado do backup: falha de propósito a partir de 14 dias do vencimento (ou sem data), para o GitHub avisar por e-mail.
+  prazos:
+    if: github.ref == 'refs/heads/producao'
+    runs-on: windows-2025
+    environment: backup
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Dependências (lockfile, sem scripts de instalação)
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Prazos das credenciais
+        shell: pwsh
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+        run: node infra/backup/cli.ts prazos
+
+  # Verificação de segredos e dependências: sem ambiente, sem segredo nenhum.
+  verificacao:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Dependências (lockfile, sem scripts de instalação)
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Segredos no código
+        shell: pwsh
+        run: npm run verificar:segredos
+      - name: Dependências vulneráveis
+        shell: pwsh
+        run: npm run audit:deps

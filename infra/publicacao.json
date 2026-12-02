@@ -1,0 +1,5 @@
+{
+  "_leia": "Projeto Pages e conta Cloudflare do site. NULOS até o L9: enquanto forem null, npm run publicar recusa antes de copiar ou publicar qualquer coisa. Preenchidos pelo CTO no L9, depois de criar o projeto pelo painel (Direct Upload, sem Git).",
+  "projeto": null,
+  "conta": null
+}

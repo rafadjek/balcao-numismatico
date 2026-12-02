@@ -9,7 +9,7 @@ import { Selecao } from '../ui/Selecao';
 import { Icone, type NomeIcone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { SeloCanal, type EstadoCanal } from '../ui/SeloCanal';
-import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, PedeEntrar, dataHoraBr, traduzirErro, useCarga, useEnvio, useSessao, type Falha } from '../conta/comum';
+import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useSessao, type Falha } from '../conta/comum';
 import { ModalReautenticar } from '../conta/Reautenticar';
 
 type Saude = z.infer<typeof SaudeAdmin>;
@@ -156,20 +156,60 @@ function Cota({ rotulo, pct }: { rotulo: string; pct: number | null }) {
   );
 }
 
+/* ---------- Backup ---------- */
+/** Último backup completo. "falhou" = nenhum completo concluído nas últimas 26 h (o servidor decide; sem execução = sem dado). */
 function Backup({ b }: { b: Saude['ultimo_backup'] }) {
-  if (b.estado === 'sem_dado' || !b.em) {
-    return (
-      <p className="adm-cota__estado">
-        <Icone nome="info" tamanho={20} />
-        <span>Sem dado. Nenhum backup registrado ainda; não conta como “ok”.</span>
-      </p>
-    );
-  }
+  const nivel: NivelCota = b.estado === 'ok' ? 'ok' : b.estado === 'falhou' ? 'bloqueio' : 'semdado';
+  const texto =
+    b.estado === 'ok' ? 'Cópia completa concluída nas últimas 26 horas.'
+      : b.estado === 'falhou' ? (b.em ? 'Nenhuma cópia completa nas últimas 26 horas. Confira o registro da tarefa diária no GitHub.' : 'Nenhuma cópia completa concluída até agora. Confira o registro da tarefa diária no GitHub.')
+        : 'Sem dado. Nenhum backup registrado ainda; não conta como “ok”.';
   return (
-    <p className={`adm-cota__estado${b.estado === 'falhou' ? ' adm-cota__estado--erro' : ''}`}>
-      <Icone nome={b.estado === 'ok' ? 'certo' : 'errado'} tamanho={20} />
-      <span>{b.estado === 'ok' ? `Backup concluído em ${dataHoraBr(b.em)}.` : `O backup de ${dataHoraBr(b.em)} falhou. Confira o registro da tarefa diária.`}</span>
-    </p>
+    <div className={`adm-cota adm-cota--${nivel}`}>
+      <div className="adm-cota__linha">
+        <h3>Cópia completa</h3>
+        <p className="adm-cota__numero">{b.em ? dataHoraBr(b.em) : 'Sem dado'}</p>
+      </div>
+      <p className="adm-cota__estado">
+        <Icone nome={TEXTO_COTA[nivel].icone} tamanho={20} />
+        <span>{texto}</span>
+      </p>
+    </div>
+  );
+}
+
+type Prazo = Saude['prazos'][number];
+const NOME_PRAZO: Record<Prazo['nome'], string> = { oauth_drive: 'Acesso ao Google Drive', disparo: 'Chave do disparo diário' };
+const NIVEL_PRAZO: Record<Prazo['alerta'], NivelCota> = { ok: 'ok', '30': 'aviso', '14': 'bloqueio', '7': 'bloqueio', '1': 'bloqueio', vencido: 'bloqueio', sem_dado: 'semdado' };
+const TEXTO_PRAZO: Record<Prazo['alerta'], string> = {
+  ok: 'Dentro do prazo.',
+  '30': 'Faltam menos de 30 dias. Agende a renovação.',
+  '14': 'Faltam menos de 14 dias. Renove agora: a tarefa de prazos já falha de propósito para avisar por e-mail.',
+  '7': 'Faltam menos de 7 dias. Renove agora.',
+  '1': 'Vence em menos de 1 dia. Renove hoje, ou o backup para.',
+  vencido: 'Vencida. O backup automático não roda até a renovação.',
+  sem_dado: 'Sem data de vencimento cadastrada. Sem ela o lançamento fica bloqueado.',
+};
+
+function Prazos({ prazos }: { prazos: Saude['prazos'] }) {
+  return (
+    <>
+      {prazos.map((p) => {
+        const nivel = NIVEL_PRAZO[p.alerta];
+        return (
+          <div key={p.nome} className={`adm-cota adm-cota--${nivel}`}>
+            <div className="adm-cota__linha">
+              <h3>{NOME_PRAZO[p.nome]}</h3>
+              <p className="adm-cota__numero">{p.vence_em ? `vence em ${dataBr(p.vence_em)}` : 'Sem data'}</p>
+            </div>
+            <p className="adm-cota__estado">
+              <Icone nome={TEXTO_COTA[nivel].icone} tamanho={20} />
+              <span>{TEXTO_PRAZO[p.alerta]}</span>
+            </p>
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -329,6 +369,16 @@ function Painel() {
           {conflito}
         </Aviso>
       )}
+      {s.operacao.restaurado && (
+        <Aviso tom="erro">
+          Banco restaurado de um backup. As tarefas automáticas e os novos backups estão parados até a conferência da restauração e a liberação pelo responsável técnico.
+        </Aviso>
+      )}
+      {s.operacao.cadastro_fechado && (
+        <Aviso tom="aviso">
+          Novos cadastros fechados: há exclusão de conta esperando o diário de supressões há mais de 72 horas. Reabre sozinho quando o diário for enviado e conferido. Quem tenta se cadastrar vê só “cadastro indisponível”.
+        </Aviso>
+      )}
       <CartelaConta icone="desligar" titulo="Canais" nivel={2} id="canais">
         {s.canais.length === 0 ? (
           <p>Nenhum canal cadastrado ainda.</p>
@@ -352,8 +402,10 @@ function Painel() {
           <Cota rotulo="Arquivos e fotos" pct={s.uso.arquivos_percentual} />
           <p className="adm-nota">A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança.</p>
         </CartelaConta>
-        <CartelaConta icone="baixar" titulo="Último backup" nivel={2} id="backup">
+        <CartelaConta icone="baixar" titulo="Backup" nivel={2} id="backup">
           <Backup b={s.ultimo_backup} />
+          <Prazos prazos={s.prazos} />
+          <p className="adm-nota">Credenciais: aviso aos 30, 14, 7 e 1 dia do vencimento. Renove, teste o disparo, troque a data e só então revogue a antiga.</p>
         </CartelaConta>
       </div>
       <CartelaConta icone="chave" titulo="Papéis" nivel={2} id="papeis">

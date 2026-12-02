@@ -192,7 +192,11 @@ export async function restaurarVerificado(dump: Uint8Array, esperado: Retrato | 
     if (a.length !== b.length || a.some((l, i) => l !== b[i])) throw new ErroBackup('ESQUEMA_DIFERENTE');
     // 2. Tira as linhas semeadas pelas migrações e carrega só os dados, com gatilhos (inclusive os da auditoria e as FKs) desligados pela sessão
     await cli.connect();
-    const tabelas = (await cli.query<{ relname: string }>(SQL_TABELAS)).rows.map((r) => `balcao.${cli.escapeIdentifier(r.relname)}`);
+    // Só as tabelas com linhas: a auditoria tem gatilho ALWAYS contra TRUNCATE (nasce vazia num banco novo; se não, para aqui).
+    const todas = (await cli.query<{ relname: string }>(SQL_TABELAS)).rows.map((r) => `balcao.${cli.escapeIdentifier(r.relname)}`);
+    const tabelas: string[] = [];
+    for (const t of todas) if ((await cli.query(`SELECT 1 FROM ${t} LIMIT 1`)).rowCount) tabelas.push(t);
+    if (tabelas.includes('balcao.auditoria')) throw new ErroBackup('AUDITORIA_NAO_VAZIA');
     await cli.query('BEGIN');
     await cli.query(`SET LOCAL session_replication_role = 'replica'`);
     if (tabelas.length) await cli.query(`TRUNCATE ${tabelas.join(', ')}`);

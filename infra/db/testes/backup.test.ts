@@ -273,10 +273,7 @@ describe('modo remoto: conferência do destino depois de conectar', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'balcao-ca-'));
     try {
       const ca = path.join(dir, 'raiz.pem');
-      fs.writeFileSync(ca, '-----BEGIN CERTIFICATE-----
-x
------END CERTIFICATE-----
-');
+      fs.writeFileSync(ca, '-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n');
       const ref = 'abcdefghijklmnopqrst';
       const host = `db.${ref}.supabase.co`;
       const usuario = (await m.query<{ u: string }>('SELECT session_user AS u')).rows[0]!.u;

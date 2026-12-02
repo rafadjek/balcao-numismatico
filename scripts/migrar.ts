@@ -40,7 +40,6 @@ if (process.argv[2] === '--remoto') {
     process.exit(CODIGO_SAIDA_RECUSA);
   }
   const c = clienteRemoto(conferido, senha, 'balcao_migrador');
-  senha = '';
   const ini = Date.now();
   try {
     await c.connect();
