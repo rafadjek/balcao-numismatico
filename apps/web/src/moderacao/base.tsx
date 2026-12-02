@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect } from 'react';
 import type { z } from 'zod';
 import type { DetalheModeracao, DecisaoRegistrada, SancaoRegistrada } from '@balcao/shared/contratos';
 import type { ErroApi, DadosSessao } from '../api/cliente';
@@ -59,10 +59,9 @@ export const curto = (id: string) => id.slice(-8);
  * dela (A42, WCAG 2.4.11), a página reserva a altura da barra no rolamento (`--reserva-mod-barra`, lida pelo CSS).
  * Quando a barra não é fixa (tela estreita ou baixa), a reserva é zero.
  */
-export function useReservaBarraDecisao(painel: RefObject<HTMLElement | null>): void {
+export function useReservaBarraDecisao(area: HTMLElement | null): void {
   useEffect(() => {
     const raiz = document.documentElement;
-    const area = painel.current;
     if (!area) return;
     let barra: HTMLElement | null = null;
     const aplicar = () => {
@@ -88,5 +87,5 @@ export function useReservaBarraDecisao(painel: RefObject<HTMLElement | null>): v
       window.removeEventListener('resize', aplicar);
       raiz.style.removeProperty('--reserva-mod-barra');
     };
-  }, [painel]);
+  }, [area]);
 }

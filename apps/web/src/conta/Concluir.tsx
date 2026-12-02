@@ -60,7 +60,7 @@ export default function Concluir() {
     if (!r) return;
     if (r.ok) {
       guardarConfirmacao(null);
-      navegar(entrou ? '/conta' : '/entrar');
+      navegar(entrou ? '/conta' : '/entrar?conta=criada');
       return;
     }
     const f = traduzirErro(r.erro);

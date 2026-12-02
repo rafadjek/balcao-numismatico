@@ -319,6 +319,19 @@ test('Concluir: revisa nome e UF, senha de 12+ com mostrar, aceite e maioridade;
   await s.page.context().close();
 });
 
+test('Concluir: se a entrada automática falhar, /entrar avisa que a conta foi criada', async () => {
+  const s = await abrir(390, 844, 'light', { custom: { 'POST /auth/confirmar': { status: 200, body: CONFIRMADO }, 'POST /auth/login': { status: 503, body: erroApi('INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.') } } });
+  await s.page.goto(urlWeb + FRAG);
+  await botao(s, 'Confirmar e continuar').click();
+  await s.page.getByLabel('Senha nova', { exact: true }).fill('uma frase longa e boa');
+  await s.page.getByLabel(/Li e aceito/).check();
+  await s.page.getByLabel(/18 anos/).check();
+  await botao(s, 'Criar minha conta').click();
+  await expect(s.page).toHaveURL(/\/entrar\?conta=criada$/);
+  await expect(s.page.getByRole('status')).toContainText('Conta criada. Entre com o seu e-mail e a senha que acabou de criar.');
+  await s.page.context().close();
+});
+
 test('Concluir: sem confirmar o link, ou com cadastro vencido, explica e oferece recomeçar', async () => {
   const s = await abrir(390, 844, 'light');
   await ir(s, '/concluir');

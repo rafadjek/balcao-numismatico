@@ -370,6 +370,26 @@ test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)
     await m.ctx.close();
   }
 
+  // Barra fixa no desktop: a reserva de rolamento vale também quando a aba Sanções vem antes (a seção do caso remonta)
+  {
+    const m = await abrir(1280, mod.nome, '198.51.103.11');
+    m.email = mod.email;
+    await entrarPelaTela(m);
+    const p = m.page;
+    const reserva = () => p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reserva-mod-barra')) || 0);
+    await p.goto(`${web}/moderacao?aba=sancoes`);
+    await p.getByRole('link', { name: /^Anúncios/ }).or(p.getByRole('tab', { name: /^Anúncios/ })).first().click();
+    await p.locator('.mod-item').first().click();
+    await expect(p.locator('.mod-barra')).toBeVisible();
+    await expect.poll(reserva).toBeGreaterThan(100);
+    await naoEscondido(p, p.getByRole('button', { name: /^Verso, foto 2/ }));
+    await p.getByRole('link', { name: /^Sanções/ }).or(p.getByRole('tab', { name: /^Sanções/ })).first().click();
+    await p.getByRole('link', { name: /^Anúncios/ }).or(p.getByRole('tab', { name: /^Anúncios/ })).first().click();
+    await p.locator('.mod-item').first().click();
+    await expect.poll(reserva).toBeGreaterThan(100);
+    await m.ctx.close();
+  }
+
   // Zoom de 200% num monitor de 1280 x 900 = 640 x 450 px de CSS com densidade 2
   const ctx = await navegador.newContext({ viewport: { width: 640, height: 450 }, deviceScaleFactor: 2, locale: 'pt-BR', ignoreHTTPSErrors: true, extraHTTPHeaders: { 'x-ip-teste': '198.51.103.12' } });
   const z: Pessoa = { nome: 'Compradora Zoom', email: `zoom-${Date.now().toString(36)}@exemplo.invalid`, page: await ctx.newPage(), ctx, erros: [] };

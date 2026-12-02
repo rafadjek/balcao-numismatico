@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Botao } from '../ui/Botao';
+import { Aviso } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { navegar } from '../roteador';
@@ -8,6 +9,8 @@ import { MSG_SENHA_VAZIA, AvisoFalha, CartelaConta, EMAIL_OK, FolhaConta, destin
 
 export default function Entrar() {
   const [email, setEmail] = useState('');
+  // vindo do cadastro concluído quando a entrada automática não deu certo
+  const [criada] = useState(() => new URLSearchParams(window.location.search).get('conta') === 'criada');
   const [senha, setSenha] = useState('');
   const [erros, setErros] = useState<Record<string, string>>({});
   const [falha, setFalha] = useState<Falha | null>(null);
@@ -52,6 +55,11 @@ export default function Entrar() {
     >
       <CartelaConta icone="usuario" titulo="Entrar">
         <form ref={ref} onSubmit={enviar} noValidate className="formulario">
+          {criada && !falha && (
+            <Aviso tom="sucesso" viva>
+              Conta criada. Entre com o seu e-mail e a senha que acabou de criar.
+            </Aviso>
+          )}
           <AvisoFalha falha={falha} />
           <CampoEmail valor={email} aoMudar={setEmail} erro={erros.email} />
           <CampoSenha valor={senha} aoMudar={setSenha} erro={erros.senha} />

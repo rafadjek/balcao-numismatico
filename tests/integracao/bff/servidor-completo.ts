@@ -80,7 +80,9 @@ const web = https.createServer(certificado(), (req, res) => {
     req.pipe(p);
     return;
   }
-  const arq = path.join(DIST, path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''));
+  let caminho: string;
+  try { caminho = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
+  const arq = path.join(DIST, path.normalize(caminho).replace(/^([/\\])+/, ''));
   const dentro = arq.startsWith(DIST + path.sep) && fs.existsSync(arq) && fs.statSync(arq).isFile();
   const final = dentro ? arq : path.join(DIST, 'index.html');
   res.writeHead(200, {
@@ -160,11 +162,16 @@ const controle = http.createServer((req, res) => {
     const nome = (req.url ?? '').replace(/^\/__teste\//, '');
     const fn = acoes[nome];
     const responder = (st: number, j: unknown) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
+    // só o próprio teste (Node, sem Origin) chamando 127.0.0.1:porta; página de navegador ou outro host é recusada
+    if (req.headers.host !== `127.0.0.1:${portaControle}` || req.headers.origin !== undefined) return responder(403, { erro: 'recusado' });
     if (!fn || req.method !== 'POST') return responder(404, { erro: 'ação desconhecida' });
-    fn(corpo ? (JSON.parse(corpo) as Record<string, string>) : {}).then((j) => responder(200, j ?? {}), (e: Error) => responder(500, { erro: e.message }));
+    let dados: Record<string, string>;
+    try { dados = corpo ? (JSON.parse(corpo) as Record<string, string>) : {}; } catch { return responder(400, { erro: 'corpo inválido' }); }
+    fn(dados).then((j) => responder(200, j ?? {}), (e: Error) => responder(500, { erro: e.message }));
   });
 });
-const portaControle = await ouvir(controle);
+let portaControle = 0;
+portaControle = await ouvir(controle);
 
 let saindo = false;
 async function sair(): Promise<void> {

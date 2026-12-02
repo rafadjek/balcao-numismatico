@@ -152,7 +152,8 @@ function Painel({ sessao }: { sessao: Sessao }) {
   const [releitura, setReleitura] = useState('');
   const titulo = useRef<HTMLHeadingElement>(null);
   const focarDetalhe = useRef(false);
-  const painel = useRef<HTMLElement>(null);
+  // a seção do caso some na aba Sanções e volta: o estado acompanha cada montagem (ref por callback)
+  const [painel, setPainel] = useState<HTMLElement | null>(null);
   useReservaBarraDecisao(painel);
   const [det, setDet] = useState<{ fase: 'carregando' } | { fase: 'erro'; falha: Falha; sumiu: boolean } | { fase: 'ok'; d: Detalhe }>({ fase: 'carregando' });
   const [nDet, setNDet] = useState(0);
@@ -286,7 +287,7 @@ function Painel({ sessao }: { sessao: Sessao }) {
           )}
         </nav>
 
-        <section ref={painel} className="mod-painel" aria-label="Caso aberto">
+        <section ref={setPainel} className="mod-painel" aria-label="Caso aberto">
           <button type="button" className="botao-texto mod-voltar" onClick={() => ir(aba)}>
             <Icone nome="voltar" tamanho={18} /> Voltar à fila
           </button>
