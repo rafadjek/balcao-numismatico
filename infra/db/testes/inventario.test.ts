@@ -45,7 +45,7 @@ describe('db:inventario', () => {
     for (const p of ['anon', 'authenticated', 'service_role']) {
       const x = inv.privilegios.find((q) => q.papel === p);
       expect(x?.tabelasComAcesso).toBe(0);
-      expect(x?.funcoesExecutaveis).toBe(0);
+      expect(x?.funcoesExecutaveis).toBe(p === 'service_role' ? 23 : 0); // service_role: só as 23 RPCs do schema api (0110 e 0111)
     }
     expect(inv.privilegios.find((q) => q.papel === 'service_role')?.schemas).toEqual(['api:USAGE', 'public:USAGE']) // public: USAGE vem do PUBLIC padrão do PostgreSQL, não do projeto;
     expect(inv.privilegios.find((q) => q.papel === 'PUBLIC')?.publicoNasTabelas).toBe(0);

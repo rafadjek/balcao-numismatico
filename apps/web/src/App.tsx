@@ -1,0 +1,119 @@
+import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Casca } from './ui/Casca';
+import { EstadoVazio } from './ui/EstadoVazio';
+import { Link } from './ui/Link';
+import { acharTela } from './rotas';
+import { useCaminho } from './roteador';
+
+// A vitrine só existe no desenvolvimento e na compilação de teste (`--mode vitrine`).
+// No pacote de produção esta linha some, junto com a página e as imagens de demonstração.
+const TELAS_CONTA = {
+  '/entrar': lazy(() => import('./conta/Entrar')),
+  '/cadastro': lazy(() => import('./conta/Cadastrar')),
+  '/confirmar': lazy(() => import('./conta/Confirmar')),
+  '/concluir': lazy(() => import('./conta/Concluir')),
+  '/recuperar': lazy(() => import('./conta/Recuperar')),
+  '/nova-senha': lazy(() => import('./conta/NovaSenha')),
+  '/reautenticar': lazy(() => import('./conta/Reautenticar')),
+  '/conta': lazy(() => import('./conta/Conta')),
+  '/privacidade': lazy(() => import('./conta/Privacidade')),
+} as const;
+type CaminhoConta = keyof typeof TELAS_CONTA;
+const ehConta = (c: string): c is CaminhoConta => Object.prototype.hasOwnProperty.call(TELAS_CONTA, c);
+
+const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
+
+function Pendente({ titulo }: { titulo: string }) {
+  return (
+    <div className="simples">
+      <h1>{titulo}</h1>
+      <p>Esta tela ainda não está pronta. Volte em alguns dias.</p>
+      <Link href="/" className="botao botao--secundario">
+        Ir para o início
+      </Link>
+    </div>
+  );
+}
+
+function Inicio() {
+  return (
+    <>
+      <h1 className="so-leitor">Explorar peças</h1>
+      <EstadoVazio
+        titulo="O Balcão está sendo montado"
+        texto="Quando os primeiros anúncios forem aprovados, eles aparecem aqui."
+        acoes={
+          <Link href="/como-funciona" className="botao botao--secundario">
+            Ver como funciona
+          </Link>
+        }
+      />
+    </>
+  );
+}
+
+function NaoEncontrada() {
+  return (
+    <div className="simples">
+      <h1>Página não encontrada</h1>
+      <p>Esta página não existe ou não está disponível.</p>
+      <Link href="/" className="botao botao--primario">
+        Voltar para o início
+      </Link>
+    </div>
+  );
+}
+
+function Manutencao() {
+  return (
+    <div className="simples">
+      <h1>Manutenção</h1>
+      <p>Estamos em manutenção rápida. Voltamos já.</p>
+    </div>
+  );
+}
+
+export function App() {
+  const caminho = useCaminho();
+  const primeira = useRef(true);
+  const tela = acharTela(caminho);
+  const ehVitrine = Vitrine !== null && caminho === '/vitrine';
+
+  const titulo = ehVitrine ? 'Vitrine de componentes' : caminho === '/' ? 'Balcão' : tela ? tela.titulo : 'Página não encontrada';
+
+  useEffect(() => {
+    document.title = caminho === '/' && !ehVitrine ? 'Balcão: compre e venda entre colecionadores' : `${titulo} · Balcão`;
+    // Em troca de tela, o foco vai para o conteúdo (o leitor de tela anuncia a nova página).
+    if (primeira.current) {
+      primeira.current = false;
+      return;
+    }
+    document.getElementById('conteudo')?.focus({ preventScroll: true });
+  }, [caminho, titulo, ehVitrine]);
+
+  let corpo;
+  if (ehVitrine && Vitrine) {
+    corpo = (
+      <Suspense fallback={<p>Carregando a vitrine…</p>}>
+        <Vitrine />
+      </Suspense>
+    );
+  } else if (caminho === '/') corpo = <Inicio />;
+  else if (caminho === '/manutencao') corpo = <Manutencao />;
+  else if (ehConta(caminho)) {
+    const Conta = TELAS_CONTA[caminho];
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Conta />
+      </Suspense>
+    );
+  }
+  else if (tela) corpo = <Pendente titulo={tela.titulo} />;
+  else corpo = <NaoEncontrada />;
+
+  return (
+    <Casca caminho={caminho} faixaBusca={ehVitrine}>
+      {corpo}
+    </Casca>
+  );
+}

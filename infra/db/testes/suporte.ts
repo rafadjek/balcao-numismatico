@@ -167,17 +167,22 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
     const pub = await q('SELECT 1 FROM pg_namespace n, aclexplode(n.nspacl) a WHERE n.nspname = $1 AND a.grantee = 0', [s]);
     if (pub.length) v.push(`schema ${s}: PUBLIC tem ACL`);
   }
-  // relações: nenhum papel da aplicação tem acesso a nada (não há tabela de negócio neste lote)
-  const rels = await q<{ rel: string; oid: number }>(
-    `SELECT n.nspname || '.' || c.relname AS rel, c.oid::int AS oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  // relações: nenhum papel da aplicação tem acesso, salvo o previsto para as tabelas de M1 (schema balcao):
+  // balcao_app = dono (acesso total pelo dono; o mínimo é conferido em contas.test.ts); balcao_backup = só SELECT.
+  const rels = await q<{ rel: string; esq: string; oid: number; dono: string; kind: string }>(
+    `SELECT n.nspname || '.' || c.relname AS rel, n.nspname AS esq, c.oid::int AS oid, pg_get_userbyid(c.relowner) AS dono, c.relkind AS kind
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname IN ${ESQ} AND c.relkind IN ('r','p','v','m','S') AND ${NAO_EXT('pg_class', 'c')}`);
   for (const r of rels) {
     for (const p of todos) {
-      const x = (await q<{ t: boolean; s: boolean; k: boolean }>(
-        `SELECT CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1, c.oid, 'USAGE,SELECT,UPDATE') ELSE has_table_privilege($1, c.oid, '${ACESSOS_TABELA}') END AS t,
-                false AS s,
+      const doBalcao = r.esq === 'balcao';
+      if (doBalcao && p === r.dono && (p === 'balcao_app' || p === 'balcao_contato')) continue; // dono (balcao_contato só da conta_email)
+      const soLeitura = doBalcao && p === 'balcao_backup' && r.kind !== 'S';
+      const acessos = soLeitura ? 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER' : ACESSOS_TABELA;
+      const x = (await q<{ t: boolean; k: boolean }>(
+        `SELECT CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1, c.oid, 'USAGE,SELECT,UPDATE') ELSE has_table_privilege($1, c.oid, '${acessos}') END AS t,
                 EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND c.relkind <> 'S'
-                         AND has_column_privilege($1, c.oid, a.attnum, 'SELECT,INSERT,UPDATE,REFERENCES')) AS k
+                         AND has_column_privilege($1, c.oid, a.attnum, '${soLeitura ? 'INSERT,UPDATE,REFERENCES' : 'SELECT,INSERT,UPDATE,REFERENCES'}')) AS k
            FROM pg_class c WHERE c.oid = $2`, [p, r.oid]))[0];
       if (x?.t || x?.k) v.push(`${r.rel}: ${p} tem acesso`);
     }
@@ -188,13 +193,13 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
      UNION ALL SELECT n.nspname || '.' || c.relname || '.' || t.attname FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace, aclexplode(t.attacl) a WHERE n.nspname IN ${ESQ} AND a.grantee = 0 AND ${NAO_EXT('pg_class', 'c')}`);
   for (const r of pubRel) v.push(`PUBLIC tem ACL em ${r.rel}`);
-  // funções do projeto: sem EXECUTE para PUBLIC nem as três chaves (a lista por assinatura virá com as funções)
+  // funções do projeto: sem EXECUTE para PUBLIC, anon e authenticated; service_role só em api (a lista exata é conferida em contas.test.ts)
   const funs = await q<{ f: string }>(
     `SELECT n.nspname || '.' || p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname IN ${ESQ} AND ${NAO_EXT('pg_proc', 'p')} AND (
         EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0)
         OR has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE')
-        OR has_function_privilege('service_role', p.oid, 'EXECUTE'))`);
+        OR (has_function_privilege('service_role', p.oid, 'EXECUTE') AND n.nspname <> 'api'))`);
   for (const f of funs) v.push(`função ${f.f}: EXECUTE aberto`);
   // ACL padrão: objetos futuros de quem migra e dos papéis dono não podem ir a PUBLIC nem às três chaves
   const padrao = await q<{ dono: string; tipo: string; esq: string; quem: string }>(
@@ -298,4 +303,33 @@ export async function comoLogin<T>(adm: pg.Client, banco: string, papel: string,
     await c.end().catch(() => {});
     await adm.query(`ALTER ROLE ${ident} ${papel === 'balcao_backup' || papel === 'authenticator' ? 'LOGIN' : 'NOLOGIN'} PASSWORD NULL`);
   }
+}
+
+/**
+ * Abre `n` conexões REAIS como `papel` (LOGIN e senha aleatória só enquanto estiverem abertas).
+ * `fechar()` encerra todas e devolve o papel a NOLOGIN sem senha.
+ */
+export async function abrirLogins(adm: pg.Client, banco: string, papel: string, n: number): Promise<{ clientes: pg.Client[]; fechar: () => Promise<void> }> {
+  const senha = crypto.randomBytes(18).toString('base64url');
+  const ident = adm.escapeIdentifier(papel);
+  await adm.query(`ALTER ROLE ${ident} LOGIN PASSWORD ${adm.escapeLiteral(senha)}`);
+  const clientes: pg.Client[] = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      const c = criarClienteLocal({ banco, usuario: papel, senha, regras: { banco: BANCO_TESTE }, applicationName: 'balcao_teste_papel' });
+      await c.connect();
+      clientes.push(c);
+    }
+  } catch (e) {
+    await Promise.all(clientes.map((c) => c.end().catch(() => {})));
+    await adm.query(`ALTER ROLE ${ident} NOLOGIN PASSWORD NULL`);
+    throw e;
+  }
+  return {
+    clientes,
+    fechar: async () => {
+      await Promise.all(clientes.map((c) => c.end().catch(() => {})));
+      await adm.query(`ALTER ROLE ${ident} NOLOGIN PASSWORD NULL`);
+    },
+  };
 }

@@ -5,15 +5,24 @@ import { montarErro, statusDoCodigo, type CodigoErro } from '@balcao/shared/cont
 export class ErroApi extends Error {
   readonly codigo: CodigoErro;
   readonly campos: Record<string, string> | undefined;
-  constructor(codigo: CodigoErro, mensagem: string, campos?: Record<string, string>) {
+  /** 429/503 com espera: `tentar_em` no envelope e `Retry-After` (segundos) no cabeçalho. */
+  readonly espera: { tentarEm?: string; retryAfter?: number } | undefined;
+  constructor(codigo: CodigoErro, mensagem: string, campos?: Record<string, string>, espera?: { tentarEm?: string; retryAfter?: number }) {
     super(mensagem);
     this.codigo = codigo;
     this.campos = campos;
+    this.espera = espera;
   }
 }
 
-export function respostaErro(c: Context, codigo: CodigoErro, mensagem: string, campos?: Record<string, string>): Response {
+export function respostaErro(
+  c: Context, codigo: CodigoErro, mensagem: string, campos?: Record<string, string>, espera?: { tentarEm?: string; retryAfter?: number }
+): Response {
   const id = (c.get('reqId') as string | undefined) ?? crypto.randomUUID();
-  const corpo = montarErro(codigo, mensagem, id, campos ? { campos } : {});
+  const extra: { campos?: Record<string, string>; tentar_em?: string } = {};
+  if (campos) extra.campos = campos;
+  if (espera?.tentarEm) extra.tentar_em = espera.tentarEm;
+  const corpo = montarErro(codigo, mensagem, id, extra);
+  if (espera?.retryAfter) c.header('Retry-After', String(espera.retryAfter));
   return c.json(corpo, statusDoCodigo(codigo) as 400);
 }

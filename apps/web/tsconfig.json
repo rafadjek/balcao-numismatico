@@ -11,5 +11,5 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "e2e", "vite.config.mts", "playwright.config.ts"]
+  "include": ["src", "e2e", "vite.config.mts", "playwright.config.ts", "vitest.config.mts"]
 }

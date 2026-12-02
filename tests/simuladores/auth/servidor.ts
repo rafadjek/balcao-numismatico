@@ -17,22 +17,54 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador & { estado:
   const convites = new Map<string, string>();
   const caixa: { para: string; link: string }[] = [];
   const contagem = { token: 0, logout: 0, invite: 0, apagar: 0 };
+  // Comportamentos programáveis pelos testes (L2B1b). Só mudam o que o teste pede.
+  const modos: { token: string; logout: string; idOverride: string | null } = { token: 'ok', logout: 'ok', idOverride: null };
+  let barreira: { n: number; email: string | null; esperando: Array<() => void> } | null = null;
+  const porEmail = new Map<string, number>();
+  const emitidos: string[] = [];
+  const caixaRecuperacao: string[] = [];
+  let maxSimultaneas = 0;
+  let simultaneas = 0;
 
-  const tratar = (p: Pedido) => {
+  const tratar = async (p: Pedido) => {
     const falha = Number(p.req.headers['x-simular-falha']);
     if (Number.isInteger(falha) && falha >= 400 && falha <= 599) return responder(p.res, falha, { erro: 'falha simulada' });
-    const j = p.metodo === 'POST' ? lerJson(p) : null;
+    const j = p.metodo === 'POST' || p.metodo === 'PUT' ? lerJson(p) : null;
     if (p.metodo === 'POST' && p.caminho === '/token') {
       contagem.token++;
       const email = typeof j?.email === 'string' ? j.email.trim().toLowerCase() : '';
-      const u = usuarios.get(email);
-      if (!u || j?.password !== u.senha) return responder(p.res, 400, { erro: 'invalid_grant' });
-      const acesso = `acesso-ficticio-${randomUUID()}`;
-      sessoes.add(acesso);
-      return responder(p.res, 200, { access_token: acesso, user: { id: u.id } });
+      porEmail.set(email, (porEmail.get(email) ?? 0) + 1);
+      simultaneas++;
+      maxSimultaneas = Math.max(maxSimultaneas, simultaneas);
+      try {
+        const b = barreira;
+        if (b && (b.email === null || b.email === email)) {
+          await new Promise<void>((liberar) => {
+            b.esperando.push(liberar);
+            if (b.esperando.length >= b.n) {
+              if (barreira === b) barreira = null;
+              b.esperando.forEach((f) => f());
+            } else setTimeout(() => { if (barreira === b) barreira = null; liberar(); }, 4000).unref();
+          });
+        }
+        if (modos.token === 'timeout') return; // nunca responde
+        if (modos.token === '429') return responder(p.res, 429, { erro: 'limite' });
+        if (modos.token === '500') return responder(p.res, 500, { erro: 'falha' });
+        if (modos.token === 'lixo') return responder(p.res, 200, { x: 1 });
+        const u = usuarios.get(email);
+        if (!u || u.senha === '' || j?.password !== u.senha) return responder(p.res, 400, { erro: 'invalid_grant' });
+        const acesso = `acesso-ficticio-${randomUUID()}`;
+        sessoes.add(acesso);
+        emitidos.push(acesso);
+        return responder(p.res, 200, { access_token: acesso, user: { id: modos.idOverride ?? u.id } });
+      } finally {
+        simultaneas--;
+      }
     }
     if (p.metodo === 'POST' && p.caminho === '/logout') {
       contagem.logout++;
+      if (modos.logout === 'timeout') return;
+      if (modos.logout === '500') return responder(p.res, 500, { erro: 'falha' });
       const t = /^Bearer (.+)$/.exec(String(p.req.headers.authorization ?? ''))?.[1];
       if (!t || !sessoes.delete(t)) return responder(p.res, 401, { erro: 'token inválido' });
       return responder(p.res, 204);
@@ -63,6 +95,46 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador & { estado:
       }
       return responder(p.res, 404, { erro: 'não encontrado' });
     }
+    if (p.metodo === 'POST' && p.caminho === '/recover') {
+      const email = typeof j?.email === 'string' ? j.email.trim().toLowerCase() : '';
+      const u = usuarios.get(email);
+      if (u) {
+        const hash = `th-rec-${randomUUID().replace(/-/g, '')}`;
+        convites.set(hash, u.id);
+        caixaRecuperacao.push(email);
+        caixa.push({ para: email, link: `http://127.0.0.1/confirmar#th=${hash}&tipo=recuperacao` });
+      }
+      return responder(p.res, 200, {});
+    }
+    const admin = /^\/admin\/users\/([0-9a-f-]{36})$/.exec(p.caminho);
+    if (admin && p.metodo === 'GET') {
+      for (const [k, v] of usuarios) if (v.id === admin[1]) return responder(p.res, 200, { id: v.id, email: k });
+      return responder(p.res, 404, { erro: 'não encontrado' });
+    }
+    if (admin && p.metodo === 'PUT') {
+      for (const v of usuarios.values()) if (v.id === admin[1]) { v.senha = String(j?.password ?? ''); return responder(p.res, 200, {}); }
+      return responder(p.res, 404, { erro: 'não encontrado' });
+    }
+    // ---- controle dos testes
+    if (p.metodo === 'POST' && p.caminho === '/__usuario') {
+      const email = String(j?.email ?? '').toLowerCase();
+      const id = typeof j?.id === 'string' ? j.id : randomUUID();
+      usuarios.set(email, { id, senha: String(j?.senha ?? '') });
+      return responder(p.res, 200, { id });
+    }
+    if (p.metodo === 'POST' && p.caminho === '/__modo') {
+      if (typeof j?.token === 'string') modos.token = j.token;
+      if (typeof j?.logout === 'string') modos.logout = j.logout;
+      if ('idOverride' in (j ?? {})) modos.idOverride = typeof j?.idOverride === 'string' ? j.idOverride : null;
+      if (j?.barreira && typeof j.barreira === 'object') {
+        const b = j.barreira as { n?: number; email?: string };
+        barreira = { n: Number(b.n ?? 2), email: typeof b.email === 'string' ? b.email.toLowerCase() : null, esperando: [] };
+      }
+      if (j?.zerar === true) { porEmail.clear(); emitidos.length = 0; caixaRecuperacao.length = 0; maxSimultaneas = 0; Object.assign(contagem, { token: 0, logout: 0, invite: 0, apagar: 0 }); }
+      return responder(p.res, 200, {});
+    }
+    if (p.metodo === 'GET' && p.caminho === '/__emitidos') return responder(p.res, 200, { emitidos });
+    if (p.metodo === 'GET' && p.caminho === '/__detalhe') return responder(p.res, 200, { ...contagem, porEmail: Object.fromEntries(porEmail), maxSimultaneas, recuperacoes: caixaRecuperacao });
     if (p.metodo === 'GET' && p.caminho === '/__caixa') return responder(p.res, 200, { caixa });
     if (p.metodo === 'GET' && p.caminho === '/__estado') return responder(p.res, 200, { ...contagem, sessoes: sessoes.size, usuarios: usuarios.size });
     return responder(p.res, 404, { erro: 'não encontrado' });

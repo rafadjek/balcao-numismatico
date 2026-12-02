@@ -1,12 +1,7 @@
 @echo off
-title Balcao Numismatico Omnichannel
+title Balcao (desenvolvimento)
 cd /d "%~dp0"
-
-echo Iniciando API (porta 3001)...
-start "Balcao API" cmd /k "npm run dev:api"
-
-echo Iniciando Web App (porta 3000)...
-start "Balcao Web" cmd /k "npm run dev:web"
-
-timeout /t 4 /nobreak >nul
-start "" "http://localhost:3000"
+echo Abrindo a tela de desenvolvimento em http://127.0.0.1:5173 ...
+start "Balcao Web" cmd /k "npm.cmd run dev:web"
+timeout /t 5 /nobreak >nul
+start "" "http://127.0.0.1:5173"

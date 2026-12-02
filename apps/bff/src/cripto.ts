@@ -49,3 +49,42 @@ export async function hmacBase64url(chave: string, msg: string): Promise<string>
 export async function verificarHmac(chave: string, msg: string, assinatura: Uint8Array<ArrayBuffer>): Promise<boolean> {
   return crypto.subtle.verify('HMAC', await chaveHmac(chave, ['verify']), assinatura, bytes(msg));
 }
+
+/* ---------- AES-256-GCM para o e-mail da conta (plano 9): AAD = conta_id|email|versão ---------- */
+export function paraBase64(b: Uint8Array): string {
+  let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s);
+}
+export function deBase64(s: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(s) || s.length % 4 !== 0) return null;
+  try {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+const chaveAes = (chaveB64: string, uso: Array<'encrypt' | 'decrypt'>) => {
+  const raw = deBase64(chaveB64);
+  if (!raw || raw.length !== 32) throw new Error('chave de cifra inválida');
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, uso);
+};
+export async function cifrarAes(chaveB64: string, claro: string, aad: string): Promise<{ cifrado: string; nonce: string }> {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: bytes(aad), tagLength: 128 }, await chaveAes(chaveB64, ['encrypt']), bytes(claro));
+  return { cifrado: paraBase64(new Uint8Array(ct)), nonce: paraBase64(nonce) };
+}
+export async function decifrarAes(chaveB64: string, cifrado: string, nonce: string, aad: string): Promise<string | null> {
+  const ct = deBase64(cifrado);
+  const iv = deBase64(nonce);
+  if (!ct || !iv || iv.length !== 12) return null;
+  try {
+    const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: bytes(aad), tagLength: 128 }, await chaveAes(chaveB64, ['decrypt']), ct);
+    return new TextDecoder().decode(claro);
+  } catch {
+    return null;
+  }
+}

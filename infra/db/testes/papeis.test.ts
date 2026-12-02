@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PAPEIS_BALCAO } from '../../../scripts/migrar-ambiente.ts';
 import { DIR_MIGRACOES, checksum, executar, lerMigracoes } from '../../../scripts/migrar-nucleo.ts';
 import {
-  PAPEIS_APP, PAPEIS_SUPABASE, TABELAS_LEGADO, blobGit, comoLogin, comoPapel, conectarAdmin, conectarMigrador, contexto, descartarBancos,
-  hashesLegado, instantaneo, rodarScript, semearLegado, sqlLegado, violacoes, violacoesLegado,
+  PAPEIS_APP, PAPEIS_SUPABASE, TABELAS_LEGADO, blobGit, comoLogin, comoPapel, conectarAdmin, conectarMigrador, descartarBancos,
+  hashesLegado, instantaneo, novoBanco, rodarScript, semearLegado, sqlLegado, violacoes, violacoesLegado,
 } from './suporte.ts';
 
 let adm: pg.Client;
 let m: pg.Client;
+let banco = '';
 const base: {
   papeisPreexistentes: string[];
   legado: Record<string, { n: number; h: string }>;
@@ -23,7 +24,7 @@ const base: {
 } = {} as never;
 
 beforeAll(async () => {
-  const banco = contexto().banco; // banco NOVO desta execução
+  banco = await novoBanco(); // banco NOVO só deste arquivo (a ordem dos arquivos não importa)
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   base.papeisPreexistentes = (await adm.query<{ rolname: string }>(`SELECT rolname FROM pg_roles WHERE rolname = ANY($1)`, [PAPEIS_BALCAO])).rows.map((r) => r.rolname);
@@ -126,7 +127,7 @@ describe('papéis, ACL e donos', () => {
     // Conexão REAL de cada papel (LOGIN e senha só durante o teste, depois revertidos): um superusuário
     // com SET SESSION AUTHORIZATION ainda poderia tudo, então só login de verdade prova a barreira.
     for (const de of PAPEIS_APP) {
-      await comoLogin(adm, contexto().banco, de, async (c) => {
+      await comoLogin(adm, banco, de, async (c) => {
         for (const para of alvos) {
           if (de === para) continue;
           tentativas++;
@@ -278,11 +279,11 @@ describe('histórico e reaplicação', () => {
   });
 
   it('reaplicar a 0100 inteira (SQL de novo) e rodar o executor de novo não muda o catálogo nem os dados', async () => {
-    const [arq] = lerMigracoes();
-    const sql = fs.readFileSync(path.join(DIR_MIGRACOES, arq?.nome ?? ''), 'utf8');
+    // a 0100 volta a fechar o EXECUTE do service_role; as migrações seguintes (0110...) o reabrem na ordem
+    const todas = lerMigracoes().map((a) => a.sql);
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
-      await m.query(sql);
+      for (const sql of todas) await m.query(sql);
       await m.query('COMMIT');
       expect(await instantaneo(adm)).toEqual(base.catalogoAntes);
       expect(await violacoes(adm)).toEqual([]);
@@ -294,7 +295,7 @@ describe('histórico e reaplicação', () => {
   });
 
   it('db:migrar (processo real) no banco já migrado não aplica nada e não muda o catálogo', async () => {
-    const r = await rodarScript('migrar.ts', ['--banco', contexto().banco]);
+    const r = await rodarScript('migrar.ts', ['--banco', banco]);
     expect(r.codigo).toBe(0);
     expect(r.saida).toMatch(/Nada a aplicar/);
     expect(await instantaneo(adm)).toEqual(base.catalogoAntes);

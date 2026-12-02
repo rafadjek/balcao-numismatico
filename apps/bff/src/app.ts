@@ -12,6 +12,8 @@ import { protecoesDeEscrita } from './protecoes.ts';
 import { corpoValidado } from './validar.ts';
 import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
 import { ipHmac } from './ip.ts';
+import type { AuthPort, Banco } from './portas.ts';
+import { registrarRotasContas } from './rotas-contas.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -21,6 +23,13 @@ export interface OpcoesApp {
   agora?: () => number;
   nonces?: ArmazemNonces;
   resolverSessao?: ResolvedorSessao;
+  /** Contas (L2B1b): banco e Auth entram por portas. Sem as duas, as rotas de conta não existem (404). */
+  banco?: Banco;
+  auth?: AuthPort;
+  /** Registro de eventos sem dado pessoal (rota, método, status, req_id). */
+  log?: (e: Record<string, unknown>) => void;
+  /** Piso de tempo do cadastro e da recuperação (mesma duração em todos os casos). Padrão 300 ms; calibrar em R3. */
+  tempoMinimoMs?: number;
   /** Rotas extras (só os testes usam). */
   rotasExtras?: (app: Hono<{ Bindings: Env; Variables: Variaveis }>, apoio: { ipHmac: (c: Contexto) => Promise<string> }) => void;
 }
@@ -62,10 +71,11 @@ export function criarApp(op: OpcoesApp) {
       c.res = tratarErro(c, e);
     }
     cabecalhos(c.res, c.req.path);
+    op.log?.({ req_id: c.get('reqId'), rota: c.req.path, metodo: c.req.method, status: c.res.status });
   });
 
   const tratarErro = (c: Contexto, e: unknown): Response =>
-    e instanceof ErroApi ? respostaErro(c, e.codigo, e.message, e.campos) : respostaErro(c, 'ERRO_INTERNO', 'Erro interno.');
+    e instanceof ErroApi ? respostaErro(c, e.codigo, e.message, e.campos, e.espera) : respostaErro(c, 'ERRO_INTERNO', 'Erro interno.');
   app.onError((e, c) => tratarErro(c as Contexto, e));
   app.notFound((c) => respostaErro(c as Contexto, 'NAO_ENCONTRADO', 'Não encontramos o que você procura.'));
 
@@ -77,6 +87,10 @@ export function criarApp(op: OpcoesApp) {
     void lote; // sem efeito de negócio em L1g
     return c.json(ContagensTick.parse({ contagens: { processados: 0 } }));
   });
+
+  if (op.banco && op.auth) {
+    registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined) });
+  }
 
   op.rotasExtras?.(app, {
     ipHmac: async (c) => {

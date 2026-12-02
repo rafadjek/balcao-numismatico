@@ -32,7 +32,10 @@ const Esquema = z.object({
   PROCESSADOR_URL: url.optional(),
   PROCESSADOR_HMAC: chave.optional(),
   BACKUP_HMAC: chave.optional(),
-  MIDIA_HMAC_CHAVE: chave.optional()
+  MIDIA_HMAC_CHAVE: chave.optional(),
+  // Contas (L2B1b). Formato "versão:valor", separados por vírgula; a primeira é a atual.
+  EMAIL_HMAC_CHAVES: z.string().max(2000).optional(),
+  EMAIL_CIFRA_CHAVES: z.string().max(2000).optional()
 });
 
 export interface Config {
@@ -41,6 +44,8 @@ export interface Config {
   limiteHmacChave: string;
   tickHmac: string;
   versao: string;
+  /** Chaves das contas; ausentes = rotas de conta respondem 503. */
+  contas?: { emailHmacChave: string; cifraAtual: number; cifra: Record<number, string> };
 }
 
 export type ResultadoConfig = { ok: true; config: Config } | { ok: false; motivo: string };
@@ -75,8 +80,28 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     if (d.MODO_DEMO !== 'true' && d.MODO_DEMO !== 'false') return { ok: false, motivo: 'MODO_DEMO inválido' };
   }
   if (!origemValida(d.SITE_ORIGIN, ambiente)) return { ok: false, motivo: 'SITE_ORIGIN inválida' };
-  return {
-    ok: true,
-    config: { ambiente, siteOrigin: d.SITE_ORIGIN, limiteHmacChave: d.LIMITE_HMAC_CHAVE, tickHmac: d.TICK_HMAC, versao: d.VERSAO ?? '0.1.0' }
-  };
+  const config: Config = { ambiente, siteOrigin: d.SITE_ORIGIN, limiteHmacChave: d.LIMITE_HMAC_CHAVE, tickHmac: d.TICK_HMAC, versao: d.VERSAO ?? '0.1.0' };
+  if (d.EMAIL_HMAC_CHAVES !== undefined || d.EMAIL_CIFRA_CHAVES !== undefined) {
+    const h = listaDeChaves(d.EMAIL_HMAC_CHAVES, (v) => v.length >= 32 && v.length <= 256);
+    const k = listaDeChaves(d.EMAIL_CIFRA_CHAVES, (v) => /^[A-Za-z0-9+/]{43}=$/.test(v)); // 32 bytes em base64
+    if (!h || !k) return { ok: false, motivo: 'chaves de conta inválidas' };
+    config.contas = { emailHmacChave: h.valores[h.atual] as string, cifraAtual: k.atual, cifra: k.valores };
+  }
+  return { ok: true, config };
+}
+
+/** "1:valor,2:valor": a primeira é a atual. Devolve null se qualquer item for inválido. */
+function listaDeChaves(texto: string | undefined, valida: (v: string) => boolean): { atual: number; valores: Record<number, string> } | null {
+  if (!texto) return null;
+  const valores: Record<number, string> = {};
+  let atual = 0;
+  for (const item of texto.split(',')) {
+    const m = /^(\d{1,4}):(.+)$/.exec(item.trim());
+    if (!m || !valida(m[2] as string)) return null;
+    const v = Number(m[1]);
+    if (v < 1 || v in valores) return null;
+    valores[v] = m[2] as string;
+    if (atual === 0) atual = v;
+  }
+  return atual === 0 ? null : { atual, valores };
 }

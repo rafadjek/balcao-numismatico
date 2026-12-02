@@ -1,11 +1,4 @@
-@import "tailwindcss";
-
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-}
-
-main {
-  padding: 1rem;
-  overflow-wrap: anywhere;
-}
+@import "./estilo/tokens.css";
+@import "./estilo/base.css";
+@import "./estilo/componentes.css";
+@import "./estilo/conta.css";

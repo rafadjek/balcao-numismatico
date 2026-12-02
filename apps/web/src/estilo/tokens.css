@@ -1,0 +1,161 @@
+/* Tokens do Balcão (DESIGN.md é a fonte; branding.md manda nas cores).
+   Tema claro por padrão; o tema escuro vem do sistema (prefers-color-scheme), sem botão. */
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fontes/bricolage-grotesque-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fontes/atkinson-hyperlegible-next-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fontes/atkinson-hyperlegible-next-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Spline Sans Mono";
+  src: url("/fontes/spline-sans-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Fontes */
+  --fonte-titulo: "Bricolage Grotesque", system-ui, sans-serif;
+  --fonte-texto: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --fonte-codigo: "Spline Sans Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  /* Espaçamento: base 8 px, 4 px para ajuste fino */
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 24px;
+  --e-6: 32px;
+  --e-7: 48px;
+  --e-8: 64px;
+
+  /* Raios */
+  --raio: 4px;
+  --raio-etiqueta: 2px;
+  --raio-chip: 999px;
+
+  /* Medidas */
+  --largura-max: 1200px;
+  --alvo: 44px;
+  --altura-controle: 48px;
+  --altura-barra-inferior: 56px;
+
+  /* Cores: claro */
+  --fundo: #edeff2;
+  --superficie: #ffffff;
+  --superficie-2: #f6f7f9;
+  --tapete: #d9dce1;
+  --texto: #12151c;
+  --texto-2: #4a5160;
+  --linha: #d3d8df;
+  --borda-campo: #7f889a;
+
+  --primaria: #1f3ab5; /* preenchimento de botão e faixa de busca */
+  --primaria-hover: #1a3098;
+  --sobre-primaria: #ffffff;
+  --primaria-texto: #1f3ab5; /* link, contorno e marca sobre superfície */
+  --primaria-tinta: #e6eafb;
+  --foco: #1f3ab5;
+  --foco-na-faixa: #ffffff;
+
+  --verde: #0e6b4d;
+  --tijolo: #a3361f;
+  --amarelo: #f5c533;
+  --tinta-etiqueta: #12151c;
+  --sobre-cor: #ffffff;
+
+  --erro: #b42318;
+  --erro-texto: #b42318;
+  --erro-fundo: #fdecea;
+  --sucesso-texto: #0e6b4d;
+  --sucesso-fundo: #e5f4ec;
+  --aviso-texto: #8a5a00;
+  --aviso-fundo: #fff3d1;
+  --tijolo-texto: #a3361f;
+
+  --campo-fundo: #ffffff;
+  --selecao: #cfd8ff;
+  --sombra-flutuante: 0 2px 8px rgb(18 21 28 / 12%);
+
+  /* Faixas de estado do anúncio: fundo e texto */
+  --fx-rascunho-fundo: #e3e6eb;
+  --fx-rascunho-texto: #2f3541;
+  --fx-analise-fundo: #fff3d1;
+  --fx-analise-texto: #8a5a00;
+  --fx-ativo-fundo: #e5f4ec;
+  --fx-ativo-texto: #0e6b4d;
+  --fx-recusado-fundo: #fdecea;
+  --fx-recusado-texto: #b42318;
+  --fx-pausado-fundo: #3a4150;
+  --fx-pausado-texto: #ffffff;
+  --fx-vendida-fundo: #14257a;
+  --fx-vendida-texto: #ffffff;
+  --fx-removido-fundo: #f6f7f9;
+  --fx-removido-texto: #4a5160;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #11141b;
+    --superficie: #1a1f29;
+    --superficie-2: #232a36;
+    --tapete: #2c3340;
+    --texto: #eceef2;
+    --texto-2: #a9b1c0;
+    --linha: #2e3644;
+    --borda-campo: #8b95a8;
+
+    --primaria: #8ca2ff;
+    --primaria-hover: #a5b6ff;
+    --sobre-primaria: #11141b;
+    --primaria-texto: #8ca2ff;
+    --primaria-tinta: #232b52;
+    --foco: #8ca2ff;
+
+    --erro-texto: #ff8d82;
+    --erro-fundo: #3a1c1c;
+    --sucesso-texto: #4cc49a;
+    --sucesso-fundo: #12291f;
+    --aviso-texto: #f2c46b;
+    --aviso-fundo: #2b2312;
+    --tijolo-texto: #ff8f78;
+
+    --campo-fundo: #11141b;
+    --selecao: #34417a;
+    --sombra-flutuante: 0 2px 8px rgb(0 0 0 / 40%);
+
+    --fx-rascunho-fundo: #232a36;
+    --fx-rascunho-texto: #c9cfda;
+    --fx-analise-fundo: #2b2312;
+    --fx-analise-texto: #f2c46b;
+    --fx-ativo-fundo: #12291f;
+    --fx-ativo-texto: #4cc49a;
+    --fx-recusado-fundo: #3a1c1c;
+    --fx-recusado-texto: #ff8d82;
+    --fx-pausado-fundo: #3a4150;
+    --fx-pausado-texto: #ffffff;
+    --fx-vendida-fundo: #1f2e8a;
+    --fx-vendida-texto: #ffffff;
+    --fx-removido-fundo: #1a1f29;
+    --fx-removido-texto: #a9b1c0;
+  }
+}
