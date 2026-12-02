@@ -21,9 +21,16 @@
   - PostgreSQL 17.12 real, via `embedded-postgres` 17.12.0-beta.19 (MIT, **versão beta, só para testes**) e `pg` 8.23.1. Acesso só por 127.0.0.1. Recusa variáveis de banco no ambiente.
   - Cinco papéis, RLS, donos e negações conferidos; 26 falhas plantadas foram detectadas. Legado idêntico e fechado. Reaplicar a migração não muda nada.
   - Corridas: 40/40 em cada cenário (10 forçadas por lado + 20 livres), sem deadlock nas operações. Nas livres de expiração x conclusão, a conclusão venceu as 20: a vitória da expiração só foi comprovada nas forçadas.
-  - **Achado:** quem executa a migração mantém `ADMIN OPTION` nos 5 papéis. `SET ROLE` direto é negado, mas essa conta pode conceder o acesso a si mesma. A credencial de migração vale como administrador: só no PC, durante a migração, nunca no BFF, no Actions ou na VM. O teste R2 precisa conferir isso no Supabase.
+  - **Achado:** quem executa a migração mantém `ADMIN OPTION` nos 5 papéis. `SET ROLE` direto é negado, mas essa conta pode conceder o acesso a si mesma. O QA comprovou que, depois disso, ela **lê os contatos cifrados, desliga o gatilho e apaga auditoria antes do prazo**. Um `REVOKE ADMIN OPTION` feito por ela mesma não resolve. Portanto, **a auditoria só é imutável para a aplicação, não para quem tem a credencial de migração**, que vale como administrador: só no PC, durante a migração, nunca no BFF, no Actions ou na VM. R2 precisa conferir isso no Supabase, e o resultado bloqueia L9.
   - **Falta:** Supabase real (R2), com a versão e as permissões dele.
-- **L0c, sessão:** em andamento em 01/12/2026.
+- **L0c, sessão: aprovado localmente** (01/12/2026). Duas execuções do agente e uma do CTO, cada uma com um banco novo: 24/24 testes, código 0, sem processos restantes. Hono 4.13.23 e `@hono/node-server` 2.1.11 (MIT).
+  - Cobre cookie opaco, limites simultâneos em 2 instâncias, revogação, Origin/CSRF, papel forjado e conta suspensa ou banida. As variantes inseguras foram detectadas.
+  - **Levar para L1/L2B1:** ao reautenticar, o id devolvido pelo Auth precisa ser o mesmo da sessão (senão, a senha de outra pessoa serviria). Se o encerramento no Auth falhar, responder 503 e não abrir sessão. Erro 5xx ou timeout do Auth consome a tentativa.
+  - **Para o arquiteto:** o limite por IP é igual ao limite por conta (10 em 15 min, A03). Pessoas na mesma rede podem bloquear umas às outras. Não mudar A03 sem decisão.
+  - **Falta:** cookies `Secure`/`__Host-` no navegador, IP na Cloudflare, Auth real e tempo de resposta (R3/R4), além do motivo e do prazo da suspensão (A28).
+- **G0-local: aprovado pelo qa-revisor** (01/12/2026), só para o ambiente local. Pediu a correção dos textos sobre a credencial de migração (antes de L1) e sobre A03 (antes de L2B1). O arquiteto vai ajustar o plano.
+  - O QA rodou: projeto 8/8 e build; L0b 40/40; L0c 24/24 e mais 3 testes próprios; L0d 12/12. Sem as travas do banco ou a conferência da pessoa na reautenticação, a suíte falhou, como esperado. A falta do limite por conta só foi detectada por um teste extra do QA.
+  - **Obrigatório em L2B1:** testar o limite por conta com 11 IPs diferentes (no L0c, o limite por IP escondia essa falha); testar a falha de logout do Auth na reautenticação (503 sem cookie; a sessão anterior também é revogada); resolver A03 antes: 10 falhas de outras pessoas no mesmo IP bloqueiam até quem acerta a senha. **L4B:** motivo e prazo da suspensão (A28).
 - **L0d, fotos: aprovado só localmente** (01/12/2026, Node 26.13, Windows; 12/12 testes, código 0). O CTO conferiu por outro método os metadados, a orientação e a aparência das 16 saídas e olhou uma amostra.
   - Arquivos artificiais: JPEG de 12 MP com GPS; JPEG, PNG e WebP de 40 MP. Arquivos com 40 MP + 1 linha são recusados antes da decodificação.
   - `@imagemagick/magick-wasm` 0.0.46 (Apache-2.0): pior tempo de 2,69 s, pico de 381 MB de RSS, WASM de 15,5 MB (5,3 MB com gzip). Não usa threads e a memória ficou estável. **É a primeira opção para R1.**
@@ -32,5 +39,10 @@
   - **Falta:** Deno, limites da nuvem (R1), CMYK, transparência e concorrência. O RSS no Windows não equivale à memória da nuvem. Isto **não aprova A13 nem produção**.
 
 ## Próximos passos
-- Concluir L0c e passar as três provas pelo qa-revisor (G0-local). Depois, L1. Provas remotas R0 a R5 e inventário somente de leitura quando houver login e ambiente isolado. Detalhes em `docs/plano-tecnico.md`, seção 18.
+- **Plano v1.2** (01/12/2026): credencial de migração tratada como de administrador (senha digitada só pelo Rafael, em campo oculto), L1 dividido em L1a a L1i e regras de L2B1 detalhadas.
+- **Decisão C12 do CTO (01/12/2026):** A03 passa a usar 10 falhas por conta+IP, 30 por conta e 50 por IP em 15 min. Indisponibilidade do Auth não conta como falha. A spec foi atualizada; os valores continuam configuráveis. Isso libera L2B1 nesse ponto.
+- **L1a (dependências): concluído** (01/12/2026, conferido pelo CTO). Vitest 3.2.7→5.1.2, Vite 7.3.8→8.4.0, Zod 3.25.76→4.6.7 (MIT). Testes 8→21 (13 novos de validação), código 0; build com código 0. Audit: 6 alertas→2 (0 críticos). Ficam 1 alto (postcss interno do Next) e 1 moderado (next), resolvidos com a saída do Next em L1h/L1i.
+- **L1b (robô): concluído** (01/12/2026, conferido pelo CTO). Novo pacote `apps/robo`, sem rede, banco, ambiente ou importação do MVP. Robô: 33/33 testes e build; raiz: 21/21 e build; `npm ci` limpo depois de incluir o pacote no lock, sem mudar versões. Textos sem emoji e sem telefone; o grupo só gera "captação pendente". Mapa dos 8 testes antigos em `tests/equivalencia-mvp.md`.
+  - **Hipóteses para o M3:** gatilho de grupo `#balcao`/`@balcao` e textos do menu. O parser só aceita `@s.whatsapp.net` e `@g.us`; conferir `@lid` na versão da Evolution.
+- **L1c** (PostgreSQL local e bloqueio de host): em andamento. Provas remotas R0 a R5 e inventário somente de leitura quando houver login e ambiente isolado. Detalhes em `docs/plano-tecnico.md`, seção 18.
 - Antes de abrir ao público: definir o meio de contato quando não há telefone (C1), revisar os textos jurídicos e testar backup e restauração.

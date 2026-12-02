@@ -11,5 +11,14 @@
     "dev:web": "npm --workspace=apps/web run dev",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
     "test": "npm --workspace=packages/shared run build && npm --workspace=apps/api run test"
+  },
+  "devDependencies": {
+    "@embedded-postgres/windows-x64": "17.12.0-beta.19",
+    "@eslint/js": "10.0.1",
+    "embedded-postgres": "17.12.0-beta.19",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "pg": "8.23.1",
+    "typescript-eslint": "8.74.0"
   }
 }

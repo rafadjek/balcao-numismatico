@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { WhatsAppInboundSchema } from '@balcao/shared';
+import { z } from 'zod';
 import { store } from './store/memory-store';
 import { WhatsAppBotFSM } from './services/whatsapp-fsm';
 import { EvolutionClient, EvolutionWebhookPayload, parseEvolutionWebhook } from './services/evolution-client';
@@ -94,7 +95,7 @@ export function buildServer() {
 
   app.post('/api/webhooks/whatsapp', async (req, reply) => {
     const parsed = WhatsAppInboundSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    if (!parsed.success) return reply.code(400).send({ error: z.flattenError(parsed.error) });
     const res = await bot.handleInbound(parsed.data);
     await store.aguardarPersistencia();
     await evolution.sendOutbound(res.outbound);
