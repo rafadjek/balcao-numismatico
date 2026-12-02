@@ -55,14 +55,14 @@ function comExtra(raiz: unknown, caminho: (string | number)[]): unknown {
 }
 
 describe('contratos v2: estrutura', () => {
-  it('versão 2 e fixtures da mesma versão', () => {
-    expect(CONTRATO_VERSAO).toBe(2);
+  it('versão 3 e fixtures da mesma versão', () => {
+    expect(CONTRATO_VERSAO).toBe(3);
     expect(fx.contrato_versao).toBe(CONTRATO_VERSAO);
   });
   it('rotas do M1 com id único, e cada uma com exemplo válido e inválido', () => {
     const ids = ROTAS_M1.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBe(77);
+    expect(ids.length).toBe(78);
     expect(Object.keys(fx.rotas).sort()).toEqual([...ids].sort());
   });
   it('metadados: CSRF só onde altera dado, reautenticação, binário e papéis', () => {
@@ -114,8 +114,11 @@ describe('contratos v2: exemplo válido e inválido de cada rota do M1', () => {
 
 describe('contratos v2: alternativas válidas e inválidas extras das rotas alteradas', () => {
   const comAlt = ROTAS_M1.filter((r) => fx.rotas[r.id]!.alternativas || fx.rotas[r.id]!.invalido_extra);
-  it('as rotas alteradas na v2 têm alternativas', () => {
-    expect(comAlt.map((r) => r.id).sort()).toEqual(['GET /anuncios', 'POST /auth/confirmar']);
+  it('as rotas alteradas na v2 e na v3 têm alternativas ou inválidos extras', () => {
+    expect(comAlt.map((r) => r.id).sort()).toEqual([
+      'GET /anuncios', 'GET /moderacao/:tipo/:id', 'GET /moderacao/denuncias', 'GET /moderacao/sancoes', 'POST /auth/confirmar', 'POST /denuncias',
+      'POST /moderacao/anuncios/:id/decisao', 'POST /moderacao/sancoes/:id/encerrar'
+    ]);
   });
   for (const r of comAlt) {
     it(r.id, () => {
@@ -170,6 +173,96 @@ describe('contratos v2: medalha/outro, id no detalhe, filtro por vendedor, troca
     expect(saida.safeParse({ ...rev, confirmado: true }).success).toBe(false);
     expect(saida.safeParse({ ...rev, escopo: 'qualquer' }).success).toBe(false);
     expect(JSON.stringify(fx.rotas['POST /auth/confirmar']!.alternativas)).not.toMatch(/vencid/);
+  });
+});
+
+describe('contratos v3: moderação (versão nos detalhes, denuncias_no_alvo, origem, sanções, nota 500, alvos de denúncia)', () => {
+  const rota = (id: string) => ROTAS_M1.find((r) => r.id === id)!;
+  const detalhe = rota('GET /moderacao/:tipo/:id').saidas[200]!;
+  const alt = (id: string) => fx.rotas[id]!.alternativas ?? [];
+  const exDet = (tipo: string) => [fx.rotas['GET /moderacao/:tipo/:id']!.valido, ...alt('GET /moderacao/:tipo/:id')].map((e) => e.saida as Record<string, unknown>).find((o) => o.tipo === tipo)!;
+  it('detalhe de denúncia e de contestação exigem versao (inteiro >= 1), a mesma da decisão', () => {
+    for (const tipo of ['denuncias', 'contestacoes']) {
+      const o = exDet(tipo);
+      expect(detalhe.safeParse(o).success, tipo).toBe(true);
+      const sem = Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'versao'));
+      expect(detalhe.safeParse(sem).success, `${tipo} sem versao`).toBe(false);
+      for (const ruim of [0, -1, 1.5, '4', null]) expect(detalhe.safeParse({ ...o, versao: ruim }).success, `${tipo} versao ${String(ruim)}`).toBe(false);
+    }
+    const dec = fx.rotas['POST /moderacao/denuncias/:id/decisao']!.valido.entrada.corpo as { versao: number };
+    expect(typeof dec.versao).toBe('number');
+  });
+  it('item da fila de denúncias traz denuncias_no_alvo; o item do detalhe não', () => {
+    const fila = rota('GET /moderacao/denuncias').saidas[200]!;
+    const itens = (fx.rotas['GET /moderacao/denuncias']!.valido.saida as { itens: Record<string, unknown>[] }).itens;
+    expect(itens[0]!.denuncias_no_alvo).toBe(3);
+    expect(fila.safeParse({ itens, proximo_cursor: null }).success).toBe(true);
+    const sem = Object.fromEntries(Object.entries(itens[0]!).filter(([k]) => k !== 'denuncias_no_alvo'));
+    expect(fila.safeParse({ itens: [sem], proximo_cursor: null }).success).toBe(false);
+    for (const ruim of [0, -1, 2.5, '3']) expect(fila.safeParse({ itens: [{ ...itens[0], denuncias_no_alvo: ruim }], proximo_cursor: null }).success, String(ruim)).toBe(false);
+    expect(detalhe.safeParse({ ...exDet('denuncias'), item: { ...(exDet('denuncias').item as object), denuncias_no_alvo: 3 } }).success).toBe(false);
+  });
+  it('detalhe do anúncio traz origem do enum web/ia/robo; AnuncioDono continua sem origem', () => {
+    const o = exDet('anuncios');
+    for (const v of ['web', 'ia', 'robo']) expect(detalhe.safeParse({ ...o, origem: v }).success, v).toBe(true);
+    for (const v of ['whatsapp', 'site', '', null, 1]) expect(detalhe.safeParse({ ...o, origem: v }).success, String(v)).toBe(false);
+    const sem = Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'origem'));
+    expect(detalhe.safeParse(sem).success).toBe(false);
+    expect(detalhe.safeParse({ ...o, anuncio: { ...(o.anuncio as object), origem: 'web' } }).success).toBe(false);
+    expect(detalhe.safeParse({ ...o, campos_ia: ['titulo'] }).success).toBe(false); // marcação de IA: não existe no modelo (registrado para L4B2)
+  });
+  it('GET /moderacao/sancoes: papel moderador, cursor, filtro ativa/encerrada, sem expor quem decidiu', () => {
+    const r = rota('GET /moderacao/sancoes');
+    expect(r.papel).toBe('M');
+    expect(r.metodo).toBe('GET');
+    expect(r.csrf).toBe('nenhum');
+    expect(errosDaRota(r)).toEqual(expect.arrayContaining(['NAO_AUTENTICADO', 'PAPEL_NAO_PERMITIDO', 'VALIDACAO']));
+    const q = r.entrada.query!;
+    for (const v of [{}, { estado: 'ativa' }, { estado: 'encerrada', limite: '10', cursor: 'c_1' }].map((x) => x)) expect(q.safeParse(v).success, JSON.stringify(v)).toBe(true);
+    for (const v of [{ estado: 'todas' }, { estado: '' }, { limite: 0 }, { limite: 51 }, { cursor: '' }, { moderador_id: 'x' }]) expect(q.safeParse(v).success, JSON.stringify(v)).toBe(false);
+    const saida = r.saidas[200]!;
+    const item = (fx.rotas['GET /moderacao/sancoes']!.valido.saida as { itens: Record<string, unknown>[] }).itens[0]!;
+    for (const campo of ['moderador_id', 'decidida_por', 'decisao_id', 'autor', 'email', 'telefone']) expect(saida.safeParse({ itens: [{ ...item, [campo]: 'a0000000-0000-4000-8000-000000000001' }], proximo_cursor: null }).success, campo).toBe(false);
+    expect(saida.safeParse({ itens: Array(51).fill(item), proximo_cursor: null }).success).toBe(false);
+    expect(saida.safeParse({ itens: [{ ...item, tipo: 'ban' }], proximo_cursor: null }).success).toBe(false);
+    // varredura: nenhuma chave ou texto de contato nem de decisor nas saídas de sanções
+    const todas = [fx.rotas['GET /moderacao/sancoes']!.valido.saida, ...alt('GET /moderacao/sancoes').map((e) => e.saida)];
+    expect(textos(todas).filter((t) => CHAVES_PROIBIDAS.test(t) || /moderador|decisor|decidid/i.test(t))).toEqual([]);
+    expect(varreduraContato(todas)).toEqual([]);
+  });
+  it('encerrar sanção existe: POST, moderador, motivo de 5 a 500 e versão', () => {
+    const r = rota('POST /moderacao/sancoes/:id/encerrar');
+    expect(r.papel).toBe('M');
+    expect(r.csrf).toBe('token');
+    const c = r.entrada.corpo!;
+    const base = { motivo: 'Prazo revisado.', versao: 1 };
+    expect(c.safeParse(base).success).toBe(true);
+    expect(c.safeParse({ ...base, motivo: 'm'.repeat(500) }).success).toBe(true);
+    for (const ruim of [{ ...base, motivo: 'm'.repeat(501) }, { ...base, motivo: 'abc' }, { motivo: 'Prazo revisado.' }, { ...base, versao: 0 }]) expect(c.safeParse(ruim).success).toBe(false);
+  });
+  it('nota da decisão de anúncio: no máximo 500 caracteres (CHECK do banco)', () => {
+    const c = rota('POST /moderacao/anuncios/:id/decisao').entrada.corpo!;
+    const base = { acao: 'recusar', motivo: 'abuso', versao: 1 };
+    expect(c.safeParse({ ...base, nota: 'n'.repeat(500) }).success).toBe(true);
+    expect(c.safeParse({ ...base, nota: 'n'.repeat(501) }).success).toBe(false);
+    expect(c.safeParse({ ...base, nota: 'n'.repeat(1000) }).success).toBe(false);
+  });
+  it('denúncia aceita os alvos da F6 (anuncio, conta, avaliacao) e documenta o 404 de avaliacao e o suporte de conta', () => {
+    const r = rota('POST /denuncias');
+    const c = r.entrada.corpo!;
+    const base = { alvo_id: 'a0000000-0000-4000-8000-000000000003', motivo: 'abuso' };
+    for (const t of ['anuncio', 'conta', 'avaliacao']) expect(c.safeParse({ ...base, alvo_tipo: t }).success, t).toBe(true);
+    for (const t of ['perfil', 'negociacao', '', 'ANUNCIO']) expect(c.safeParse({ ...base, alvo_tipo: t }).success, t).toBe(false);
+    expect(errosDaRota(r)).toContain('NAO_ENCONTRADO');
+    expect(statusDaRota(r)).toContain(404);
+    expect(r.nota).toMatch(/avaliacao[^.]*L5[^.]*404/);
+    expect(r.nota).toMatch(/conta exige suporte no banco.*L4B2/);
+  });
+  it('detalhes e filas de moderação não carregam e-mail nem telefone (varredura nas fixtures)', () => {
+    const ids = ['GET /moderacao/anuncios', 'GET /moderacao/denuncias', 'GET /moderacao/contestacoes', 'GET /moderacao/:tipo/:id', 'GET /moderacao/sancoes'];
+    const saidas = ids.flatMap((id) => [fx.rotas[id]!.valido.saida, ...alt(id).map((e) => e.saida)]);
+    expect(textos(saidas).filter((t) => CHAVES_PROIBIDAS.test(t))).toEqual([]);
+    expect(varreduraContato(saidas)).toEqual([]);
   });
 });
 

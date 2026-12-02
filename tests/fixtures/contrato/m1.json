@@ -1,5 +1,5 @@
 {
- "contrato_versao": 2,
+ "contrato_versao": 3,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -1698,7 +1698,49 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "corpo": {
+       "alvo_tipo": "conta",
+       "alvo_id": "a0000000-0000-4000-8000-000000000001",
+       "motivo": "abuso"
+      }
+     },
+     "status": 202,
+     "saida": {
+      "aceito": true
+     }
+    },
+    {
+     "entrada": {
+      "corpo": {
+       "alvo_tipo": "avaliacao",
+       "alvo_id": "a0000000-0000-4000-8000-000000000040",
+       "motivo": "abuso",
+       "texto": "Ofensa no comentário."
+      }
+     },
+     "status": 202,
+     "saida": {
+      "aceito": true
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "corpo": {
+       "alvo_tipo": "perfil",
+       "alvo_id": "a0000000-0000-4000-8000-000000000003",
+       "motivo": "abuso"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "GET /decisoes": {
    "valido": {
@@ -2041,7 +2083,8 @@
        "alvo_tipo": "anuncio",
        "alvo_id": "a0000000-0000-4000-8000-000000000003",
        "motivo": "item_proibido",
-       "criada_em": "2026-12-01T15:00:00Z"
+       "criada_em": "2026-12-01T15:00:00Z",
+       "denuncias_no_alvo": 3
       }
      ],
      "proximo_cursor": null
@@ -2055,7 +2098,49 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "query": {
+       "limite": "20"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "itens": [
+       {
+        "id": "a0000000-0000-4000-8000-000000000050",
+        "alvo_tipo": "anuncio",
+        "alvo_id": "a0000000-0000-4000-8000-000000000003",
+        "motivo": "item_proibido",
+        "criada_em": "2026-12-01T15:00:00Z",
+        "denuncias_no_alvo": 1
+       },
+       {
+        "id": "a0000000-0000-4000-8000-000000000051",
+        "alvo_tipo": "conta",
+        "alvo_id": "a0000000-0000-4000-8000-000000000001",
+        "motivo": "abuso",
+        "criada_em": "2026-12-01T16:00:00Z",
+        "denuncias_no_alvo": 2
+       }
+      ],
+      "proximo_cursor": "c_1"
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "query": {
+       "limite": "0"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "GET /moderacao/contestacoes": {
    "valido": {
@@ -2157,7 +2242,8 @@
        "em": "2026-12-01T15:00:00Z",
        "preco_centavos": 15000
       }
-     ]
+     ],
+     "origem": "web"
     }
    },
    "invalido": {
@@ -2169,7 +2255,166 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "params": {
+       "tipo": "anuncios",
+       "id": "a0000000-0000-4000-8000-000000000003"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "tipo": "anuncios",
+      "anuncio": {
+       "id": "a0000000-0000-4000-8000-000000000003",
+       "codigo": "#NUM-1234",
+       "estado": "pendente",
+       "tipo": "moeda",
+       "categoria": "peca_avulsa",
+       "titulo": "Moeda de 1000 réis de 1925, prata",
+       "descricao": "Moeda com patina natural e leves marcas de uso. Envio combinado entre as partes.",
+       "preco_centavos": 15000,
+       "preco_formatado": "R$ 150,00",
+       "quantidade": 1,
+       "replica": false,
+       "campos_dominio": {
+        "pais": "Brasil",
+        "periodo": "República",
+        "denominacao": "1000 réis",
+        "ano": 1925,
+        "material": "prata",
+        "conservacao": "MBC"
+       },
+       "fotos": [
+        {
+         "id": "a0000000-0000-4000-8000-000000000011",
+         "papel": "anverso",
+         "ordem": 0,
+         "alt": "Anverso da moeda",
+         "url_privada": "/midia/a0000000-0000-4000-8000-000000000011/m",
+         "largura": 800,
+         "altura": 800
+        },
+        {
+         "id": "a0000000-0000-4000-8000-000000000012",
+         "papel": "reverso",
+         "ordem": 1,
+         "alt": "Anverso da moeda",
+         "url_privada": "/midia/a0000000-0000-4000-8000-000000000012/m",
+         "largura": 800,
+         "altura": 800
+        }
+       ],
+       "pausas_abertas": [],
+       "decisao_recente": null,
+       "versao": 4,
+       "criado_em": "2026-12-01T15:00:00Z",
+       "atualizado_em": "2026-12-01T15:00:00Z"
+      },
+      "dono": {
+       "id": "a0000000-0000-4000-8000-000000000001",
+       "nome": "Maria Silva",
+       "uf": "SP",
+       "conta_nova": true
+      },
+      "historico": [
+       {
+        "em": "2026-12-01T15:00:00Z",
+        "tipo": "enviado",
+        "resumo": "Enviado para revisão"
+       }
+      ],
+      "historico_preco": [
+       {
+        "em": "2026-12-01T15:00:00Z",
+        "preco_centavos": 15000
+       }
+      ],
+      "origem": "ia"
+     }
+    },
+    {
+     "entrada": {
+      "params": {
+       "tipo": "denuncias",
+       "id": "a0000000-0000-4000-8000-000000000050"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "tipo": "denuncias",
+      "item": {
+       "id": "a0000000-0000-4000-8000-000000000050",
+       "alvo_tipo": "anuncio",
+       "alvo_id": "a0000000-0000-4000-8000-000000000003",
+       "motivo": "item_proibido",
+       "criada_em": "2026-12-01T15:00:00Z"
+      },
+      "texto": "Parece uma cédula falsa.",
+      "versao": 4,
+      "historico": [
+       {
+        "em": "2026-12-01T15:00:00Z",
+        "tipo": "denuncia",
+        "resumo": "item_proibido"
+       }
+      ]
+     }
+    },
+    {
+     "entrada": {
+      "params": {
+       "tipo": "contestacoes",
+       "id": "a0000000-0000-4000-8000-000000000031"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "tipo": "contestacoes",
+      "item": {
+       "id": "a0000000-0000-4000-8000-000000000031",
+       "decisao_id": "a0000000-0000-4000-8000-000000000030",
+       "texto": "As fotos foram refeitas e enviadas de novo.",
+       "estado": "aberta",
+       "criada_em": "2026-12-01T15:00:00Z",
+       "resultado_em": null
+      },
+      "decisao": {
+       "id": "a0000000-0000-4000-8000-000000000030",
+       "alvo_tipo": "anuncio",
+       "alvo_resumo": "Moeda de 1000 réis de 1925",
+       "tipo": "recusa",
+       "motivo": "Fotos insuficientes",
+       "em": "2026-12-01T15:00:00Z",
+       "contestavel_ate": "2026-12-08T15:00:00Z",
+       "contestada": false
+      },
+      "decisor_anterior_e_voce": false,
+      "versao": 4,
+      "historico": [
+       {
+        "em": "2026-12-01T15:00:00Z",
+        "tipo": "decisao",
+        "resumo": "recusar"
+       }
+      ]
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "params": {
+       "tipo": "denuncias",
+       "id": "nao-e-uuid"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "POST /moderacao/anuncios/:id/decisao": {
    "valido": {
@@ -2209,7 +2454,46 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "params": {
+       "id": "a0000000-0000-4000-8000-000000000003"
+      },
+      "corpo": {
+       "acao": "recusar",
+       "motivo": "fotos_insuficientes",
+       "nota": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "versao": 4
+      }
+     },
+     "status": 200,
+     "saida": {
+      "decisao_id": "a0000000-0000-4000-8000-000000000060",
+      "estado": "recusado",
+      "versao": 5,
+      "revisao_sem_segundo_moderador": false
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "params": {
+       "id": "a0000000-0000-4000-8000-000000000003"
+      },
+      "corpo": {
+       "acao": "recusar",
+       "motivo": "fotos_insuficientes",
+       "nota": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "versao": 4
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "POST /moderacao/denuncias/:id/decisao": {
    "valido": {
@@ -2322,6 +2606,98 @@
     "codigo": "VALIDACAO"
    }
   },
+  "GET /moderacao/sancoes": {
+   "valido": {
+    "entrada": {},
+    "status": 200,
+    "saida": {
+     "itens": [
+      {
+       "id": "a0000000-0000-4000-8000-000000000061",
+       "conta_id": "a0000000-0000-4000-8000-000000000001",
+       "conta_nome": "Maria Silva",
+       "tipo": "suspensao",
+       "motivo": "abuso",
+       "inicio": "2026-12-01T15:00:00Z",
+       "fim": "2026-12-08T15:00:00Z",
+       "encerrada_em": null,
+       "encerrada_motivo": null,
+       "versao": 2
+      }
+     ],
+     "proximo_cursor": null
+    }
+   },
+   "invalido": {
+    "entrada": {
+     "query": {
+      "x": "1"
+     }
+    },
+    "status": 400,
+    "codigo": "VALIDACAO"
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "query": {
+       "estado": "encerrada",
+       "limite": "10"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "itens": [
+       {
+        "id": "a0000000-0000-4000-8000-000000000062",
+        "conta_id": "a0000000-0000-4000-8000-000000000002",
+        "conta_nome": "João Souza",
+        "tipo": "banimento",
+        "motivo": "fraude",
+        "inicio": "2026-12-01T15:00:00Z",
+        "fim": null,
+        "encerrada_em": "2026-12-02T10:00:00Z",
+        "encerrada_motivo": "contestacao",
+        "versao": 3
+       }
+      ],
+      "proximo_cursor": "c_2"
+     }
+    },
+    {
+     "entrada": {
+      "query": {
+       "estado": "ativa"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "itens": [],
+      "proximo_cursor": null
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "query": {
+       "estado": "todas"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    },
+    {
+     "entrada": {
+      "query": {
+       "limite": "51"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
+  },
   "POST /moderacao/sancoes/:id/encerrar": {
    "valido": {
     "entrada": {
@@ -2354,7 +2730,22 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "invalido_extra": [
+    {
+     "entrada": {
+      "params": {
+       "id": "a0000000-0000-4000-8000-000000000061"
+      },
+      "corpo": {
+       "motivo": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+       "versao": 1
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "POST /moderacao/contas/:id/dados-contato": {
    "valido": {
