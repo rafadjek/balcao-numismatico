@@ -115,21 +115,19 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
     }
 
     const porta = await portaLivre(HOST_LOCAL);
-    const fd = fs.openSync(c.log, 'a');
     // Windows: o postmaster NÃO pode ser filho direto de um processo sem console (detached). Assim cada backend aloca
     // um console próprio e o Windows Terminal (terminal padrão) adota ~80 deles numa rajada: o terminal cai e os
     // postgres.exe saem com 0xC000013A. Dentro de um cmd.exe (detached, fora do job do chamador) o postmaster recebe
     // UM console oculto e todos os filhos o herdam.
-    const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=warning`;
+    const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=log`;
     const pidArq = path.join(c.dados, 'postmaster.pid');
     fs.rmSync(pidArq, { force: true });
     const filho = spawn(
       process.env.ComSpec ?? 'cmd.exe',
-      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg}"`],
-      { env: ambienteMinimo(bin), detached: true, stdio: ['ignore', fd, fd], windowsHide: true, windowsVerbatimArguments: true },
+      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}" 2>&1"`],
+      { env: ambienteMinimo(bin), detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
     );
     filho.unref();
-    fs.closeSync(fd);
     if (filho.pid === undefined) throw new Error('não foi possível iniciar o Postgres.');
     // o PID do postmaster é a 1ª linha do postmaster.pid (o PID do filho direto é o do cmd.exe)
     let pid: number | undefined;
