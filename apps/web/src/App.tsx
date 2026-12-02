@@ -25,6 +25,7 @@ const Detalhe = lazy(() => import('./anuncios/Detalhe'));
 const Perfil = lazy(() => import('./anuncios/Perfil'));
 const Anunciar = lazy(() => import('./anunciar/Anunciar'));
 const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
+const Moderacao = lazy(() => import('./moderacao/Moderacao'));
 
 const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
 
@@ -115,6 +116,13 @@ export function App() {
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <MeusAnuncios />
+      </Suspense>
+    );
+  }
+  else if (caminho === '/moderacao') {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Moderacao />
       </Suspense>
     );
   }
