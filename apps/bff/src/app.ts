@@ -16,6 +16,7 @@ import type { ArmazenamentoPort, AuthPort, Banco, ProcessadorPort } from './port
 import { registrarRotasContas } from './rotas-contas.ts';
 import { limparFotos, registrarRotasAnuncios } from './rotas-anuncios.ts';
 import { registrarRotasModeracao } from './rotas-moderacao.ts';
+import { registrarRotasNegociacao } from './rotas-negociacao.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -117,6 +118,7 @@ export function criarApp(op: OpcoesApp) {
       modeloHtml: op.modeloHtml, buscaPorMinuto: op.buscaPorMinuto
     });
     registrarRotasModeracao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
+    registrarRotasNegociacao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
   }
 
   op.rotasExtras?.(app, {

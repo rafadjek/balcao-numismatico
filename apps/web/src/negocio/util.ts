@@ -22,7 +22,7 @@ export function duracao(segundos: number): string {
   return `${s} s`;
 }
 
-/** "+5511912345678" vira "+55 (11) 91234-5678". Formato fora do padrão brasileiro volta como veio. */
+/** Formata o número internacional (+55, DDD, nove dígitos) em "+55 (DD) NNNNN-NNNN". Formato fora do padrão brasileiro volta como veio. */
 export function telefoneLegivel(e164: string): string {
   const m = /^\+55(\d{2})(9?\d{4})(\d{4})$/.exec(e164);
   return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : e164;

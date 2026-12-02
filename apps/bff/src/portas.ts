@@ -13,6 +13,8 @@ export type FuncaoRpc =
   | 'moderacao_fila' | 'moderacao_detalhe' | 'moderacao_decidir' | 'denuncia_criar' | 'denuncia_decidir' | 'contestacao_criar' | 'contestacao_decidir'
   | 'decisoes_minhas' | 'contestacoes_minhas' | 'sancao_aplicar' | 'sancoes_listar' | 'sancao_encerrar' | 'notificacoes_listar' | 'notificacoes_lidas'
   | 'papel_conceder' | 'papel_retirar' | 'papeis_listar'
+  | 'favorito_definir' | 'favoritos_listar' | 'interesse_registrar' | 'interesse_remover' | 'interesses_listar' | 'bloqueio_definir' | 'bloqueios_listar'
+  | 'contato_revelar' | 'negociacao_confirmar' | 'negociacoes_minhas' | 'avaliacao_criar' | 'perfil_reputacao'
   | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado';
 
 /** Envelope devolvido pelas RPCs do schema api: {status, corpo}. */

@@ -719,7 +719,7 @@ test('Meus anúncios: pausar, reativar, vender (com confirmação), desfazer, re
   await expect(card(103).locator('.faixa')).toHaveText(/^Ativo\./);
   // Vender: confirmação; cancelar não chama a API
   await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();
-  await expect(card(103).getByRole('group')).toContainText('Marcar como vendida');
+  await expect(card(103).getByRole('group', { name: 'Marcar como vendida' })).toBeVisible();
   await card(103).getByRole('button', { name: 'Cancelar' }).click();
   expect(acoes()).toHaveLength(2);
   await card(103).getByRole('button', { name: /^Marcar como vendida/ }).click();

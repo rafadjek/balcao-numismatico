@@ -87,7 +87,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141']);
   const l = await abrirLogins(adm, banco, 'service_role', 26);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -475,5 +475,52 @@ describe('segurança: nenhum contato em claro, permissões e catálogo', () => {
     expect(i.every((x) => !x.sr)).toBe(true);
     expect(await n(`SELECT count(*) AS n FROM balcao.config WHERE chave = 'revelacao_limite_dia' AND valor = '20'::jsonb`)).toBe(1);
     expect((await adm.query(`UPDATE balcao.config SET valor = '0'::jsonb WHERE chave = 'revelacao_limite_dia'`).catch((e: { code: string }) => e.code))).toBe('23514'); // fora da faixa
+  });
+});
+
+describe('0141: favoritos em formato de cartão e negociações com código e título (L5B2)', () => {
+  it('favoritos_listar traz tipo, categoria, replica, foto e vendedor (só id, nome, uf); nada de e-mail, telefone ou dono além do vendedor; bloqueado some', async () => {
+    const dono = await mkConta(); const comp = await mkConta();
+    await comContato(dono);
+    const a = await ativo(dono);
+    expect((await R('favorito_definir', comp.hash, { anuncio_id: a.id, ativo: true })).status).toBe(200);
+    const l = await R('favoritos_listar', comp.hash, {});
+    expect(l.status).toBe(200);
+    const it0 = (l.corpo.itens as Array<Record<string, any>>)[0]!; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(it0).toMatchObject({ id: a.id, tipo: 'moeda', categoria: 'peca_avulsa', replica: false, estado: 'ativo', preco_centavos: 15000 });
+    expect(it0.codigo).toMatch(/^#NUM-\d+$/);
+    expect(Object.keys(it0.vendedor).sort()).toEqual(['id', 'nome', 'uf']);
+    expect(it0.vendedor).toMatchObject({ id: dono.id, nome: 'Pessoa Ficticia', uf: 'SP' });
+    expect(it0.foto).toMatchObject({ largura: 800, altura: 600 });
+    expect(JSON.stringify(l.corpo)).not.toMatch(/cifra|nonce|telefone|email/i);
+    expect((await R('bloqueio_definir', dono.hash, { conta_id: comp.id, ativo: true })).status).toBe(200);
+    expect((await R('favoritos_listar', comp.hash, {})).corpo.itens).toEqual([]);   // NEGATIVO: o bloqueado não vê
+    expect((await R('favoritos_listar', null, {})).status).toBe(401);
+    expect((await R('favoritos_listar', comp.hash, { extra: 1 })).status).toBe(400);
+  });
+  it('negociacoes_minhas traz codigo e titulo do anúncio para as duas partes e nada a mais da outra parte', async () => {
+    const dono = await mkConta(); const comp = await mkConta(); const fora = await mkConta();
+    const a = await ativo(dono);
+    expect((await R('interesse_registrar', comp.hash, { anuncio_id: a.id })).status).toBe(201);
+    const v = await R('anuncio_acao', dono.hash, { id: a.id, acao: 'vender', versao: a.versao, comprador_id: comp.id, valor: 12000 });
+    expect(v.status, JSON.stringify(v.corpo)).toBe(200);
+    for (const c of [dono, comp]) {
+      const l = await R('negociacoes_minhas', c.hash, {});
+      const x = (l.corpo.itens as Array<Record<string, any>>)[0]!; // eslint-disable-line @typescript-eslint/no-explicit-any
+      expect(x.codigo).toMatch(/^#NUM-\d+$/);
+      expect(x.titulo).toBe('Moeda ficticia de teste');
+      expect(Object.keys(x.outra_parte).sort()).toEqual(['conta_id', 'nome']);
+    }
+    expect((await R('negociacoes_minhas', fora.hash, {})).corpo.itens).toEqual([]);   // NEGATIVO: terceiros não veem
+  });
+  it('as duas RPCs continuam SECURITY DEFINER, search_path vazio, dono balcao_app e EXECUTE só para service_role (o inventário de 80 não mudou)', async () => {
+    const f = await q<{ nome: string; definer: boolean; cfg: boolean; dono: string; sr: boolean; an: boolean; au: boolean; pub: boolean }>(
+      `SELECT p.proname AS nome, p.prosecdef AS definer, COALESCE('search_path=""' = ANY (p.proconfig), false) AS cfg, pg_get_userbyid(p.proowner) AS dono,
+              has_function_privilege('service_role', p.oid, 'EXECUTE') AS sr, has_function_privilege('anon', p.oid, 'EXECUTE') AS an,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') AS au, EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0) AS pub
+         FROM pg_proc p WHERE p.pronamespace = 'api'::regnamespace AND p.proname IN ('favoritos_listar', 'negociacoes_minhas') ORDER BY 1`);
+    expect(f.map((x) => x.nome)).toEqual(['favoritos_listar', 'negociacoes_minhas']);
+    for (const x of f) expect([x.definer, x.cfg, x.dono, x.sr, x.an, x.au, x.pub], x.nome).toEqual([true, true, 'balcao_app', true, false, false, false]);
+    expect((await executar(m)).aplicadas).toEqual([]);   // reaplicar não muda nada
   });
 });
