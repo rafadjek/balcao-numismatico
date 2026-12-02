@@ -73,7 +73,7 @@ const DecisaoAnuncio = z
   .strictObject({
     acao: z.enum(['aprovar', 'recusar', 'pausar', 'reativar', 'encerrar_pausas', 'remover']),
     motivo: Motivo.optional(),
-    nota: z.string().max(1000).optional(),
+    nota: z.string().max(500).optional(),
     versao: Versao,
     checklist: Checklist.optional(),
     encerrar_pausas: z.boolean().optional()
@@ -214,9 +214,9 @@ export const ROTAS_M1: Rota[] = [
     corpo: z.strictObject({ nota: z.number().int().min(1).max(5), comentario: textoPublico(1, 300).optional() })
   }),
   rota({
-    m: 'POST', p: '/denuncias', papel: 'U', cab: IDEM, saidas: { 202: S.Aceito }, erros: ['DENUNCIA_DUPLICADA', 'LIMITE_ATINGIDO'],
+    m: 'POST', p: '/denuncias', papel: 'U', cab: IDEM, saidas: { 202: S.Aceito }, erros: ['DENUNCIA_DUPLICADA', 'LIMITE_ATINGIDO', 'NAO_ENCONTRADO'],
     corpo: z.strictObject({ alvo_tipo: z.enum(['anuncio', 'conta', 'avaliacao']), alvo_id: Id, motivo: Motivo, texto: z.string().min(1).max(1000).optional() }),
-    nota: 'Sem autor para o alvo'
+    nota: 'Sem autor para o alvo. Alvos da spec F6: anuncio, conta (perfil) e avaliacao. avaliacao só existe a partir do L5: até lá o BFF responde 404 (NAO_ENCONTRADO). conta exige suporte no banco (denuncia.alvo_tipo da 0130 só aceita anuncio): pendência do L4B2'
   }),
   rota({ m: 'GET', p: '/decisoes', papel: 'U', query: Pag(50), saidas: { 200: S.ListaDecisoes }, nota: 'Também para conta suspensa ou banida; nunca revela quem decidiu' }),
   rota({ m: 'GET', p: '/contestacoes', papel: 'U', query: Pag(50), saidas: { 200: S.ListaContestacoes } }),
@@ -263,6 +263,11 @@ export const ROTAS_M1: Rota[] = [
         if (v.tipo === 'banimento' && v.fim) ctx.addIssue({ code: 'custom', message: 'banimento não tem fim', path: ['fim'] });
       }),
     nota: 'Banimento só admin; moderador não pune admin nem a si'
+  }),
+  rota({
+    m: 'GET', p: '/moderacao/sancoes', papel: 'M',
+    query: z.strictObject({ cursor: Cursor.optional(), limite: Inteiro(1, 50).optional(), estado: z.enum(['ativa', 'encerrada']).optional() }),
+    saidas: { 200: S.ListaSancoes }, nota: 'Sem filtro, ativas e encerradas (mais recente primeiro). Nunca revela quem decidiu'
   }),
   rota({
     m: 'POST', p: '/moderacao/sancoes/:id/encerrar', papel: 'M', params: IdParam, saidas: { 200: S.SancaoRegistrada }, erros: ['CASO_PROPRIO', 'VERSAO_ALTERADA', 'JA_DECIDIDO'],

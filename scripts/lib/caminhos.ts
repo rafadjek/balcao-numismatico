@@ -15,7 +15,22 @@ export interface Caminhos {
   trava: string;
 }
 
-export function caminhos(base: string = BASE_PADRAO): Caminhos {
+/** Pasta-mãe dos servidores efêmeros (um por execução de test:db / test:integracao). */
+export const RAIZ_EFEMERA = 'D:/Temp/balcao-pg-run';
+/** Nome da variável que aponta a base efêmera da execução; só aceita filhas diretas de RAIZ_EFEMERA. */
+export const VARIAVEL_BASE_EFEMERA = 'BALCAO_BASE_EFEMERA';
+
+function baseDoAmbiente(): string | undefined {
+  const v = process.env[VARIAVEL_BASE_EFEMERA];
+  if (v === undefined || v === '') return undefined;
+  const r = path.resolve(v);
+  if (path.dirname(r).toLowerCase() !== path.resolve(RAIZ_EFEMERA).toLowerCase()) {
+    throw new Error(`${VARIAVEL_BASE_EFEMERA} fora de ${RAIZ_EFEMERA}.`);
+  }
+  return r;
+}
+
+export function caminhos(base: string = baseDoAmbiente() ?? BASE_PADRAO): Caminhos {
   const b = path.resolve(base);
   return {
     base: b,

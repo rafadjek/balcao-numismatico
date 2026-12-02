@@ -119,12 +119,12 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
     // um console próprio e o Windows Terminal (terminal padrão) adota ~80 deles numa rajada: o terminal cai e os
     // postgres.exe saem com 0xC000013A. Dentro de um cmd.exe (detached, fora do job do chamador) o postmaster recebe
     // UM console oculto e todos os filhos o herdam.
-    const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=log`;
+    const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=log -c logging_collector=on -c log_directory="${c.base}" -c log_filename=postgres.log -c log_rotation_age=0 -c log_rotation_size=0`;
     const pidArq = path.join(c.dados, 'postmaster.pid');
     fs.rmSync(pidArq, { force: true });
     const filho = spawn(
       process.env.ComSpec ?? 'cmd.exe',
-      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}" 2>&1"`],
+      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}.stderr" 2>&1"`],
       { env: ambienteMinimo(bin), detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
     );
     filho.unref();

@@ -214,9 +214,14 @@ export const ItemFilaAnuncio = z.strictObject({
   id: Id, codigo: CodigoAnuncio.nullable(), titulo: z.string().max(120), estado: Estado, enviado_em: Instante,
   pausas_abertas: z.array(OrigemPausaS).max(6)
 });
-export const ItemFilaDenuncia = z.strictObject({
+/** Alvos da spec F6: anúncio, conta (perfil) e avaliação. No banco (0130) só `anuncio` existe; ver nota de POST /denuncias. */
+export const ItemDenuncia = z.strictObject({
   id: Id, alvo_tipo: z.enum(['anuncio', 'conta', 'avaliacao']), alvo_id: Id, motivo: z.string().max(80), criada_em: Instante
 });
+/** v3: `denuncias_no_alvo` = denunciantes distintos do ciclo aberto do alvo (a tela prioriza 3 ou mais). */
+export const ItemFilaDenuncia = ItemDenuncia.extend({ denuncias_no_alvo: z.number().int().min(1).max(10_000) });
+/** Canal de origem do anúncio (coluna `anuncio.origem` da 0120). */
+export const OrigemAnuncio = z.enum(['web', 'ia', 'robo']);
 export const ItemFilaContestacao = z.strictObject({ id: Id, decisao_id: Id, criada_em: Instante });
 export const FilaAnuncios = pagina(ItemFilaAnuncio);
 export const FilaDenuncias = pagina(ItemFilaDenuncia);
@@ -226,15 +231,16 @@ export const DetalheModeracao = z.discriminatedUnion('tipo', [
   z.strictObject({
     tipo: z.literal('anuncios'),
     anuncio: AnuncioDono,
+    origem: OrigemAnuncio,
     dono: z.strictObject({ id: Id, nome: z.string().max(60), uf: Uf, conta_nova: z.boolean() }),
     historico: z.array(EventoHistorico).max(100),
     historico_preco: z.array(z.strictObject({ em: Instante, preco_centavos: Centavos.nullable() })).max(100)
   }),
   z.strictObject({
-    tipo: z.literal('denuncias'), item: ItemFilaDenuncia, texto: z.string().max(1000).nullable(), historico: z.array(EventoHistorico).max(100)
+    tipo: z.literal('denuncias'), item: ItemDenuncia, texto: z.string().max(1000).nullable(), versao: z.number().int().min(1), historico: z.array(EventoHistorico).max(100)
   }),
   z.strictObject({
-    tipo: z.literal('contestacoes'), item: Contestacao, decisao: Decisao, decisor_anterior_e_voce: z.boolean(), historico: z.array(EventoHistorico).max(100)
+    tipo: z.literal('contestacoes'), item: Contestacao, decisao: Decisao, decisor_anterior_e_voce: z.boolean(), versao: z.number().int().min(1), historico: z.array(EventoHistorico).max(100)
   })
 ]);
 export const DecisaoRegistrada = z.strictObject({
@@ -243,6 +249,13 @@ export const DecisaoRegistrada = z.strictObject({
 export const SancaoRegistrada = z.strictObject({
   sancao_id: Id, tipo: z.enum(['suspensao', 'banimento']), fim: Instante.nullable(), encerrada: z.boolean(), versao: z.number().int().min(1)
 });
+/** v3: item da lista de sanções. Nunca revela quem decidiu. `versao` é a que POST /moderacao/sancoes/:id/encerrar exige (a da conta, como em conta_moderacao). */
+export const ItemSancao = z.strictObject({
+  id: Id, conta_id: Id, conta_nome: z.string().max(60), tipo: z.enum(['suspensao', 'banimento']), motivo: z.string().min(1).max(200),
+  inicio: Instante, fim: Instante.nullable(), encerrada_em: Instante.nullable(), encerrada_motivo: z.string().max(60).nullable(),
+  versao: z.number().int().min(1)
+});
+export const ListaSancoes = pagina(ItemSancao);
 export const DadoContatoPedido = z.strictObject({
   dado: z.enum(['email', 'telefone']), valor: z.string().min(3).max(254), restantes_hoje: z.number().int().min(0)
 });
