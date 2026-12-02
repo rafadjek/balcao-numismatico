@@ -1,0 +1,4 @@
+{
+  "_doc": "Exceções ao audit:deps. Hoje não há nenhuma. Alerta alto ou crítico só entra aqui com aceite escrito do CTO. Cada item exige: pacote (nome como aparece no npm audit), motivo, alcance, prazo (data ISO; vencida reprova) e aceite (quem aceitou e quando). Nunca usar npm audit fix --force.",
+  "excecoes": []
+}

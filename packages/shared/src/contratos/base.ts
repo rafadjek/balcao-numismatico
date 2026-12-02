@@ -48,7 +48,7 @@ export const CODIGOS_DOMINIO = {
   CONTA_INATIVA: 409,
   MOTIVO_OBRIGATORIO: 409,
   ORIGEM_PAUSA_INVALIDA: 409,
-  VALIDACAO_INCOMPLETA: 409,
+  VALIDACAO_INCOMPLETA: 422, // plano 10.1: transição inválida 409; validação 422
   CHECKLIST_PENDENTE: 409,
   EDICAO_NAO_SENSIVEL: 409,
   EDICAO_SENSIVEL_PENDENTE: 409,
@@ -66,7 +66,7 @@ export const CODIGOS_DOMINIO = {
   COMPRADOR_JA_CONFIRMOU: 409,
   DESTINO_DIFERENTE_DO_ANTERIOR: 409,
   LIMITE_ANUNCIOS: 409
-} as const satisfies Record<CodigoRecusa, 403 | 409>;
+} as const satisfies Record<CodigoRecusa, 403 | 409 | 422>;
 
 /** Códigos próprios da API (estáveis: o frontend decide por eles, nunca pela mensagem). */
 export const CODIGOS_API = {

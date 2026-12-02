@@ -217,7 +217,7 @@ describe('equivalente do teste 7 do MVP: nenhum contato no conteúdo público', 
     expect(varreduraContato(exemplosPublicos)).toEqual([]);
   });
   it('caso negativo plantado: a varredura acusa telefone no título, e-mail no nome e chave telefone', () => {
-    const lista = structuredClone(fx.rotas['GET /anuncios']!.valido.saida) as { itens: Record<string, any>[] };
+    const lista = structuredClone(fx.rotas['GET /anuncios']!.valido.saida) as { itens: Record<string, unknown>[] };
     lista.itens[0]!.titulo = 'Moeda rara, chame no 11 98765-4321';
     expect(varreduraContato([lista]).length).toBeGreaterThan(0);
     const perfil = structuredClone(fx.rotas['GET /perfis/:id']!.valido.saida) as Record<string, unknown>;

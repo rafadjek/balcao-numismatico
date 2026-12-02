@@ -48,9 +48,9 @@ function pedido(r: Rota, e: Ex['entrada']) {
   for (const [k, v] of Object.entries(e.params ?? {})) caminho = caminho.replace(`:${k}`, encodeURIComponent(v));
   const qs = new URLSearchParams(e.query ?? {}).toString();
   const cab: Record<string, string> = { ...(e.cabecalhos ?? {}) };
-  let body: string | Uint8Array | undefined;
+  let body: string | Blob | undefined;
   if (r.binario) {
-    body = new Uint8Array(Number(cab['content-length'] ?? 16));
+    body = new Blob([new Uint8Array(Number(cab['content-length'] ?? 16))]);
     delete cab['content-length'];
   } else if (e.corpo !== undefined) {
     body = JSON.stringify(e.corpo);

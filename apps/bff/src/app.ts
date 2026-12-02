@@ -1,0 +1,91 @@
+/**
+ * App Hono único do BFF. Sem módulos do Node: roda nos testes (Node) e vira _worker.js no Pages.
+ * Adaptadores (IP confiável, ambiente) entram por parâmetro; o do Node fica em ./node.
+ */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { ContagensTick, Saude, montarErro, statusDoCodigo, type CodigoErro } from '@balcao/shared/contratos';
+import { lerConfig, type Config, type Env } from './config.ts';
+import { ErroApi, respostaErro } from './erros.ts';
+import { verificarAssinatura } from './interno.ts';
+import { protecoesDeEscrita } from './protecoes.ts';
+import { corpoValidado } from './validar.ts';
+import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
+import { ipHmac } from './ip.ts';
+
+export interface OpcoesApp {
+  /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
+  ipConfiavel: IpConfiavel;
+  /** De onde vêm as variáveis. Padrão: bindings do Worker (c.env). O adaptador do Node passa as suas. */
+  lerEnv?: (c: Contexto) => Env | undefined;
+  agora?: () => number;
+  nonces?: ArmazemNonces;
+  resolverSessao?: ResolvedorSessao;
+  /** Rotas extras (só os testes usam). */
+  rotasExtras?: (app: Hono<{ Bindings: Env; Variables: Variaveis }>, apoio: { ipHmac: (c: Contexto) => Promise<string> }) => void;
+}
+
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+function cabecalhos(res: Response, caminho: string): void {
+  const h = res.headers;
+  h.set('Content-Security-Policy', CSP);
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('X-Frame-Options', 'DENY');
+  h.set('Referrer-Policy', 'no-referrer');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  h.set('Strict-Transport-Security', 'max-age=31536000');
+  if (caminho === '/api' || caminho.startsWith('/api/')) h.set('Cache-Control', 'no-store');
+  // A40: mesma origem. Nenhuma resposta (nem erro ou OPTIONS) leva Access-Control-*.
+  for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('access-control-')) h.delete(k);
+}
+
+export function criarApp(op: OpcoesApp) {
+  const agora = op.agora ?? Date.now;
+  const lerEnv = op.lerEnv ?? ((c: Contexto) => c.env);
+  const app = new Hono<{ Bindings: Env; Variables: Variaveis }>({ strict: false });
+
+  app.use('*', async (c, next) => {
+    c.set('reqId', crypto.randomUUID());
+    try {
+      const cfg = lerConfig(lerEnv(c));
+      if (!cfg.ok) {
+        // Falha fechada: nada além do envelope. O motivo não sai (nem vai para o log com valores).
+        c.res = respostaErro(c, 'INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
+      } else {
+        c.set('config', cfg.config as Config);
+        await protecoesDeEscrita(c);
+        await next();
+      }
+    } catch (e) {
+      c.res = tratarErro(c, e);
+    }
+    cabecalhos(c.res, c.req.path);
+  });
+
+  const tratarErro = (c: Contexto, e: unknown): Response =>
+    e instanceof ErroApi ? respostaErro(c, e.codigo, e.message, e.campos) : respostaErro(c, 'ERRO_INTERNO', 'Erro interno.');
+  app.onError((e, c) => tratarErro(c as Contexto, e));
+  app.notFound((c) => respostaErro(c as Contexto, 'NAO_ENCONTRADO', 'Não encontramos o que você procura.'));
+
+  app.get('/api/saude', (c) => c.json(Saude.parse({ estado: 'ok', versao: c.get('config').versao })));
+
+  app.post('/api/interno/tick', async (c) => {
+    await verificarAssinatura(c, c.get('config').tickHmac, agora(), op.nonces);
+    const { lote } = corpoValidado(c, z.strictObject({ lote: z.number().int().min(1).max(5) }));
+    void lote; // sem efeito de negócio em L1g
+    return c.json(ContagensTick.parse({ contagens: { processados: 0 } }));
+  });
+
+  op.rotasExtras?.(app, {
+    ipHmac: async (c) => {
+      const ip = op.ipConfiavel(c);
+      return ipHmac(ip ?? 'desconhecido', c.get('config').limiteHmacChave);
+    }
+  });
+  return app;
+}
+
+export type { CodigoErro };
+export { montarErro, statusDoCodigo };

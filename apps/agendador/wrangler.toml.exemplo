@@ -1,0 +1,13 @@
+# Exemplo. NÃO é publicado por nenhum script do repositório (renomear só no L9, com autorização do CTO).
+# Segredos (TICK_HMAC) e BFF_URL entram pelo painel ou por `wrangler secret`, nunca neste arquivo.
+name = "balcao-agendador"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Sem rota pública: nem workers.dev nem pré-visualização.
+workers_dev = false
+preview_urls = false
+
+# Cron DESLIGADO neste lote. Ligar só em L6B/L9:
+# [triggers]
+# crons = ["* * * * *"]
