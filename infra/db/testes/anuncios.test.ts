@@ -75,7 +75,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130']);
   const l = await abrirLogins(adm, banco, 'service_role', 40);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -478,7 +478,9 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
     const op = { contestacao_procedente: true, checklist_ok: true };
     const ver = async (): Promise<number> => (await estadoDe(a.id)).versao;
     expect((await T(a.id, 'ativo', 'moderador', m1.id, await ver(), op)).corpo.codigo).toBe('ESPERA_24H');
+    await adm.query('BEGIN'); await adm.query(`ALTER TABLE balcao.decisao DISABLE TRIGGER decisao_imutavel`);   // a decisão é imutável (0130); só o preparo do cenário mexe na data
     await adm.query(`UPDATE balcao.decisao SET em = now() - interval '25 hours' WHERE alvo_id = $1`, [a.id]);
+    await adm.query(`ALTER TABLE balcao.decisao ENABLE TRIGGER decisao_imutavel`); await adm.query('COMMIT');
     expect((await T(a.id, 'ativo', 'moderador', m1.id, await ver(), op)).corpo.codigo).toBe('JUSTIFICATIVA_OBRIGATORIA');
     const m2 = await mkConta(); await mkPapel(m2, 'moderador');
     expect((await T(a.id, 'ativo', 'moderador', m1.id, await ver(), { ...op, justificativa_nova: true })).corpo.codigo).toBe('MODERADOR_DIFERENTE_OBRIGATORIO');

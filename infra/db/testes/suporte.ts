@@ -127,14 +127,14 @@ export async function instantaneo(c: pg.Client): Promise<Record<string, unknown>
     membros: await q(`SELECT r.rolname AS papel, m.rolname AS membro, g.rolname AS concedente, a.admin_option, a.inherit_option, a.set_option
       FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member JOIN pg_roles g ON g.oid = a.grantor
       WHERE r.rolname !~ '^pg_' ORDER BY 1, 2, 3`),
-    schemas: await q(`SELECT nspname, pg_get_userbyid(nspowner) AS dono, nspacl::text FROM pg_namespace WHERE nspname IN ${ESQ} ORDER BY 1`),
-    relacoes: await q(`SELECT n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner) AS dono, c.relacl::text, c.relrowsecurity, c.relforcerowsecurity
+    schemas: await q(`SELECT nspname, pg_get_userbyid(nspowner) AS dono, (SELECT array_agg(i::text ORDER BY i::text) FROM unnest(nspacl) i)::text FROM pg_namespace WHERE nspname IN ${ESQ} ORDER BY 1`),
+    relacoes: await q(`SELECT n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner) AS dono, (SELECT array_agg(i::text ORDER BY i::text) FROM unnest(c.relacl) i)::text, c.relrowsecurity, c.relforcerowsecurity
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ${ESQ} AND c.relkind IN ('r','p','S','v','m') AND ${NAO_EXT('pg_class', 'c')} ORDER BY 1, 2`),
-    colunas: await q(`SELECT c.relname, a.attname, a.attacl::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    colunas: await q(`SELECT c.relname, a.attname, (SELECT array_agg(i::text ORDER BY i::text) FROM unnest(a.attacl) i)::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname IN ${ESQ} AND a.attacl IS NOT NULL ORDER BY 1, 2`),
-    funcoes: await q(`SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) AS args, pg_get_userbyid(p.proowner) AS dono, p.proacl::text, p.prosecdef, p.proconfig
+    funcoes: await q(`SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) AS args, pg_get_userbyid(p.proowner) AS dono, (SELECT array_agg(i::text ORDER BY i::text) FROM unnest(p.proacl) i)::text, p.prosecdef, p.proconfig
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ${ESQ} AND ${NAO_EXT('pg_proc', 'p')} ORDER BY 1, 2, 3`),
-    padrao: await q(`SELECT pg_get_userbyid(defaclrole) AS dono, defaclnamespace::regnamespace::text AS esq, defaclobjtype, defaclacl::text FROM pg_default_acl ORDER BY 1, 2, 3`),
+    padrao: await q(`SELECT pg_get_userbyid(defaclrole) AS dono, defaclnamespace::regnamespace::text AS esq, defaclobjtype, (SELECT array_agg(i::text ORDER BY i::text) FROM unnest(defaclacl) i)::text FROM pg_default_acl ORDER BY 1, 2, 3`),
     banco: await q(`SELECT pg_get_userbyid(datdba) AS dono, datacl::text FROM pg_database WHERE datname = current_database()`),
     politicas: await q(`SELECT schemaname, tablename, policyname, roles::text FROM pg_policies WHERE schemaname IN ${ESQ} ORDER BY 1, 2, 3`),
     historico: await q(`SELECT nome, checksum, aplicada_em, aplicada_por FROM interno.historico_migracao ORDER BY 1`),
@@ -176,7 +176,7 @@ export async function violacoes(c: pg.Client): Promise<string[]> {
   for (const r of rels) {
     for (const p of todos) {
       const doBalcao = r.esq === 'balcao';
-      if (doBalcao && p === r.dono && (p === 'balcao_app' || p === 'balcao_contato')) continue; // dono (balcao_contato só da conta_email)
+      if (doBalcao && p === r.dono && (p === 'balcao_app' || p === 'balcao_contato' || p === 'balcao_auditor')) continue; // dono (balcao_contato só da conta_email)
       if (p === 'balcao_leitura' && ['balcao.anuncio', 'balcao.item', 'balcao.foto'].includes(r.rel)) continue; // leitura pública: colunas e linhas conferidas em anuncios.test.ts
       const soLeitura = doBalcao && p === 'balcao_backup' && r.kind !== 'S';
       const acessos = soLeitura ? 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER' : ACESSOS_TABELA;

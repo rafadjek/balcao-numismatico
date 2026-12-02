@@ -185,6 +185,16 @@ END $f$;
 DROP TRIGGER IF EXISTS decisao_ciclo ON balcao.decisao;
 CREATE TRIGGER decisao_ciclo AFTER INSERT ON balcao.decisao FOR EACH ROW EXECUTE FUNCTION interno.tg_decisao_ciclo();
 
+-- As FKs de contestacao e sancao para decisao travam a linha referenciada (FOR KEY SHARE), o que exige UPDATE em ao menos uma
+-- coluna. Para a decisão continuar imutável, o UPDATE de verdade é barrado por gatilho (o bloqueio de linha não o dispara).
+CREATE OR REPLACE FUNCTION interno.tg_decisao_imutavel()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS
+$f$ BEGIN RAISE EXCEPTION 'decisão não pode ser alterada' USING ERRCODE = 'restrict_violation'; RETURN NULL; END $f$;
+GRANT TRIGGER ON TABLE balcao.decisao TO balcao_app;
+DROP TRIGGER IF EXISTS decisao_imutavel ON balcao.decisao;
+CREATE TRIGGER decisao_imutavel BEFORE UPDATE ON balcao.decisao FOR EACH ROW EXECUTE FUNCTION interno.tg_decisao_imutavel();
+GRANT UPDATE (revisao_unica) ON TABLE balcao.decisao TO balcao_app;
+
 DO $$
 DECLARE t text;
 BEGIN
@@ -211,7 +221,7 @@ RESET ROLE;
 SET LOCAL ROLE balcao_auditor;
 
 CREATE TABLE IF NOT EXISTS balcao.auditoria (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),   -- sem sequência: uma sequência do dono auditor travaria os REVOKE ALL ON ALL SEQUENCES das migrações antigas
   ator_id uuid,
   ator_tipo text NOT NULL CHECK (ator_tipo IN ('usuario','moderador','admin','sistema','script')),
   acao text NOT NULL CHECK (acao ~ '^[a-z_.]{2,60}$'),
@@ -266,10 +276,10 @@ CREATE POLICY backup_sel ON balcao.auditoria FOR SELECT TO balcao_backup USING (
 -- Insere uma linha. Só campos permitidos em antes/depois (sem e-mail, telefone, IP nem texto livre): chaves da lista e valores
 -- escalares curtos e simples. Chamada pelas funções de moderação, na MESMA transação da ação.
 CREATE OR REPLACE FUNCTION interno.auditar(p_ator uuid, p_ator_tipo text, p_acao text, p_alvo_tipo text, p_alvo uuid, p_antes jsonb, p_depois jsonb, p_req text)
-RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
 DECLARE
-  v_id bigint; k text; v jsonb; r jsonb; v_lado jsonb; i integer;
+  v_id uuid; k text; v jsonb; r jsonb; v_lado jsonb; i integer;
   c_chaves text[] := ARRAY['estado','versao','motivo','acao','papel','origem','revisao_unica','resultado','tipo','fim','ciclo','contagem','decisao_id','conta_id','concedido','moderador_unico'];
   v_out jsonb[] := ARRAY['{}'::jsonb, '{}'::jsonb];
 BEGIN
@@ -296,23 +306,23 @@ BEGIN
 END $f$;
 
 -- Leitura paginada (mais novo primeiro) para o painel do admin.
-CREATE OR REPLACE FUNCTION interno.auditoria_ler(p_limite integer, p_antes bigint, p_ator uuid, p_acao text, p_alvo_tipo text, p_de timestamptz, p_ate timestamptz)
+CREATE OR REPLACE FUNCTION interno.auditoria_ler(p_limite integer, p_antes_em timestamptz, p_antes_id uuid, p_ator uuid, p_acao text, p_alvo_tipo text, p_de timestamptz, p_ate timestamptz)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_itens jsonb; v_prox bigint; v_cnt integer; v_lim integer := LEAST(GREATEST(COALESCE(p_limite, 20), 1), 50);
+DECLARE v_itens jsonb; v_prox text; v_cnt integer; v_lim integer := LEAST(GREATEST(COALESCE(p_limite, 20), 1), 50);
 BEGIN
   WITH x AS (
     SELECT * FROM balcao.auditoria a
-     WHERE (p_antes IS NULL OR a.id < p_antes) AND (p_ator IS NULL OR a.ator_id = p_ator) AND (p_acao IS NULL OR a.acao = p_acao)
+     WHERE (p_antes_em IS NULL OR (a.em, a.id) < (p_antes_em, p_antes_id)) AND (p_ator IS NULL OR a.ator_id = p_ator) AND (p_acao IS NULL OR a.acao = p_acao)
        AND (p_alvo_tipo IS NULL OR a.alvo_tipo = p_alvo_tipo) AND (p_de IS NULL OR a.em >= p_de) AND (p_ate IS NULL OR a.em <= p_ate)
-     ORDER BY a.id DESC LIMIT v_lim + 1),
-  n AS (SELECT x.*, pg_catalog.row_number() OVER (ORDER BY x.id DESC) AS rn FROM x)
+     ORDER BY a.em DESC, a.id DESC LIMIT v_lim + 1),
+  n AS (SELECT x.*, pg_catalog.row_number() OVER (ORDER BY x.em DESC, x.id DESC) AS rn FROM x)
   SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', n.id, 'em', pg_catalog.to_char(n.em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-           'ator_id', n.ator_id, 'ator_tipo', n.ator_tipo, 'acao', n.acao, 'alvo_tipo', n.alvo_tipo, 'alvo_id', n.alvo_id, 'antes', n.antes, 'depois', n.depois) ORDER BY n.id DESC)
+           'ator_id', n.ator_id, 'ator_tipo', n.ator_tipo, 'acao', n.acao, 'alvo_tipo', n.alvo_tipo, 'alvo_id', n.alvo_id, 'antes', n.antes, 'depois', n.depois) ORDER BY n.rn)
            FILTER (WHERE n.rn <= v_lim), '[]'::jsonb),
-         pg_catalog.max(n.id) FILTER (WHERE n.rn = v_lim), pg_catalog.count(*)::integer
+         pg_catalog.max(pg_catalog.to_char(n.em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '|' || n.id::text) FILTER (WHERE n.rn = v_lim), pg_catalog.count(*)::integer
     INTO v_itens, v_prox, v_cnt FROM n;
-  RETURN pg_catalog.jsonb_build_object('itens', v_itens, 'proximo', CASE WHEN v_cnt > v_lim THEN v_prox ELSE NULL END);
+  RETURN pg_catalog.jsonb_build_object('itens', v_itens, 'proximo_cursor', CASE WHEN v_cnt > v_lim THEN v_prox ELSE NULL END);
 END $f$;
 
 -- Expurgo FIXO (sem parâmetros): só linhas já vencidas (o gatilho confere de novo). Em lotes de 1000.
@@ -328,12 +338,12 @@ END $f$;
 
 REVOKE TRIGGER ON TABLE balcao.auditoria FROM balcao_auditor;
 REVOKE ALL ON FUNCTION interno.auditar(uuid, text, text, text, uuid, jsonb, jsonb, text) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION interno.auditoria_ler(integer, bigint, uuid, text, text, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION interno.auditoria_ler(integer, timestamptz, uuid, uuid, text, text, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION interno.auditoria_expurgar() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION interno.tg_auditoria_atualizar() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION interno.tg_auditoria_apagar() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION interno.auditar(uuid, text, text, text, uuid, jsonb, jsonb, text) TO balcao_app;
-GRANT EXECUTE ON FUNCTION interno.auditoria_ler(integer, bigint, uuid, text, text, timestamptz, timestamptz) TO balcao_app;
+GRANT EXECUTE ON FUNCTION interno.auditoria_ler(integer, timestamptz, uuid, uuid, text, text, timestamptz, timestamptz) TO balcao_app;
 GRANT EXECUTE ON FUNCTION interno.auditoria_expurgar() TO balcao_app;
 
 RESET ROLE;
@@ -729,13 +739,13 @@ END $f$;
 CREATE OR REPLACE FUNCTION api.auditoria_listar(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_adm uuid; v_e jsonb; v_pap jsonb; v_de timestamptz; v_ate timestamptz; v_lim integer; v_antes bigint;
+DECLARE v_adm uuid; v_e jsonb; v_pap jsonb; v_de timestamptz; v_ate timestamptz; v_lim integer; v_cur jsonb;
 BEGIN
   SELECT * INTO v_adm, v_e, v_pap FROM interno.porta(p_sessao_hash, p_ctx, p_dados, 'administrar', false);
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
-  IF NOT interno.chaves_ok(p_dados, ARRAY['limite','antes','ator_id','acao','alvo_tipo','de','ate'])
+  IF NOT interno.chaves_ok(p_dados, ARRAY['limite','cursor','ator_id','acao','alvo_tipo','de','ate'])
      OR (p_dados ? 'limite' AND NOT interno.num_ok(p_dados -> 'limite', 1, 50, true))
-     OR (p_dados ? 'antes' AND NOT interno.num_ok(p_dados -> 'antes', 1, 9000000000000000, true))
+     OR (p_dados ? 'cursor' AND interno.cursor_ler(p_dados ->> 'cursor') IS NULL)
      OR (p_dados ? 'ator_id' AND interno.uuid_ou_nulo(p_dados ->> 'ator_id') IS NULL)
      OR (p_dados ? 'acao' AND (p_dados ->> 'acao') !~ '^[a-z_.]{2,60}$') OR (p_dados ? 'alvo_tipo' AND (p_dados ->> 'alvo_tipo') !~ '^[a-z_]{2,40}$') THEN
     RETURN interno.erro(400, 'VALIDACAO');
@@ -743,8 +753,8 @@ BEGIN
   BEGIN
     v_de := (p_dados ->> 'de')::timestamptz; v_ate := (p_dados ->> 'ate')::timestamptz;
   EXCEPTION WHEN OTHERS THEN RETURN interno.erro(400, 'VALIDACAO'); END;
-  v_lim := (p_dados ->> 'limite')::integer; v_antes := (p_dados ->> 'antes')::bigint;
-  RETURN interno.resp(200, interno.auditoria_ler(v_lim, v_antes, (p_dados ->> 'ator_id')::uuid, p_dados ->> 'acao', p_dados ->> 'alvo_tipo', v_de, v_ate));
+  v_lim := (p_dados ->> 'limite')::integer; v_cur := interno.cursor_ler(p_dados ->> 'cursor');
+  RETURN interno.resp(200, interno.auditoria_ler(v_lim, (v_cur ->> 'ts')::timestamptz, (v_cur ->> 'id')::uuid, (p_dados ->> 'ator_id')::uuid, p_dados ->> 'acao', p_dados ->> 'alvo_tipo', v_de, v_ate));
 END $f$;
 
 -- ---------------------------------------------------------------------------
