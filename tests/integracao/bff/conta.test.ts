@@ -210,6 +210,7 @@ describe('troca de e-mail', () => {
     const conf = await http(B.url, 'POST', '/api/auth/confirmar', { ip: novoIp(), corpo: { token_hash: th, tipo: 'troca_email' } });
     expect(conf.status).toBe(200);
     expect(cookieDe(conf)).toBeNull(); // nenhuma sessão restrita
+    expect(conf.json).toEqual({ escopo: 'troca_email', confirmado: true }); // contrato v2: saída própria e neutra
     expect((await get(s, '/api/conta')).json.email).toBe(novo);
     expect((await a.q<{ email_hmac: string }>(`SELECT email_hmac FROM balcao.conta WHERE id = $1`, [s.id]))[0]?.email_hmac).toMatch(/^[0-9a-f]{64}$/);
     expect((await entrar(A, s.email)).r.status).toBe(401); // e-mail antigo

@@ -11,7 +11,7 @@ import {
 } from './base';
 
 export const Estado = z.enum(ESTADOS);
-export const TipoPeca = z.enum(['moeda', 'cedula', 'selo']);
+export const TipoPeca = z.enum(['moeda', 'cedula', 'selo', 'medalha', 'outro']);
 export const Categoria = z.enum(['peca_avulsa', 'lote_colecao', 'lote']);
 export const Conservacao = z.enum(['FDC', 'SOB', 'MBC', 'BC', 'R']);
 export const PapelFoto = z.enum(['anverso', 'reverso', 'detalhe']);
@@ -46,6 +46,7 @@ export const CartaoAnuncio = z.strictObject({
 });
 export const ListaAnuncios = pagina(CartaoAnuncio);
 export const DetalheAnuncioPublico = CartaoAnuncio.extend({
+  id: Id,
   descricao: z.string().max(2000),
   quantidade: z.number().int().positive(),
   campos_dominio: CamposDominio,
@@ -75,7 +76,7 @@ const CampoTipo = z.strictObject({
   opcoes: z.array(z.string().min(1).max(60)).max(40).optional()
 });
 export const TiposPeca = z.strictObject({
-  tipos: z.array(z.strictObject({ tipo: TipoPeca, rotulo: z.string().max(40), fotos_minimas: z.number().int().min(0).max(8), campos: z.array(CampoTipo).max(40) })).max(3)
+  tipos: z.array(z.strictObject({ tipo: TipoPeca, rotulo: z.string().max(40), fotos_minimas: z.number().int().min(0).max(8), campos: z.array(CampoTipo).max(40) })).max(5)
 });
 export const TipoTexto = z.enum(['termos', 'privacidade', 'regras', 'como-funciona', 'itens-proibidos']);
 export const TextoVigente = z.strictObject({
@@ -120,6 +121,14 @@ export const NegocioPendenteRevisao = z.strictObject({
   revisao: z.strictObject({ nome: z.string().max(60).nullable(), uf: Uf.nullable() }),
   versoes_vigentes: z.strictObject({ termos: VersaoTexto, privacidade: VersaoTexto })
 });
+/** v2: saída própria de POST /auth/confirmar com tipo=troca_email. Neutra: não abre sessão nem devolve e-mail. */
+export const TrocaEmailConfirmada = z.strictObject({ escopo: z.literal('troca_email'), confirmado: z.literal(true) });
+/** União discriminada por `escopo`: cadastro/recuperação (revisão) ou troca de e-mail. */
+export const ConfirmacaoLink = z.discriminatedUnion('escopo', [
+  NegocioPendenteRevisao.extend({ escopo: z.literal('cadastro') }),
+  NegocioPendenteRevisao.extend({ escopo: z.literal('recuperacao') }),
+  TrocaEmailConfirmada
+]);
 export const ReautenticacaoOk = z.strictObject({ reautenticado_ate: Instante, csrf: z.string().min(20).max(200) });
 export const ContatoRevelado = z.strictObject({ telefone: Telefone, link_externo: z.string().url().max(300) });
 

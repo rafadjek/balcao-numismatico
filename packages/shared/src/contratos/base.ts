@@ -1,5 +1,5 @@
 /**
- * Contratos v1 (plano seção 10, L1f). Zod 4, objetos estritos: campo extra é recusado
+ * Contratos v2 (plano seção 10, L1f; v2 = medalha/outro, id no detalhe público, filtro por vendedor, saída da troca de e-mail). Zod 4, objetos estritos: campo extra é recusado
  * em entradas e saídas. Código puro: sem módulos do Node, roda no navegador e no Worker.
  * Limites de login, reautenticação e e-mail (A03, seção 9) NÃO entram aqui: o contrato só
  * mostra o 429 genérico com `tentar_em`.
@@ -9,7 +9,7 @@ import type { CodigoRecusa } from '../dominio';
 import { PRECO_MINIMO_CENTAVOS } from '../formatos';
 import { validarTextoPublico } from '../texto';
 
-export const CONTRATO_VERSAO = 1;
+export const CONTRATO_VERSAO = 2;
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',

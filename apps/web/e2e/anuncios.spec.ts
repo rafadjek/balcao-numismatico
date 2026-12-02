@@ -87,6 +87,7 @@ function svgPeca(lado: string, cor: string) {
 
 const DETALHE = (extra: Record<string, unknown> = {}) => ({
   ...cartao(0, { titulo: 'Moeda de 1000 réis de 1925, prata', codigo: '#NUM-1234' }),
+  id: 'a0000000-0000-4000-8000-000000000020', // contrato v2
   descricao: 'Moeda com pátina natural e leves marcas de uso.\nEnvio combinado entre as partes.',
   quantidade: 1,
   campos_dominio: { pais: 'Brasil', periodo: 'República', denominacao: '1000 réis', ano: 1925, material: 'prata', conservacao: 'MBC', peso: 9, diametro: 28 },

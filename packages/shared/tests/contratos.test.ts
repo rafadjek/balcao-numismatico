@@ -5,14 +5,14 @@ import type { ZodType } from 'zod';
 import {
   CODIGOS_DOMINIO, CODIGOS_ERRO, CONTRATO_VERSAO, EnvelopeErro, MENSAGEM_REAUTENTICACAO_INCOMPLETA,
   PrecoFormatado, ROTAS_M1, ROTAS_M2_M4, Sessao, errosDaRota, montarErro, statusDaRota, statusDoCodigo,
-  CartaoAnuncio, PerfilPublico, DetalheAnuncioPublico, Suspensao, casarCaminho, type Rota
+  CartaoAnuncio, TipoPeca, PerfilPublico, DetalheAnuncioPublico, Suspensao, casarCaminho, type Rota
 } from '../src/contratos';
 import { validarTransicao } from '../src/dominio';
 import { detectarContato } from '../src/texto';
 import { formatarPreco } from '../src/formatos';
 
 interface Exemplo { entrada: Record<string, unknown>; status: number; saida?: unknown; codigo?: string }
-interface Fixtures { contrato_versao: number; rotas: Record<string, { valido: Exemplo; invalido: Exemplo }> }
+interface Fixtures { contrato_versao: number; rotas: Record<string, { valido: Exemplo; invalido: Exemplo; alternativas?: Exemplo[]; invalido_extra?: Exemplo[] }> }
 const RAIZ = join(__dirname, '..', '..', '..');
 const fx: Fixtures = JSON.parse(readFileSync(join(RAIZ, 'tests', 'fixtures', 'contrato', 'm1.json'), 'utf8'));
 
@@ -54,9 +54,9 @@ function comExtra(raiz: unknown, caminho: (string | number)[]): unknown {
   return copia;
 }
 
-describe('contratos v1: estrutura', () => {
-  it('versão 1 e fixtures da mesma versão', () => {
-    expect(CONTRATO_VERSAO).toBe(1);
+describe('contratos v2: estrutura', () => {
+  it('versão 2 e fixtures da mesma versão', () => {
+    expect(CONTRATO_VERSAO).toBe(2);
     expect(fx.contrato_versao).toBe(CONTRATO_VERSAO);
   });
   it('rotas do M1 com id único, e cada uma com exemplo válido e inválido', () => {
@@ -96,7 +96,7 @@ describe('contratos v1: estrutura', () => {
   });
 });
 
-describe('contratos v1: exemplo válido e inválido de cada rota do M1', () => {
+describe('contratos v2: exemplo válido e inválido de cada rota do M1', () => {
   for (const r of ROTAS_M1) {
     it(r.id, () => {
       const e = fx.rotas[r.id]!;
@@ -112,7 +112,68 @@ describe('contratos v1: exemplo válido e inválido de cada rota do M1', () => {
   }
 });
 
-describe('contratos v1: campo extra recusado em toda entrada e toda saída', () => {
+describe('contratos v2: alternativas válidas e inválidas extras das rotas alteradas', () => {
+  const comAlt = ROTAS_M1.filter((r) => fx.rotas[r.id]!.alternativas || fx.rotas[r.id]!.invalido_extra);
+  it('as rotas alteradas na v2 têm alternativas', () => {
+    expect(comAlt.map((r) => r.id).sort()).toEqual(['GET /anuncios', 'POST /auth/confirmar']);
+  });
+  for (const r of comAlt) {
+    it(r.id, () => {
+      for (const e of fx.rotas[r.id]!.alternativas ?? []) {
+        expect(falhas(r, e.entrada), 'entrada').toEqual([]);
+        const p = r.saidas[e.status]!.safeParse(e.saida ?? null);
+        expect(p.success, p.success ? '' : JSON.stringify(p.error.issues)).toBe(true);
+        for (const c of caminhosDeObjeto(e.saida)) expect(r.saidas[e.status]!.safeParse(comExtra(e.saida, c)).success, `extra em ${c.join('.') || 'raiz'}`).toBe(false);
+      }
+      for (const e of fx.rotas[r.id]!.invalido_extra ?? []) expect(falhas(r, e.entrada).length).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe('contratos v2: medalha/outro, id no detalhe, filtro por vendedor, troca de e-mail', () => {
+  const rota = (id: string) => ROTAS_M1.find((r) => r.id === id)!;
+  it('TipoPeca aceita medalha e outro, recusa o resto, em busca, anúncio do dono e catálogo', () => {
+    for (const t of ['moeda', 'cedula', 'selo', 'medalha', 'outro']) {
+      expect(TipoPeca.safeParse(t).success, t).toBe(true);
+      expect(rota('GET /anuncios').entrada.query!.safeParse({ tipo: t }).success, t).toBe(true);
+    }
+    for (const t of ['outros', 'jeton', '']) expect(TipoPeca.safeParse(t).success, t).toBe(false);
+    const base = fx.rotas['POST /meus-anuncios']!.valido.entrada.corpo as Record<string, unknown>;
+    for (const t of ['medalha', 'outro']) expect(rota('POST /meus-anuncios').entrada.corpo!.safeParse({ ...base, tipo: t }).success, t).toBe(true);
+    const cat = fx.rotas['GET /tipos-peca']!.valido.saida as { tipos: { tipo: string; fotos_minimas: number }[] };
+    expect(cat.tipos.map((t) => t.tipo)).toEqual(['moeda', 'medalha', 'outro']);
+    expect(cat.tipos.every((t) => t.fotos_minimas === 2)).toBe(true); // R4 + banco 0120: anverso e reverso
+  });
+  it('detalhe público tem id (UUID) e o cartão da lista continua sem id', () => {
+    const det = fx.rotas['GET /anuncios/:codigo']!.valido.saida as Record<string, unknown>;
+    expect(DetalheAnuncioPublico.safeParse(det).success).toBe(true);
+    const semId = Object.fromEntries(Object.entries(det).filter(([k]) => k !== 'id'));
+    expect(DetalheAnuncioPublico.safeParse(semId).success).toBe(false);
+    expect(DetalheAnuncioPublico.safeParse({ ...det, id: 'nao-uuid' }).success).toBe(false);
+    const item = (fx.rotas['GET /anuncios']!.valido.saida as { itens: object[] }).itens[0]!;
+    expect(CartaoAnuncio.safeParse({ ...item, id: det.id }).success).toBe(false);
+  });
+  it('filtro por vendedor: só UUID, opcional, junto com os demais', () => {
+    const q = rota('GET /anuncios').entrada.query!;
+    expect(q.safeParse({ vendedor: 'a0000000-0000-4000-8000-000000000002' }).success).toBe(true);
+    expect(q.safeParse({}).success).toBe(true);
+    expect(q.safeParse({ vendedor: 'maria@exemplo.com' }).success).toBe(false);
+    expect(q.safeParse({ vendedor: '11 98765-4321' }).success).toBe(false);
+  });
+  it('confirmação de link: saída própria da troca de e-mail, neutra e estrita', () => {
+    const saida = rota('POST /auth/confirmar').saidas[200]!;
+    expect(saida.safeParse({ escopo: 'troca_email', confirmado: true }).success).toBe(true);
+    expect(saida.safeParse({ escopo: 'troca_email', confirmado: false }).success).toBe(false);
+    expect(saida.safeParse({ escopo: 'troca_email', confirmado: true, email: 'a@b.com' }).success).toBe(false);
+    expect(saida.safeParse({ escopo: 'troca_email' }).success).toBe(false);
+    const rev = fx.rotas['POST /auth/confirmar']!.valido.saida as Record<string, unknown>;
+    expect(saida.safeParse({ ...rev, confirmado: true }).success).toBe(false);
+    expect(saida.safeParse({ ...rev, escopo: 'qualquer' }).success).toBe(false);
+    expect(JSON.stringify(fx.rotas['POST /auth/confirmar']!.alternativas)).not.toMatch(/vencid/);
+  });
+});
+
+describe('contratos v2: campo extra recusado em toda entrada e toda saída', () => {
   for (const r of ROTAS_M1) {
     it(r.id, () => {
       const e = fx.rotas[r.id]!.valido;
@@ -141,7 +202,7 @@ describe('contratos v1: campo extra recusado em toda entrada e toda saída', () 
   });
 });
 
-describe('contratos v1: erros', () => {
+describe('contratos v2: erros', () => {
   it('códigos de dominio/estados.ts têm o mesmo HTTP do domínio', () => {
     const ator = (papel: 'dono' | 'moderador' | 'admin' | 'sistema', id?: string) => ({ papel, id });
     const casos: [string, ReturnType<typeof validarTransicao>][] = [
@@ -209,7 +270,7 @@ function varreduraContato(saidas: unknown[]): string[] {
 
 describe('equivalente do teste 7 do MVP: nenhum contato no conteúdo público', () => {
   const publicas = ROTAS_M1.filter((r) => r.publica);
-  const exemplosPublicos = publicas.map((r) => fx.rotas[r.id]!.valido.saida);
+  const exemplosPublicos = publicas.flatMap((r) => [fx.rotas[r.id]!.valido.saida, ...(fx.rotas[r.id]!.alternativas ?? []).map((a) => a.saida)]);
   it('há rotas públicas de lista, detalhe, perfil e mídia', () => {
     expect(publicas.map((r) => r.id)).toEqual(expect.arrayContaining(['GET /anuncios', 'GET /anuncios/:codigo', 'GET /perfis/:id', 'GET /midia/urls']));
   });

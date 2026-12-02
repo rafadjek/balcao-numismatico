@@ -5,7 +5,7 @@ import { executar } from '../../../scripts/migrar-nucleo.ts';
 import {
   DIAS_PARA_DESFAZER_VENDA, ESTADOS, HORAS_MODERADOR_UNICO, LIMITE_ANUNCIOS_PADRAO, TRANSICOES_PERMITIDAS, validarTransicao,
   type Ator, type ContextoTransicao, type Estado, type OrigemPausa, type PapelAtor,
-} from '../../../packages/shared/src/dominio/estados.ts';
+} from '@balcao/shared/dominio';
 import { abrirLogins, comoPapel, conectarAdmin, conectarMigrador, descartarBancos, novoBanco, violacoes } from './suporte.ts';
 
 /** L3B1a: banco dos anúncios (0120). Banco real, conexões reais do BFF (service_role), relógio mexido reescrevendo datas. */
@@ -453,7 +453,7 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
       return { id, versao: 1 };
     };
     for (let i = 0; i < 25; i++) { const x = await clonar(); await adm.query(`UPDATE balcao.anuncio SET estado = 'pendente', enviado_em = now() WHERE id = $1`, [x.id]); }
-    const drafts = []; for (let i = 0; i < 30; i++) drafts.push(await clonar());
+    const drafts: Array<{ id: string; versao: number }> = []; for (let i = 0; i < 30; i++) drafts.push(await clonar());
     const rs = await Promise.all(drafts.map((d, i) => rpc(bff[i % 40] as pg.Client, 'anuncio_acao', dono.hash, { id: d.id, acao: 'enviar', versao: d.versao })));
     expect(rs.filter((r) => r.status === 200)).toHaveLength(5);
     expect(rs.filter((r) => r.status === 409 && r.corpo.codigo === 'LIMITE_ANUNCIOS')).toHaveLength(25);

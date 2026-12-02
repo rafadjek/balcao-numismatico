@@ -1,5 +1,5 @@
 {
- "contrato_versao": 1,
+ "contrato_versao": 2,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -124,7 +124,55 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "corpo": {
+       "token_hash": "abcdef0123456789abcdef",
+       "tipo": "troca_email"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "escopo": "troca_email",
+      "confirmado": true
+     }
+    },
+    {
+     "entrada": {
+      "corpo": {
+       "token_hash": "abcdef0123456789abcdef",
+       "tipo": "recuperacao"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "escopo": "recuperacao",
+      "expira_em": "2026-12-01T15:00:00Z",
+      "revisao": {
+       "nome": null,
+       "uf": null
+      },
+      "versoes_vigentes": {
+       "termos": "2026-12-01",
+       "privacidade": "2026-12-01"
+      }
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "corpo": {
+       "token_hash": "abcdef0123456789abcdef",
+       "tipo": "outro"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "POST /auth/concluir": {
    "valido": {
@@ -505,7 +553,8 @@
       "uf": "RS",
       "preco_min": "100",
       "preco_max": "20000",
-      "limite": "12"
+      "limite": "12",
+      "vendedor": "a0000000-0000-4000-8000-000000000002"
      }
     },
     "status": 200,
@@ -546,7 +595,42 @@
     },
     "status": 400,
     "codigo": "VALIDACAO"
-   }
+   },
+   "alternativas": [
+    {
+     "entrada": {
+      "query": {
+       "tipo": "medalha",
+       "vendedor": "a0000000-0000-4000-8000-000000000002"
+      }
+     },
+     "status": 200,
+     "saida": {
+      "itens": [],
+      "proximo_cursor": null
+     }
+    }
+   ],
+   "invalido_extra": [
+    {
+     "entrada": {
+      "query": {
+       "vendedor": "nao-e-uuid"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    },
+    {
+     "entrada": {
+      "query": {
+       "tipo": "jetom"
+      }
+     },
+     "status": 400,
+     "codigo": "VALIDACAO"
+    }
+   ]
   },
   "GET /anuncios/:codigo": {
    "valido": {
@@ -557,6 +641,7 @@
     },
     "status": 200,
     "saida": {
+     "id": "a0000000-0000-4000-8000-000000000020",
      "codigo": "#NUM-1234",
      "titulo": "Moeda de 1000 réis de 1925, prata",
      "tipo": "moeda",
@@ -717,6 +802,30 @@
          ]
         }
        ]
+      },
+      {
+       "tipo": "medalha",
+       "rotulo": "Medalha",
+       "fotos_minimas": 2,
+       "campos": [
+        {
+         "chave": "material",
+         "rotulo": "Material",
+         "tipo": "lista",
+         "obrigatorio": true,
+         "opcoes": [
+          "prata",
+          "bronze",
+          "cobre"
+         ]
+        }
+       ]
+      },
+      {
+       "tipo": "outro",
+       "rotulo": "Outros",
+       "fotos_minimas": 2,
+       "campos": []
       }
      ]
     }

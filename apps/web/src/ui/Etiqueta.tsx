@@ -1,13 +1,13 @@
 import { formatarPreco } from '@balcao/shared/formatos';
 
-export type TipoPeca = 'moeda' | 'cedula' | 'selo' | 'medalha' | 'outros';
+export type TipoPeca = 'moeda' | 'cedula' | 'selo' | 'medalha' | 'outro';
 
 export const ROTULO_TIPO: Record<TipoPeca, string> = {
   moeda: 'Moeda',
   cedula: 'Cédula',
   selo: 'Selo',
   medalha: 'Medalha',
-  outros: 'Outros',
+  outro: 'Outros',
 };
 
 /** O tipo sempre vai por extenso: a cor sozinha nunca é a informação. */

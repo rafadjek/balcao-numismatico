@@ -91,6 +91,7 @@ const FiltrosBusca = z
     material: z.string().min(2).max(60).optional(),
     conservacao: S.Conservacao.optional(),
     uf: Uf.optional(),
+    vendedor: Id.optional(),
     preco_min: Inteiro(0, 1_000_000_000).optional(),
     preco_max: Inteiro(0, 1_000_000_000).optional(),
     cursor: Cursor.optional(),
@@ -119,7 +120,7 @@ export const ROTAS_M1: Rota[] = [
     nota: 'Resposta neutra 202 para qualquer e-mail'
   }),
   rota({
-    m: 'POST', p: '/auth/confirmar', papel: 'V', saidas: { 200: S.NegocioPendenteRevisao }, erros: ['LINK_INVALIDO', 'LIMITE_ATINGIDO'],
+    m: 'POST', p: '/auth/confirmar', papel: 'V', saidas: { 200: S.ConfirmacaoLink }, erros: ['LINK_INVALIDO', 'LIMITE_ATINGIDO'],
     corpo: z.strictObject({ token_hash: z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), tipo: z.enum(['convite', 'recuperacao', 'troca_email']) })
   }),
   rota({

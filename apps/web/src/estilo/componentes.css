@@ -361,7 +361,7 @@
   color: var(--sobre-cor);
 }
 .etiqueta--medalha,
-.etiqueta--outros {
+.etiqueta--outro {
   background: var(--amarelo);
   color: var(--tinta-etiqueta);
 }

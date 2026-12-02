@@ -79,7 +79,7 @@ export default function Vitrine() {
             codigo="#NUM-100000042"
             titulo="MoedacomnomemuitolongosemespacoparatestarsevazaocomapalavraÚnica1234567890abcdefghijklmnopqrstuvwxyz"
             foto={{ src: moeda, alt: 'Anverso, moeda de teste' }}
-            tipo="outros"
+            tipo="outro"
             precoCentavos={1234567}
             uf="SC"
             demonstracao
@@ -94,7 +94,7 @@ export default function Vitrine() {
           <EtiquetaTipo tipo="cedula" />
           <EtiquetaTipo tipo="selo" />
           <EtiquetaTipo tipo="medalha" />
-          <EtiquetaTipo tipo="outros" />
+          <EtiquetaTipo tipo="outro" />
           <EtiquetaReplica />
           <EtiquetaPreco centavos={123456} />
           <EtiquetaPreco centavos={null} />

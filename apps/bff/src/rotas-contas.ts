@@ -1,11 +1,11 @@
 /**
- * Rotas de sessão e conta (L2B1b, plano 4, 9 e 10.1), exatamente como nos contratos v1 congelados.
+ * Rotas de sessão e conta (L2B1b, plano 4, 9 e 10.1), exatamente como nos contratos congelados (v2).
  * Banco e Auth entram por portas (portas.ts). Cookie opaco: só o SHA-256 vai ao banco. O token do Auth
  * nunca sai daqui. Papel e estado vêm só do banco; nada do cliente conta.
  */
 import type { Hono } from 'hono';
 import {
-  CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, ContaResumo,
+  CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, TrocaEmailConfirmada, ContaResumo,
   ContaPropria, Consentimentos, TextoVigente, TipoTexto, type CodigoErro
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
@@ -186,9 +186,8 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
       throw new ErroApi('LINK_INVALIDO', MENSAGENS.LINK_INVALIDO as string);
     }
     exigirOk(r, 200);
-    // O contrato de /auth/confirmar só tem a forma de NegocioPendenteRevisao: corpo neutro, SEM cookie e já vencido (nada a revisar).
-    const vig = await versoesVigentes(c);
-    return NegocioPendenteRevisao.parse({ escopo: 'recuperacao', expira_em: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), revisao: { nome: null, uf: null }, versoes_vigentes: vig });
+    // Contrato v2: saída própria e neutra da troca de e-mail (sem cookie, sem e-mail, sem sessão).
+    return TrocaEmailConfirmada.parse({ escopo: 'troca_email', confirmado: true });
   }
 
   // ---------------------------------------------------------------- GET /sessao
