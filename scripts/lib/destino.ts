@@ -74,7 +74,7 @@ function exigirBanco(banco: string | undefined, regras: RegrasDestino): void {
 }
 
 function validarUrl(url: string, local: DestinoLocal, regras: RegrasDestino): DestinoValidado {
-  if (url.length > 2048 || /[^\x21-\x7e]/.test(url) || url.includes('\')) {
+  if (url.length > 2048 || /[^\x21-\x7e]/.test(url) || url.includes('\\')) {
     throw new ErroRecusa('a URL de destino contém caracteres não aceitos.');
   }
   const m = URL_RE.exec(url);

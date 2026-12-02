@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Única pasta onde o banco local pode gravar (dados, estado, senha e log). */
-export const BASE_PADRAO = 'D:\Temp\balcao-pg';
+export const BASE_PADRAO = 'D:\\Temp\\balcao-pg';
 
 export const RAIZ_PROJETO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
