@@ -32,15 +32,14 @@ export function telefoneInternacional(digitado: string): string | null {
 
 interface PropsForm {
   atual: Proprio | null;
-  emailConta: string;
   aoSalvar: (c: Proprio) => void;
   aoCancelar: () => void;
 }
 
-function FormContato({ atual, emailConta, aoSalvar, aoCancelar }: PropsForm) {
+function FormContato({ atual, aoSalvar, aoCancelar }: PropsForm) {
   const [tipo, setTipo] = useState<Tipo>(atual?.tipo ?? 'telefone');
   const [telefone, setTelefone] = useState('');
-  const [email, setEmail] = useState(atual ? '' : emailConta);
+  const [email, setEmail] = useState('');   // nunca pré-preenche com o e-mail de login (evita expô-lo por descuido)
   const [aceite, setAceite] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [falha, setFalha] = useState<Falha | null>(null);
@@ -117,7 +116,7 @@ function FormContato({ atual, emailConta, aoSalvar, aoCancelar }: PropsForm) {
             valor={email}
             aoMudar={setEmail}
             erro={erros.email}
-            ajuda="Pode ser o mesmo e-mail da conta ou outro. Quem pedir o contato vê este endereço."
+            ajuda="Prefira um e-mail diferente do que você usa para entrar no Balcão. Quem pedir o contato vê este endereço."
           />
         )}
         <Caixa name="aceite_contato" checked={aceite} onChange={(e) => setAceite(e.target.checked)} erro={erros.aceite}>
@@ -170,7 +169,6 @@ export function ContatoVenda({ conta, aoMudar }: { conta: z.infer<typeof ContaPr
     return (
       <FormContato
         atual={c}
-        emailConta={conta.email}
         aoSalvar={(n) => {
           aoMudar(n);
           setEditando(false);

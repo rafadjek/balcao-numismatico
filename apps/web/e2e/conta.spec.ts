@@ -435,9 +435,10 @@ test('Conta: contato para compradores (C1): sem contato avisa; e-mail com aceite
   await botao(s, 'Salvar contato').click();
   await expect(s.page.getByText(/Digite o telefone com DDD/)).toBeVisible();
   expect(s.chamadas.filter((c) => c === 'PUT /conta/contato')).toHaveLength(0);
-  // troca para e-mail: vem preenchido com o e-mail da conta
+  // troca para e-mail: campo vazio
   await s.page.getByRole('radio', { name: 'E-mail' }).check();
-  await expect(s.page.getByLabel('E-mail de contato')).toHaveValue('maria@exemplo.com.br');
+  await expect(s.page.getByLabel('E-mail de contato')).toHaveValue(''); // não expõe o e-mail de login por descuido
+  await s.page.getByLabel('E-mail de contato').fill('vendas@exemplo.com.br');
   await s.page.screenshot({ path: `${CAPTURAS}/conta-contato-form-390-claro.png`, fullPage: true });
   await botao(s, 'Salvar contato').click();
   const dialogo = s.page.getByRole('dialog');

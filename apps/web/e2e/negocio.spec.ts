@@ -194,7 +194,7 @@ test('ver contato (C1): vendedor com e-mail mostra o e-mail com mailto, sem What
   await s.page.getByRole('button', { name: 'Ver contato' }).click();
   await s.page.getByRole('button', { name: 'Mostrar o contato' }).click();
   await expect(s.page.getByRole('heading', { name: 'Contato de Colecionador Sul' })).toBeVisible();
-  await expect(s.page.getByRole('link', { name: 'colecionador.sul@exemplo.com.br' })).toHaveAttribute('href', 'mailto:colecionador.sul@exemplo.com.br');
+  await expect(s.page.getByRole('link', { name: 'colecionador.sul@exemplo.com.br' })).toHaveAttribute('href', `mailto:colecionador.sul@exemplo.com.br?subject=${encodeURIComponent('Anúncio #NUM-1234')}`);
   await expect(s.page.getByText(/citando o código #NUM-1234/)).toBeVisible();
   await expect(s.page.getByRole('link', { name: /Abrir conversa/ })).toHaveCount(0);
   await limpo(s.page);
