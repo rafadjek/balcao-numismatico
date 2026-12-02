@@ -592,7 +592,8 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   app.delete('/api/conta/exclusao', async (c) => {
     semConsulta(c);
     const s = await sessao(c, { csrf: true });
-    exigirOk(await rpc('exclusao_cancelar', s.hash, s.ctx), 204);
+    // Sem pedido em carência (nunca pedido ou já cancelado): nada a cancelar, mesmo 204 (o contrato não prevê 404 aqui; repetir é seguro).
+    exigirOk(await rpc('exclusao_cancelar', s.hash, s.ctx), 204, 404);
     return c.body(null, 204);
   });
 

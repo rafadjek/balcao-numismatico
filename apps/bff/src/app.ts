@@ -90,7 +90,8 @@ export function criarApp(op: OpcoesApp) {
       c.res = tratarErro(c, e);
     }
     cabecalhos(c.res, c.req.path);
-    op.log?.({ req_id: c.get('reqId'), rota: c.req.path, metodo: c.req.method, status: c.res.status });
+    // O token da exportação é credencial (link de 24 h): nunca vai para o log.
+    op.log?.({ req_id: c.get('reqId'), rota: c.req.path.replace(/^(\/api\/conta\/exportacoes\/)[^/]+/, '$1:token'), metodo: c.req.method, status: c.res.status });
   });
 
   const tratarErro = (c: Contexto, e: unknown): Response =>

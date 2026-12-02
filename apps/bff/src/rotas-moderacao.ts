@@ -267,7 +267,8 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     const p = paramsDe(c, 'PATCH /admin/canais/:nome');
     const b = corpoDe(c, 'PATCH /admin/canais/:nome');
     const r = await rpc('canal_definir', hash, ctx, { nome: p.nome, ligado: b.ligado, versao: b.versao });
-    if (r.status === 409 && r.corpo.codigo === 'CANAL_SEM_CREDENCIAL') throw new ErroApi('CONFLITO', 'Falta cadastrar a credencial deste canal no servidor.');
+    // CANAL_SEM_CREDENCIAL não existe no contrato v3: VALIDACAO (está na lista da rota), sem `campos`, para a tela mostrar como aviso.
+    if (r.status === 409 && r.corpo.codigo === 'CANAL_SEM_CREDENCIAL') throw new ErroApi('VALIDACAO', 'Falta cadastrar a credencial deste canal no servidor.');
     const k = ok(r, 200);
     return c.json(CanalAtualizado.parse({ nome: k.nome, estado: estadoCanal(k), versao: k.versao }));
   });

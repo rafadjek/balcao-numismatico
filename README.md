@@ -9,16 +9,16 @@ Marketplace aberto de numismática: qualquer pessoa cadastrada anuncia e procura
 - **Onde roda:** só no PC; **nada publicado**. Render conferido em 02/12/2026: conta gratuita sem nenhum serviço.
 - **Código:** https://github.com/rafadjek/balcao-numismatico (público, ramo `main`). O auto-sync envia o código; isso não publica o site.
 - **Variáveis:** só nomes, em `.env.example`. Valores reais nunca no Git.
-- **Último teste validado:** 02/12/2026, ~09h50 (até L6B1/L6F, conferido pelo CTO: 463 testes de banco, 126 de integração, 132 no navegador).
+- **Último teste validado:** 02/12/2026, tarde (até L6B2: 465 testes de banco, 3+129 de integração, 132 no navegador, `verificar` completo).
 
 ## Estado atual
 - Especificação (`docs/spec.md`, 96 critérios), identidade visual (`docs/branding.md`) e plano técnico (`docs/plano-tecnico.md`, v1.2). Detalhes e pendências: `docs/estado-atual.md`.
 - Concluídos localmente: provas L0 (banco, sessão, fotos), revisão G0-local e a base L1 (dependências, robô, banco local, migrações, regras, contratos v1 congelados, BFF, Vite, limpeza). A API e a tela antigas foram removidas.
-- Prontos localmente: contas, anúncios, busca, moderação, negociação, privacidade e painel admin. Próximo: L6B2 (rotas de privacidade/admin), L7 (backup) e L8 (QA). Antes de publicar: provas na nuvem R0 a R5, que dependem das contas do Rafael.
+- Prontos localmente: contas, anúncios, busca, moderação, negociação, privacidade (exportar e excluir a conta, de ponta a ponta pelo tick) e painel admin (saúde e canais). Próximo: L7 (backup) e L8 (QA). Antes de publicar: provas na nuvem R0 a R5, que dependem das contas do Rafael.
 
 ## Estrutura
 - `packages/shared`: regras do domínio, formatos, filtro de contato e contratos da API (`@balcao/shared/...`).
-- `apps/bff`: servidor Hono (vai para o Cloudflare Pages). `apps/agendador`: tarefas agendadas (Worker, ainda sem cron).
+- `apps/bff`: servidor Hono (vai para o Cloudflare Pages). `apps/agendador`: chama o tick a cada minuto (Worker; cron ligado só na publicação).
 - `apps/web`: tela (Vite + React + Tailwind). `apps/robo`: lógica do robô de WhatsApp (sem rede, para o M3).
 - `infra/db`: migrações novas e testes do banco. `scripts`: banco local, migração, inventário e verificações.
 

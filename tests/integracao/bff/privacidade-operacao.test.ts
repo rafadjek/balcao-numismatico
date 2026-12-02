@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Exportacao, SaudeAdmin } from '@balcao/shared/contratos';
 import { assinarChamada } from '../../../apps/agendador/src/assinatura.ts';
 import { criarAuthSimulado } from '../../../apps/bff/src/auth-simulado.ts';
-import { SENHA, cookieDe, criarConta, entrar, http, montarAmbiente, novoIp, type Ambiente, type Bff, type Resp } from './ambiente.ts';
+import { ORIGEM, SENHA, cookieDe, criarConta, entrar, http, montarAmbiente, novoIp, type Ambiente, type Bff, type Resp } from './ambiente.ts';
 
 /**
  * L6B2: exportação (A35), exclusão (A36) de ponta a ponta pelo tick, saúde e canais do admin (A46/A47) e o tick assinado
@@ -33,6 +33,16 @@ async function tick(bff: Bff, cab?: Record<string, string>): Promise<Resp> {
   const texto = await r.text();
   return { status: r.status, headers: r.headers, texto, json: (() => { try { return JSON.parse(texto) as Record<string, unknown>; } catch { return {}; } })() };
 }
+const TEL = '+5511987654321';
+let seqFoto = 0;
+async function foto(p: Pessoa): Promise<string> {
+  const hd = new Headers({ origin: ORIGEM, 'content-type': 'image/jpeg', 'x-ip-teste': novoIp(), cookie: p.cookie, 'x-csrf': p.csrf });
+  const corpo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`ficticio-exp-${++seqFoto}-${Date.now()}`)]);
+  const r = await fetch(`${A.url}/api/fotos`, { method: 'POST', headers: hd, body: corpo });
+  const t = await r.text();
+  expect(r.status, t).toBe(201);
+  return (JSON.parse(t) as { id: string }).id;
+}
 const pedido = async (id: string): Promise<Record<string, any>> => (await a.q(`SELECT * FROM balcao.pedido_exclusao WHERE conta_id = $1`, [id]))[0] ?? {}; // eslint-disable-line @typescript-eslint/no-explicit-any
 const liberar = (id: string): Promise<unknown> => a.adm.query(`UPDATE balcao.pedido_exclusao SET proxima_tentativa_em = now() - interval '1 second' WHERE conta_id = $1`, [id]);
 const passarCarencia = (id: string): Promise<unknown> => a.adm.query(`UPDATE balcao.pedido_exclusao SET executar_em = now() - interval '1 second' WHERE conta_id = $1`, [id]);
@@ -52,9 +62,17 @@ afterAll(async () => { await a?.encerrar(); });
 
 describe('exportação (A35)', () => {
   it('gera o link, entrega o arquivo no formato do contrato só para o dono (com o próprio e-mail), como anexo; 1 por dia com a hora do próximo pedido', async () => {
+    // anúncio com 2 fotos e conta com telefone: o arquivo traz os links do dono e o telefone só mascarado
     const an = await h(A, 'POST', '/api/meus-anuncios', exp, DADOS);
     expect(an.status, an.texto).toBe(201);
-    expect((await h(A, 'POST', '/api/conta/exportacoes', exp, undefined, { csrf: false })).status).toBe(403);
+    const f1 = await foto(exp); const f2 = await foto(exp);
+    const ed = await h(A, 'PUT', `/api/meus-anuncios/${an.json.id}`, exp, { ...DADOS, versao: an.json.versao, declaracao_itens_proibidos: true,
+      fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'reverso' }] });
+    expect(ed.status, ed.texto).toBe(200);
+    await reaut(exp);
+    const tel = await h(A, 'PUT', '/api/conta/contato', exp, { telefone: TEL, consentimento_versao: 'rascunho-1' });
+    expect(tel.status, tel.texto).toBe(200);
+    expect((await h(A, 'POST', '/api/conta/exportacoes', exp, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
     expect((await h(A, 'POST', '/api/conta/exportacoes', null)).status).toBe(401);
     const g = await h(A, 'POST', '/api/conta/exportacoes', exp);
     expect(g.status, g.texto).toBe(201);
@@ -67,11 +85,23 @@ describe('exportação (A35)', () => {
     expect(d.perfil.id).toBe(exp.id);
     expect(d.perfil.email).toBe(exp.email);
     expect(d.anuncios.map((x) => x.id)).toEqual([an.json.id]);
+    expect(d.anuncios[0]!.fotos.map((f) => f.id).sort()).toEqual([f1, f2].sort());
+    // o link da foto do dono funciona com a sessão do dono e não com a de outra pessoa
+    const url = d.anuncios[0]!.fotos[0]!.url_privada;
+    expect((await fetch(`${A.url}${url}`, { headers: { cookie: exp.cookie, 'x-ip-teste': novoIp() } })).status).toBe(200);
+    expect((await fetch(`${A.url}${url}`, { headers: { cookie: outro.cookie, 'x-ip-teste': novoIp() } })).status).not.toBe(200);
+    expect(d.perfil.telefone_mascarado).toMatch(/^\+55 \*+ 4321$/);
+    expect(arq.texto).not.toContain(TEL.slice(3));
+    // o token não vai para o log de nenhuma instância
+    const token = (g.json.link as string).split('/').pop() as string;
+    expect(JSON.stringify([...A.log, ...B.log])).not.toContain(token);
+    expect(B.log.some((e) => e.rota === '/api/conta/exportacoes/:token')).toBe(true);
     expect(d.consentimentos.length).toBeGreaterThan(0);
     // o arquivo guardado no banco não tem e-mail (nem cifrado)
     const blob = JSON.stringify((await a.q(`SELECT dados FROM balcao.exportacao WHERE conta_id = $1`, [exp.id]))[0]);
     expect(blob).not.toContain(exp.email);
     expect(blob).not.toMatch(/cifrad|nonce|telefone/);
+    expect(blob).not.toContain(TEL.slice(3));
     // de outra pessoa, sem sessão ou com token inventado: 404/401 sem diferença de conteúdo
     const alheio = await h(A, 'GET', g.json.link as string, outro);
     const inventado = await h(A, 'GET', `/api/conta/exportacoes/${'x'.repeat(64)}`, exp);
@@ -94,7 +124,8 @@ describe('exclusão (A36)', () => {
     const sem = await h(A, 'POST', '/api/conta/exclusao', outro);
     expect([sem.status, sem.json.erro?.codigo]).toEqual([403, 'REAUTENTICACAO_NECESSARIA']);
     await reaut(outro);
-    expect((await h(A, 'POST', '/api/conta/exclusao', outro, undefined, { csrf: false })).status).toBe(403);
+    expect((await h(A, 'POST', '/api/conta/exclusao', outro, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
+    expect((await h(A, 'DELETE', '/api/conta/exclusao', outro, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
     const p = await h(A, 'POST', '/api/conta/exclusao', outro);
     expect(p.status, p.texto).toBe(200);
     expect(Object.keys(p.json)).toEqual(['executar_em']);
@@ -102,7 +133,7 @@ describe('exclusão (A36)', () => {
     expect(dias).toBeGreaterThan(6.99);
     expect(dias).toBeLessThan(7.01);
     expect((await h(B, 'DELETE', '/api/conta/exclusao', outro)).status).toBe(204);
-    expect((await h(B, 'DELETE', '/api/conta/exclusao', outro)).status).toBe(404);
+    expect((await h(B, 'DELETE', '/api/conta/exclusao', outro)).status).toBe(204);   // repetir é seguro (o contrato não prevê 404)
     expect((await pedido(outro.id)).estado).toBe('cancelado');
   });
 
@@ -194,7 +225,7 @@ describe('saúde e canais do admin (A46/A47)', () => {
     expect(lig.json).toEqual({ nome: 'ia', estado: 'degradado', versao: 2 });   // ligado sem checagem boa: fila pausada
     expect((await h(A, 'PATCH', '/api/admin/canais/ia', admin, { ligado: false, versao: 1 })).json.erro?.codigo).toBe('VERSAO_ALTERADA');
     const semCred = await h(A, 'PATCH', '/api/admin/canais/whatsapp', admin, { ligado: true, versao: 1 });
-    expect([semCred.status, semCred.json.erro?.codigo]).toEqual([409, 'CONFLITO']);
+    expect([semCred.status, semCred.json.erro?.codigo, semCred.json.erro?.campos, semCred.json.erro?.mensagem]).toEqual([400, 'VALIDACAO', undefined, 'Falta cadastrar a credencial deste canal no servidor.']);
     expect((await h(A, 'PATCH', '/api/admin/canais/telegram', admin, { ligado: true, versao: 1 })).status).toBe(400);
     expect((await h(A, 'PATCH', '/api/admin/canais/ia', outro, { ligado: false, versao: 2 })).json.erro?.codigo).toBe('PAPEL_NAO_PERMITIDO');
     // 'ok' sem checagem = sem dado; com checagem = ligado
