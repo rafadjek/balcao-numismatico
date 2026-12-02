@@ -23,7 +23,7 @@ let ctl = '';
 let navegador: Browser;
 
 test.describe.configure({ mode: 'serial' });
-test.setTimeout(300_000);
+test.setTimeout(180_000);
 
 test.beforeAll(async () => {
   test.setTimeout(240_000);
@@ -72,7 +72,7 @@ async function abrir(largura: number, nome: string, ip: string): Promise<Pessoa>
   const erros: string[] = [];
   page.on('pageerror', (e) => erros.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
-  page.on('response', async (r) => { if (r.url().includes('/api/')) console.log('RESP', r.request().method(), r.url().replace(web, ''), r.status(), (await r.allHeaders())['set-cookie'] ?? ''); });
+  page.on('response', async (r) => { if (r.url().includes('/api/')) console.log('RESP', r.request().method(), r.url().replace(web, ''), r.status(), (await r.allHeaders())['set-cookie'] ?? '', r.status() >= 400 ? `${r.request().postData() ?? ''} => ${await r.text().catch(() => '')}` : ''); });
   page.on('dialog', (d) => { erros.push(`diálogo inesperado: ${d.message()}`); void d.dismiss(); });
   return { nome, email: `pessoa-${Date.now().toString(36)}-${++seq}@exemplo.invalid`, page, ctx, erros };
 }
@@ -86,12 +86,16 @@ async function semRolagemLateral(p: Page): Promise<void> {
   expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 }
 async function axe(p: Page): Promise<string[]> {
-  await p.addScriptTag({ content: axeFonte }).catch(() => undefined);
+  // mede com as transições de cor já terminadas (um botão no meio da transição não é o estado real)
+  await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await p.evaluate(axeFonte);
   const v = await p.evaluate(async () => {
-    const r = await (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: unknown[] }> }> } }).axe.run(document, { resultTypes: ['violations'] });
-    return r.violations.map((x) => ({ id: x.id, impacto: x.impact, n: x.nodes.length }));
+    const r = await (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ target: unknown[]; failureSummary?: string }> }> }> } }).axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+    });
+    return r.violations.map((x) => ({ id: x.id, impacto: x.impact, alvos: x.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.failureSummary?.split(String.fromCharCode(10)).slice(1).join(' ') ?? ''}`) }));
   });
-  return v.filter((x) => x.impacto === 'serious' || x.impacto === 'critical').map((x) => `${x.id}(${x.n})`);
+  return v.filter((x) => x.impacto === 'serious' || x.impacto === 'critical').map((x) => `${x.id}: ${x.alvos.join(' | ')}`);
 }
 async function captura(p: Pessoa, nome: string, largura: number): Promise<void> {
   await p.page.screenshot({ path: `${CAPTURAS}/${nome}-${largura}.png`, fullPage: true });
@@ -172,7 +176,8 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     await p.getByLabel('Título').fill(titulo);
     await p.getByLabel('Descrição').fill(`Pátina natural e leves marcas de uso. ${XSS} Sem limpeza.`);
     await p.getByLabel('País').fill('Brasil');
-    await p.getByLabel('Material').selectOption('prata');
+    await p.getByLabel(/^Denominação/).fill('1000 Réis');
+    await p.getByLabel('Material').fill('Prata');
     await p.getByRole('radio', { name: 'Não, é original' }).check();
     await continuar(p);
     await etapa(p, 3, 'Preço');
@@ -199,6 +204,11 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     await conferir(mod, '04-moderacao-fila', largura, axeAchados);
     await caso.click();
     await expect(p.getByRole('heading', { name: titulo }).first()).toBeVisible();
+    // fotos reais (medidas do servidor): principal e miniaturas quadradas, nada esticado
+    for (const img of await p.locator('.mod-foto img, .mod-miniatura img').all()) {
+      const c = await img.boundingBox();
+      expect(c && Math.abs(c.width - c.height) <= 2, `foto ${JSON.stringify(c)}`).toBe(true);
+    }
     await marcarTudo(p);
     await conferir(mod, '05-moderacao-caso', largura, axeAchados);
     await p.getByRole('button', { name: 'Aprovar' }).click();
@@ -228,18 +238,19 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     await p.keyboard.press('Escape');
     await p.getByRole('button', { name: 'Denunciar este anúncio' }).click();
     await p.getByLabel('Motivo').selectOption({ index: 1 });
-    await p.getByLabel(/O que aconteceu/).fill('A foto parece tirada de um catálogo.');
+    await p.getByLabel(/O que aconteceu/).fill(`A foto parece tirada de um catálogo. ${XSS}`);
     await p.getByRole('button', { name: 'Enviar denúncia' }).click();
     await expect(p.getByText(/Denúncia enviada/)).toBeVisible();
 
     // 5. Moderação decide a denúncia
     p = mod.page;
     await p.goto(`${web}/moderacao?aba=denuncias`);
-    const den = p.locator('.mod-item', { hasText: `L${largura}` });
+    // a fila de denúncias mostra só motivo e data (contrato); a anterior já foi decidida
+    const den = p.locator('.mod-item');
     await expect(den).toHaveCount(1);
-    await expect(den).toContainText(XSS);
-    await conferir(mod, '09-moderacao-denuncias', largura, axeAchados);
-    await den.getByRole('button').first().click();
+    await den.click();
+    await expect(p.locator('.mod-texto')).toHaveText(`A foto parece tirada de um catálogo. ${XSS}`);
+    await conferir(mod, '09-moderacao-denuncia', largura, axeAchados);
     await p.getByLabel('Não procede', { exact: true }).check();
     await p.getByLabel('Motivo', { exact: true }).selectOption({ index: 1 });
     await p.getByLabel('Justificativa').fill('Foto conferida: é da própria peça.');
@@ -248,7 +259,12 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
 
     // 6. Painel do admin: canais externos sem quebrar a tela (A47)
     await p.goto(`${web}/admin`);
-    for (const c of ['WhatsApp', 'IA', 'Facebook']) await expect(p.getByText(c, { exact: false }).first()).toBeVisible();
+    await expect(p.locator('.selo-canal').first()).toBeVisible();
+    const selos = await p.locator('.selo-canal').allInnerTexts();
+    // A47: fora do ar = degradado; sem credencial = "Aguardando credencial". Nunca verde.
+    for (const nome of ['WhatsApp', 'Identificação por foto (IA)', 'Facebook']) {
+      expect(selos, nome).toContain(`${nome}: ${canais === 'fora_do_ar' ? 'Degradado' : 'Aguardando credencial'}`);
+    }
     await conferir(mod, '10-admin', largura, axeAchados);
 
     // 7. A vendedora exclui a conta; o tick termina o serviço e o anúncio some
@@ -278,6 +294,117 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     expect(axeAchados).toEqual([]);
   });
 }
+
+async function entrarPelaTela(pp: Pessoa): Promise<void> {
+  const p = pp.page;
+  await p.goto(`${web}/entrar`);
+  await p.getByLabel('E-mail').fill(pp.email);
+  await p.getByLabel('Senha', { exact: true }).fill(SENHA);
+  await botao(p, 'Entrar').click();
+  await expect(p).toHaveURL(/\/conta$/);
+}
+/** Anúncio enviado pela tela, já na fila da moderação. */
+async function anuncioPendente(vend: Pessoa, titulo: string, cor: [number, number, number]): Promise<void> {
+  const p = vend.page;
+  await p.goto(`${web}/anunciar`);
+  await p.locator('input[data-slot="anverso-arquivo"]').setInputFiles({ name: 'frente.png', mimeType: 'image/png', buffer: png(800, 800, cor) });
+  await p.locator('input[data-slot="reverso-arquivo"]').setInputFiles({ name: 'verso.png', mimeType: 'image/png', buffer: png(640, 640, [cor[2], cor[0], cor[1]]) });
+  await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 20_000 });
+  await continuar(p);
+  await p.getByRole('radio', { name: 'Moeda', exact: true }).check();
+  await p.getByLabel('Título').fill(titulo);
+  await p.getByLabel('Descrição').fill('Peça com pátina escura e marcas de circulação leves.');
+  await p.getByLabel('País').fill('Brasil');
+  await p.getByLabel(/^Denominação/).fill('500 Réis');
+  await p.getByRole('radio', { name: 'Não, é original' }).check();
+  await continuar(p);
+  await p.getByRole('radio', { name: 'Informar o valor' }).check();
+  await p.getByLabel(/^Valor/).fill('80,00');
+  await continuar(p);
+  await p.getByRole('checkbox', { name: /Declaro/ }).check();
+  await p.getByRole('button', { name: 'Enviar para análise' }).click();
+  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+}
+/** O elemento está visível e não fica por baixo de uma barra fixa (o ponto central é dele). */
+async function naoEscondido(p: Page, l: ReturnType<Page['getByRole']>): Promise<void> {
+  await l.focus();
+  expect(await l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const alvo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && (alvo === el || el.contains(alvo));
+  })).toBe(true);
+}
+
+test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)', async () => {
+  const achados: string[] = [];
+  const vend = await abrir(1280, 'Vendedora Zoom', '198.51.103.10');
+  await cadastrar(vend, 1280);
+  await anuncioPendente(vend, 'Moeda 500 réis 1936 para conferir a moderação', [150, 110, 70]);
+  const mod = await abrir(1280, 'Moderadora Zoom', '198.51.103.11');
+  await cadastrar(mod, 1280);
+  await entrarComo(mod, 'moderador');
+  await mod.ctx.close();
+
+  // Moderação nas larguras do celular e do tablet
+  for (const largura of [360, 390, 768]) {
+    const m = await abrir(largura, mod.nome, '198.51.103.11');
+    m.email = mod.email;
+    await entrarPelaTela(m);
+    const p = m.page;
+    await p.goto(`${web}/moderacao`);
+    await expect(p.locator('.mod-item').first()).toBeVisible();
+    await conferir(m, '20-moderacao-fila', largura, achados);
+    await p.screenshot({ path: `${CAPTURAS}/20-moderacao-fila-tela-${largura}.png` });
+    await p.locator('.mod-item').first().click();
+    await expect(p.getByRole('heading', { name: /Moeda 500 réis 1936/ }).first()).toBeVisible();
+    await conferir(m, '21-moderacao-caso', largura, achados);
+    await p.screenshot({ path: `${CAPTURAS}/21-moderacao-caso-tela-${largura}.png` });
+    await naoEscondido(p, p.getByRole('link', { name: 'Voltar à fila' }));
+    await naoEscondido(p, p.getByRole('button', { name: 'Aprovar' }));
+    await naoEscondido(p, p.getByRole('button', { name: 'Recusar…' }));
+    await p.goto(`${web}/moderacao?aba=denuncias`);
+    await conferir(m, '22-moderacao-denuncias', largura, achados);
+    expect(m.erros.filter((e) => !/status of 4\d\d/.test(e))).toEqual([]);
+    await m.ctx.close();
+  }
+
+  // Zoom de 200% num monitor de 1280 x 900 = 640 x 450 px de CSS com densidade 2
+  const ctx = await navegador.newContext({ viewport: { width: 640, height: 450 }, deviceScaleFactor: 2, locale: 'pt-BR', ignoreHTTPSErrors: true, extraHTTPHeaders: { 'x-ip-teste': '198.51.103.12' } });
+  const z: Pessoa = { nome: 'Compradora Zoom', email: `zoom-${Date.now().toString(36)}@exemplo.invalid`, page: await ctx.newPage(), ctx, erros: [] };
+  z.page.on('pageerror', (e) => z.erros.push(String(e)));
+  await cadastrar(z, 640);
+  const p = z.page;
+  for (const [nome, caminho] of [['30-zoom-inicio', '/'], ['31-zoom-conta', '/conta'], ['32-zoom-anunciar', '/anunciar'], ['33-zoom-privacidade', '/privacidade'], ['34-zoom-entrar', '/termos']] as const) {
+    await p.goto(`${web}${caminho}`);
+    await expect(p.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await conferir(z, nome, 640, achados);
+    await p.screenshot({ path: `${CAPTURAS}/${nome}-tela-640x2.png` });
+  }
+  // a busca continua inteira e o botão principal da página de anúncio não some atrás da barra
+  await p.goto(`${web}/`);
+  const busca = p.getByRole('searchbox', { name: 'Buscar peças' });
+  const caixa = await busca.boundingBox();
+  expect(caixa && caixa.x >= 0 && caixa.x + caixa.width <= 640).toBe(true);
+  await p.goto(`${web}/anunciar`);
+  await naoEscondido(p, p.getByRole('button', { name: 'Continuar' }));
+  // moderação com zoom de 200%: a decisão fica no fim do caso, sem cobrir o conteúdo
+  const zm = await ctx.newPage();
+  const ctxMod = await navegador.newContext({ viewport: { width: 640, height: 450 }, deviceScaleFactor: 2, locale: 'pt-BR', ignoreHTTPSErrors: true, extraHTTPHeaders: { 'x-ip-teste': '198.51.103.11' } });
+  await zm.close();
+  const m: Pessoa = { nome: mod.nome, email: mod.email, page: await ctxMod.newPage(), ctx: ctxMod, erros: [] };
+  await entrarPelaTela(m);
+  await m.page.goto(`${web}/moderacao`);
+  await m.page.locator('.mod-item').first().click();
+  await expect(m.page.getByRole('heading', { name: /Moeda 500 réis 1936/ }).first()).toBeVisible();
+  await conferir(m, '35-zoom-moderacao-caso', 640, achados);
+  await m.page.screenshot({ path: `${CAPTURAS}/35-zoom-moderacao-caso-tela-640x2.png` });
+  await naoEscondido(m.page, m.page.getByRole('link', { name: 'Voltar à fila' }));
+  await naoEscondido(m.page, m.page.getByRole('button', { name: 'Aprovar' }));
+  await ctxMod.close();
+  expect(z.erros).toEqual([]);
+  await ctx.close();
+  expect(achados).toEqual([]);
+});
 
 /* PNG de verdade (um disco colorido sobre fundo cinza); a cor muda por anúncio para o pHash não juntar fotos. */
 function bloco(tipo: string, dados: Buffer): Buffer {

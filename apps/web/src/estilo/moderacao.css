@@ -305,6 +305,7 @@
 }
 .mod-miniatura img {
   width: 100%;
+  height: auto;
   aspect-ratio: 1 / 1;
   object-fit: contain;
   background: var(--tapete);
@@ -382,7 +383,7 @@
   padding-top: 2px;
 }
 
-/* Barra de decisão: sempre visível */
+/* Barra de decisão: fixa no pé do caso onde há espaço (ver a regra de tela estreita ou baixa) */
 .mod-barra {
   position: sticky;
   bottom: var(--altura-barra-inferior);
@@ -502,6 +503,17 @@
 @media (min-width: 768px) {
   .mod-barra {
     bottom: 0;
+  }
+}
+/*
+ * Tela estreita ou baixa (celular, ou desktop com zoom de 200%): fixa, a barra cobriria mais da metade do caso e
+ * esconderia o foco. Ela entra no fim do caso, na ordem da tarefa: fotos, dados, conferência, decisão.
+ */
+@media (max-width: 767.98px), (max-height: 600px) {
+  .mod-barra {
+    position: static;
+    margin-top: var(--e-2);
+    border-top-width: 2px;
   }
 }
 @media (min-width: 768px) and (max-width: 1023.98px) {

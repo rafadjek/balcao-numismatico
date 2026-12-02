@@ -98,11 +98,12 @@ const bff = await a.criarBff({
 alvo = bff.url;
 
 /* ------------------------------------------------------------------------------------------- controle */
+const ticks: string[] = [];
 async function tick(): Promise<number> {
-  const corpo = JSON.stringify({ lote: 20 });
+  const corpo = JSON.stringify({ lote: 5 });
   const c = await assinarChamada({ chave: a.env.TICK_HMAC as string, metodo: 'POST', caminho: '/api/interno/tick', corpo, agora: Date.now() });
   const r = await fetch(`${bff.url}/api/interno/tick`, { method: 'POST', headers: { ...c, 'content-type': 'application/json', 'x-ip-teste': '203.0.113.99' }, body: corpo });
-  await r.text();
+  ticks.push(`${r.status} ${(await r.text()).slice(0, 400)}`);
   return r.status;
 }
 const idPorNome = async (nome: string): Promise<string> => {
@@ -120,11 +121,13 @@ const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
     await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [await idPorNome(d.nome!), d.papel]);
     return {};
   },
-  /** ausentes: os três canais externos nem existem; fora_do_ar: ligados, com falhas e o circuito aberto. */
+  /** ausentes: sem credencial (o estado de fábrica da migração 0160); fora_do_ar: ligados, com falhas e o circuito aberto. */
   async canais(d) {
-    if (d.modo === 'ausentes') await a.adm.query(`DELETE FROM balcao.canal WHERE nome IN ('whatsapp','ia','facebook')`);
-    else {
-      await a.adm.query(`INSERT INTO balcao.canal (nome) VALUES ('whatsapp'),('ia'),('facebook') ON CONFLICT DO NOTHING`);
+    await a.adm.query(`INSERT INTO balcao.canal (nome) VALUES ('whatsapp'),('ia'),('facebook') ON CONFLICT DO NOTHING`);
+    if (d.modo === 'ausentes') {
+      await a.adm.query(`UPDATE balcao.canal SET ligado = false, estado = 'desligado', falhas = 0, aberto_ate = NULL, ultima_checagem = NULL,
+        erro_codigo = 'AGUARDANDO_CREDENCIAL' WHERE nome IN ('whatsapp','ia','facebook')`);
+    } else {
       await a.adm.query(`UPDATE balcao.canal SET ligado = true, estado = 'degradado', falhas = 9, aberto_ate = now() + interval '1 hour',
         ultima_checagem = now(), erro_codigo = 'FORA_DO_AR' WHERE nome IN ('whatsapp','ia','facebook')`);
     }
@@ -142,7 +145,9 @@ const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
     await liberar(); await tick();
     const p = (await a.q<{ estado: string }>(`SELECT estado FROM balcao.pedido_exclusao WHERE conta_id = $1`, [id]))[0];
     const c = (await a.q<{ estado: string }>(`SELECT estado FROM balcao.conta WHERE id = $1`, [id]))[0];
-    return { pedido: p?.estado ?? null, conta: c?.estado ?? null };
+    const res = { pedido: p?.estado ?? null, conta: c?.estado ?? null };
+    if (res.pedido !== 'concluido') console.error(JSON.stringify({ ticks: ticks.slice(-3), pedido: await a.q(`SELECT * FROM balcao.pedido_exclusao WHERE conta_id = $1`, [id]) }));
+    return res;
   },
   async anuncio(d) {
     return (await a.q(`SELECT estado, titulo FROM balcao.anuncio WHERE titulo = $1`, [d.titulo]))[0] ?? null;

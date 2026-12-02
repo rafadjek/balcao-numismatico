@@ -115,6 +115,19 @@ describe('contato do anúncio', () => {
     expect((await h(B, 'POST', `/api/anuncios/${crypto.randomUUID()}/contato`, rev)).status).toBe(404);
     expect(await cont(`SELECT count(*) AS n FROM balcao.revelacao_contato WHERE conta_id = $1`, [rev.id])).toBe(0);
   });
+  it('corpo `{}` (o que a tela manda) vale como vazio em favorito, interesse e contato; `{}` com campo continua 400', async () => {
+    const p = await pessoa(B, 'Corpo Vazio Ficticio');
+    expect((await h(B, 'PUT', `/api/favoritos/${anuncio.id}`, p, {})).status).toBe(204);
+    expect((await h(B, 'PUT', `/api/anuncios/${anuncio.id}/interesse`, p, {})).status).toBe(204);
+    const r = await h(B, 'POST', `/api/anuncios/${anuncio.id}/contato`, p, {}, undefined, false);
+    expect(r.status, r.texto).toBe(200);
+    expect(r.json.tipo).toBe('telefone');
+    expect((await h(B, 'POST', `/api/anuncios/${anuncio.id}/contato`, p, { email: 'x@exemplo.invalid' })).status).toBe(400);
+    expect((await h(B, 'PUT', `/api/favoritos/${anuncio.id}`, p, [])).status).toBe(400);
+    // desfaz, para não mudar as contagens dos testes seguintes
+    expect((await h(B, 'DELETE', `/api/anuncios/${anuncio.id}/interesse`, p)).status).toBe(204);
+    expect((await h(B, 'DELETE', `/api/favoritos/${anuncio.id}`, p)).status).toBe(204);
+  });
   it('caso próprio: o dono não revela o próprio contato (403 CASO_PROPRIO)', async () => {
     const r = await h(A, 'POST', `/api/anuncios/${anuncio.id}/contato`, vend);
     expect(r.status).toBe(403);

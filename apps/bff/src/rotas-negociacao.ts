@@ -107,8 +107,15 @@ export function registrarRotasNegociacao(app: App, d: DepsNegociacao): void {
     return { itens: todos.slice(ini, fim), proximo_cursor: fim < todos.length ? String(fim) : null };
   }
   const idem = (c: Contexto): void => { const k = c.req.header('idempotency-key'); if (k !== undefined && !UUID.test(k)) throw invalido(); };
-  /** O corpo já foi lido (e limitado) pelo middleware: aqui só se exige que esteja vazio. */
-  const semCorpo = (c: Contexto): void => { const b = c.get('corpoBytes') as Uint8Array | undefined; if (b && b.byteLength > 0) throw invalido(); };
+  /**
+   * O corpo já foi lido (e limitado) pelo middleware: aqui só se exige que esteja vazio. O contrato descreve o corpo
+   * destas rotas como objeto vazio, e a tela manda `{}`: vale como vazio. Qualquer campo (telefone, e-mail...) é 400.
+   */
+  const semCorpo = (c: Contexto): void => {
+    const b = c.get('corpoBytes') as Uint8Array | undefined;
+    if (!b || b.byteLength === 0) return;
+    if (b.byteLength > 16 || new TextDecoder().decode(b).replace(/\s/g, '') !== '{}') throw invalido();
+  };
 
   // ---------------------------------------------------------------- favoritos (privados, sem contador)
   app.get('/api/favoritos', async (c) => {

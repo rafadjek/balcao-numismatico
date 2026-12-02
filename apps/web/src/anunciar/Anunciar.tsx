@@ -138,6 +138,8 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
   const [bloqueado, setBloqueado] = useState<Anuncio | null>(null);
   const [proibidos, setProibidos] = useState<string | null>(null);
   const chaveIdem = useRef(crypto.randomUUID());
+  // O servidor processa uma foto por vez por conta (foto_proc_conta): os envios entram em fila.
+  const filaFotos = useRef<Promise<unknown>>(Promise.resolve());
   const raiz = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const [focoN, setFocoN] = useState(0);
@@ -236,7 +238,9 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
     const previa = URL.createObjectURL(pronta.blob);
     atualizarFoto(chave, { estado: 'enviando', url: previa });
     const api = await carregarApi();
-    const r = await api.enviarFoto(pronta.blob);
+    const envio = filaFotos.current.then(() => api.enviarFoto(pronta.blob));
+    filaFotos.current = envio.catch(() => undefined);
+    const r = await envio;
     if (r.ok) {
       const d = r.dados as { id: string };
       return atualizarFoto(chave, { estado: 'ok', id: d.id });
