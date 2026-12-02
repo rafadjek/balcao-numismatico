@@ -12,7 +12,7 @@
 --      Cada pedido vai para a auditoria (alvo = o caso; depois = qual dado e de qual conta) e o MOTIVO vai para
 --      balcao.pedido_dado_contato (spec, seção 2: nada de ver e-mail/telefone "sem motivo registrado"). A auditoria não
 --      aceita texto livre (regra da 0130), por isso o motivo fica numa tabela própria, só de acréscimo, ligada pela linha da auditoria.
---      O dado sai CIFRADO: só o BFF decifra.
+--      O dado sai CIFRADO: só o BFF decifra. O motivo é apagado em 12 meses (interno.retencao_executar, redefinida aqui).
 
 -- ---------------------------------------------------------------------------
 -- 1. Permissões temporárias (removidas na seção 5)
@@ -96,8 +96,8 @@ $f$;
 
 INSERT INTO balcao.config (chave, valor) VALUES ('dados_contato_limite_dia', '10') ON CONFLICT (chave) DO NOTHING;
 
--- Motivo de cada pedido de dado de contato (só acréscimo; a linha da auditoria diz quem, de quem, qual dado e qual caso).
--- Também é a contagem do limite diário por moderador.
+-- Motivo de cada pedido de dado de contato (a linha da auditoria diz quem, de quem, qual dado e qual caso).
+-- Também é a contagem do limite diário por moderador. Sem UPDATE; DELETE só pela retenção (12 meses, seção 4b).
 CREATE TABLE IF NOT EXISTS balcao.pedido_dado_contato (
   auditoria_id uuid PRIMARY KEY,
   moderador_id uuid NOT NULL,
@@ -113,7 +113,7 @@ CREATE POLICY app_all ON balcao.pedido_dado_contato FOR ALL TO balcao_app USING 
 DROP POLICY IF EXISTS backup_sel ON balcao.pedido_dado_contato;
 CREATE POLICY backup_sel ON balcao.pedido_dado_contato FOR SELECT TO balcao_backup USING (true);
 GRANT SELECT ON TABLE balcao.pedido_dado_contato TO balcao_backup;
-GRANT SELECT, INSERT ON TABLE balcao.pedido_dado_contato TO balcao_app;
+GRANT SELECT, INSERT, DELETE ON TABLE balcao.pedido_dado_contato TO balcao_app;
 
 -- ---------------------------------------------------------------------------
 -- 3. PATCH /admin/config/:nome
@@ -209,6 +209,50 @@ BEGIN
   INSERT INTO balcao.pedido_dado_contato (auditoria_id, moderador_id, motivo) VALUES (v_aud, v_mod, pg_catalog.btrim(p_dados ->> 'motivo'));
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('dado', v_dado, 'conta_id', v_conta, 'cifrado', v_lido ->> 'cifrado', 'nonce', v_lido ->> 'nonce',
     'versao', (v_lido ->> 'versao')::integer, 'restantes_hoje', GREATEST(v_lim - v_feitos - 1, 0)));
+END $f$;
+
+-- ---------------------------------------------------------------------------
+-- 4b. Retenção: igual à 0160 mais o motivo do pedido de dado de contato (12 meses)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION interno.retencao_executar()
+RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS
+$f$
+DECLARE v_agora timestamptz := pg_catalog.clock_timestamp(); r jsonb := '{}'::jsonb; n integer;
+BEGIN
+  DELETE FROM balcao.revelacao_contato WHERE id IN (SELECT id FROM balcao.revelacao_contato WHERE em <= v_agora - interval '6 months' ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('revelacao_contato', n);
+  DELETE FROM balcao.notificacao WHERE id IN (SELECT id FROM balcao.notificacao WHERE criada_em <= v_agora - interval '90 days' ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('notificacao', n);
+  DELETE FROM balcao.sessao WHERE id IN (SELECT id FROM balcao.sessao WHERE expira_em <= v_agora ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('sessao', n);
+  DELETE FROM balcao.limite_evento WHERE id IN (SELECT id FROM balcao.limite_evento WHERE em <= v_agora - interval '2 days' ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('limite_evento', n);
+  DELETE FROM balcao.idempotencia WHERE (conta_id, rota, chave) IN (SELECT conta_id, rota, chave FROM balcao.idempotencia WHERE expira_em <= v_agora LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('idempotencia', n);
+  UPDATE balcao.exportacao SET dados = NULL WHERE expira_em <= v_agora AND dados IS NOT NULL;
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('exportacao_dados', n);
+  -- A linha sem dado fica até o dia passar: é ela que garante "uma por dia".
+  DELETE FROM balcao.exportacao WHERE id IN (SELECT id FROM balcao.exportacao WHERE expira_em <= v_agora AND dia < interno.dia_br() - 1 LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('exportacao', n);
+  -- Cadastro pendente: 7 dias (a validade). Linha com usuário no Auth é limpa pelo BFF; aqui só as que não guardam mais nada.
+  DELETE FROM balcao.cadastro_pendente WHERE id IN (SELECT id FROM balcao.cadastro_pendente WHERE expira_em <= v_agora
+      AND (estado IN ('limpo','concluido') OR (estado = 'convidando' AND auth_user_id IS NULL)) LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('cadastro_pendente', n);
+  DELETE FROM balcao.evento_seguranca WHERE id IN (SELECT id FROM balcao.evento_seguranca WHERE em <= v_agora - interval '30 days' ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('evento_seguranca', n);
+  -- Diário de supressões: 37 dias depois de conferido. A marca "sair" (hash) fica enquanto for necessária.
+  DELETE FROM balcao.supressao WHERE id IN (SELECT id FROM balcao.supressao WHERE tipo <> 'sair' AND exportado_em IS NOT NULL AND em <= v_agora - interval '37 days' LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('supressao', n);
+  -- Outbox: concluída e cancelada 7 dias; falha e incerta 30 dias. Job pendente (inclusive exclusão) nunca sai por prazo.
+  DELETE FROM balcao.outbox WHERE id IN (SELECT id FROM balcao.outbox WHERE (estado IN ('concluida','cancelada') AND encerrada_em <= v_agora - interval '7 days')
+      OR (estado IN ('falhou','incerta') AND encerrada_em <= v_agora - interval '30 days') ORDER BY id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('outbox', n);
+  -- 0190: motivo do pedido de dado de contato, 12 meses (o mesmo prazo da linha da auditoria a que pertence)
+  DELETE FROM balcao.pedido_dado_contato WHERE auditoria_id IN (SELECT auditoria_id FROM balcao.pedido_dado_contato WHERE em <= v_agora - interval '12 months' ORDER BY auditoria_id LIMIT 1000);
+  GET DIAGNOSTICS n = ROW_COUNT; r := r || pg_catalog.jsonb_build_object('pedido_dado_contato', n);
+  -- Auditoria: a função (dono balcao_auditor) só apaga o que passou do reter_ate, e o gatilho confere de novo.
+  r := r || pg_catalog.jsonb_build_object('auditoria', interno.auditoria_expurgar());
+  RETURN r;
 END $f$;
 
 RESET ROLE;

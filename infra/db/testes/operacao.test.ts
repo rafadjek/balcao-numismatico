@@ -348,6 +348,8 @@ describe('retenções e acesso (spec 9)', () => {
     for (const d of [2, -2]) { await ob('concluida', 7, d); await ob('cancelada', 7, d); await ob('falhou', 30, d); await ob('incerta', 30, d); }
     await ins(`INSERT INTO balcao.outbox (canal, tipo, chave_dedupe, estado) VALUES ('interno', 'apagar_auth', '${marca}-pend', 'pendente')`);
     await adm.query(`UPDATE balcao.outbox SET criada_em = now() - interval '400 days' WHERE chave_dedupe = '${marca}-pend'`);
+    // 0190: motivo do pedido de dado de contato, 12 meses
+    for (const d of [2, -2]) await ins(`INSERT INTO balcao.pedido_dado_contato (auditoria_id, moderador_id, motivo, em) VALUES (gen_random_uuid(), '${dono.id}', 'Motivo ${marca}', ${dia('12 months', d)})`);
     // auditoria: só depois do reter_ate (o gatilho existente continua mandando)
     await ins(`INSERT INTO balcao.auditoria (ator_tipo, acao, alvo_tipo, reter_ate) VALUES ('sistema', 'ret_teste', 'conta', now() - interval '2 seconds'), ('sistema', 'ret_teste', 'conta', now() + interval '2 seconds')`);
     await expect(adm.query(`DELETE FROM balcao.auditoria WHERE acao = 'ret_teste' AND reter_ate > now()`)).rejects.toThrow();
@@ -370,6 +372,7 @@ describe('retenções e acesso (spec 9)', () => {
     expect(await n(`SELECT count(*) AS n FROM balcao.supressao WHERE efeito = 'ret_teste' AND tipo = 'sair'`)).toBe(1);
     expect(await n(`SELECT count(*) AS n FROM balcao.outbox WHERE chave_dedupe LIKE $1 AND chave_dedupe NOT LIKE '%pend'`, [`${marca}%`])).toBe(4);
     expect(await n(`SELECT count(*) AS n FROM balcao.outbox WHERE chave_dedupe = $1`, [`${marca}-pend`])).toBe(1);
+    expect(await n(`SELECT count(*) AS n FROM balcao.pedido_dado_contato WHERE motivo = $1`, [`Motivo ${marca}`])).toBe(1);
     expect(await n(`SELECT count(*) AS n FROM balcao.auditoria WHERE acao = 'ret_teste'`)).toBe(1);
     expect(await n(`SELECT count(*) AS n FROM balcao.auditoria WHERE acao = 'ret_teste' AND reter_ate > now()`)).toBe(1);
     // exportação: depois do prazo de 24 h o conteúdo some e o link não abre; a linha fica (garante "uma por dia")
