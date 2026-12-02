@@ -553,7 +553,7 @@ O frontend importa **só contratos, formatos e filtro de texto seguros** de `@ba
 
 ## 17. Critérios em conflito ou condicionados
 
-**Situação em 01/12/2026:** **C6 e C7 aceitas pelo CTO**. **C8 e C11 bloqueadas até haver provas**. **C1 a C5, C9 e C10 pendentes com o Rafael, sem aprovação.** **C12 pendente com o CTO; bloqueia L2B1, mas não L1.** Os 96 critérios continuam. Nas pendentes, **prevalece o texto da spec**: a opção abaixo não pode ser implementada nem usada para aprovar o critério. O CTO leva ao Rafael só o que muda regra ou produto.
+**Situação em 01/12/2026:** **C6 e C7 aceitas pelo CTO**. **C8 e C11 bloqueadas até haver provas**. **C1 a C5, C9 e C10 pendentes com o Rafael, sem aprovação.** **Atualização 02/12/2026: C1 aprovada pelo Rafael na opção sugerida (telefone ou e-mail de contato).** **C12 pendente com o CTO; bloqueia L2B1, mas não L1.** Os 96 critérios continuam. Nas pendentes, **prevalece o texto da spec**: a opção abaixo não pode ser implementada nem usada para aprovar o critério. O CTO leva ao Rafael só o que muda regra ou produto.
 
 | # | Critério e motivo | Opção recomendada |
 |---|---|---|

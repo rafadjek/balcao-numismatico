@@ -6,7 +6,7 @@ Marketplace aberto de numismática: qualquer pessoa cadastrada anuncia e procura
 - **Testar tudo:** `npm.cmd ci --ignore-scripts` e `npm.cmd run verificar` (lint, tipos, testes, build, varreduras de segredos/textos/código antigo e audit). Tela: `npm.cmd run test:e2e` (Edge).
 - **Banco local:** `npm.cmd run pg:iniciar`, `npm.cmd run test:db`, `npm.cmd run test:integracao` e `npm.cmd run pg:parar`. Só aceita o PostgreSQL deste PC (dados em `D:\Temp\balcao-pg`) e recusa qualquer variável `PG*`, `SUPABASE_*`, `POSTGRES_*` ou URL de banco no ambiente.
 - **Abrir no PC:** `iniciar-balcao.bat` (tela em http://127.0.0.1:5173, por enquanto só uma página técnica).
-- **Onde roda:** só no PC; **nada publicado**. Falta conferir no painel do Render se há algum serviço antigo vinculado.
+- **Onde roda:** só no PC; **nada publicado**. Render conferido em 02/12/2026: conta gratuita sem nenhum serviço.
 - **Código:** https://github.com/rafadjek/balcao-numismatico (público, ramo `main`). O auto-sync envia o código; isso não publica o site.
 - **Variáveis:** só nomes, em `.env.example`. Valores reais nunca no Git.
 - **Último teste validado:** 02/12/2026, ~09h50 (até L6B1/L6F, conferido pelo CTO: 463 testes de banco, 126 de integração, 132 no navegador).

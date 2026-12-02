@@ -2,7 +2,8 @@
 
 - **Atualizado:** 01/12/2026, noite. **Fase:** base L1 concluída localmente; próximo L2B1 (contas) e L2F (visual). Nada publicado.
 - **Decisões do Rafael:** marketplace aberto, separado da loja dele; robô pela Evolution API; escopo completo; só serviços gratuitos. Em 01/12 (noite) autorizou seguir com todos os lotes sem esperar por ele. Os bloqueios do plano continuam: sem publicação, banco, conta ou serviço remoto, sem custo.
-- **Pendentes com ele:** C1 (contato quando não há telefone; antes de abrir o M1), C2 a C5, C9 e C10; se já usou o `configurar-supabase.bat` antigo; conferir o Render; apagar `D:\Projetos Gemini\numismatica\balcao-omnichannel.movido`.
+- **Respostas do Rafael (02/12/2026):** **C1 aprovada na opção sugerida** (o vendedor escolhe telefone **ou** e-mail de contato, com as mesmas proteções da revelação; implementar antes de abrir o M1, com contrato v4). **Nunca usou** o `configurar-supabase.bat` antigo. **Render conferido:** conta "My Workspace", plano Hobby (gratuito), **nenhum serviço criado** (captura do painel, 02/12/2026). Pasta antiga `D:\Projetos Gemini\numismatica\balcao-omnichannel.movido` **apagada** (commit 8394943 já está no histórico atual).
+- **Pendentes com ele:** C2 a C5, C9 e C10 (só antes do M3/M4, de contas confiáveis ou se as provas de foto falharem).
 - **Decisões do CTO:** C6 e C7 aceitas; C8 e C11 bloqueadas até as provas; C12 (A03 = 10 por conta+IP, 30 por conta, 50 por IP em 15 min; queda do Auth não conta); `VALIDACAO_INCOMPLETA` = 422. **L2B1b (01/12, noite):** migração nova 0111, sem alterar a 0110: e-mail guardado cifrado (AES-GCM no BFF; o banco só vê o cifrado e o HMAC), tabela mínima `texto_legal` com versões "rascunho-1" (a validar juridicamente), `reservar_email` com os limites da seção 9, consulta `caso_recuperacao` sem efeito colateral; sessão restrita responde `{visitante:true}` em GET /sessao (contrato congelado sem mudança).
 
 ## Riscos registrados
