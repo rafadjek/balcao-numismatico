@@ -315,6 +315,10 @@ describe('sanções e A28: motivo e prazo só para a própria pessoa e para a mo
     // só a própria pessoa e a moderação veem motivo e prazo
     const minha = await sessao(B, alvo);
     expect(minha.json.suspensao).toMatchObject({ motivo: 'fraude' });
+    // GET /conta mostra o mesmo motivo e prazo (A28; antes vinha sempre null)
+    const conta = await http(B.url, 'GET', '/api/conta', { cookie: alvo.cookie, csrf: alvo.csrf, ip: novoIp() });
+    expect(conta.json.suspensao).toEqual(minha.json.suspensao);
+    expect(JSON.stringify((await http(B.url, 'GET', '/api/conta', { cookie: comum.cookie, csrf: comum.csrf, ip: novoIp() })).json)).not.toContain('fraude');
     expect(JSON.stringify((await sessao(B, comum)).json)).not.toContain('fraude');
     expect(JSON.stringify((await h(B, 'GET', `/api/anuncios/${(await numDe(outroAn.id))}`, null)).json)).not.toContain('fraude');
     expect(JSON.stringify((await h(B, 'GET', '/api/moderacao/sancoes', comum)).json)).not.toContain('fraude');
