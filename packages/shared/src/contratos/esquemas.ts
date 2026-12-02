@@ -105,10 +105,14 @@ export const Sessao = z.discriminatedUnion('visitante', [
     reautenticado_ate: Instante.nullable()
   })
 ]);
+/** v5 (C1): o vendedor escolhe telefone OU e-mail de contato, com as mesmas proteções da revelação. */
+export const TipoContato = z.enum(['telefone', 'email']);
+/** O contato da própria conta, sempre mascarado (o valor completo só sai na revelação a outra pessoa). */
+export const ContatoProprio = z.strictObject({ tipo: TipoContato, mascarado: z.string().min(3).max(260) });
 export const ContaPropria = ContaResumo.extend({
   cidade: z.string().max(80).nullable(),
   criada_em: Instante,
-  telefone_mascarado: z.string().max(30).nullable(),
+  contato: ContatoProprio.nullable(),
   suspensao: Suspensao.nullable()
 });
 export const Consentimento = z.strictObject({
@@ -130,7 +134,11 @@ export const ConfirmacaoLink = z.discriminatedUnion('escopo', [
   TrocaEmailConfirmada
 ]);
 export const ReautenticacaoOk = z.strictObject({ reautenticado_ate: Instante, csrf: z.string().min(20).max(200) });
-export const ContatoRevelado = z.strictObject({ telefone: Telefone, link_externo: z.string().url().max(300) });
+/** v5 (C1): telefone (com link https do WhatsApp) ou e-mail (a tela monta o mailto). */
+export const ContatoRevelado = z.discriminatedUnion('tipo', [
+  z.strictObject({ tipo: z.literal('telefone'), telefone: Telefone, link_externo: z.string().url().max(300) }),
+  z.strictObject({ tipo: z.literal('email'), email: Email })
+]);
 
 /* ---------- Anúncio do dono ---------- */
 export const FotoDono = z.strictObject({

@@ -70,7 +70,7 @@ describe('exportação (A35)', () => {
       fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'reverso' }] });
     expect(ed.status, ed.texto).toBe(200);
     await reaut(exp);
-    const tel = await h(A, 'PUT', '/api/conta/contato', exp, { telefone: TEL, consentimento_versao: 'rascunho-1' });
+    const tel = await h(A, 'PUT', '/api/conta/contato', exp, { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
     expect(tel.status, tel.texto).toBe(200);
     expect((await h(A, 'POST', '/api/conta/exportacoes', exp, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
     expect((await h(A, 'POST', '/api/conta/exportacoes', null)).status).toBe(401);
@@ -90,7 +90,7 @@ describe('exportação (A35)', () => {
     const url = d.anuncios[0]!.fotos[0]!.url_privada;
     expect((await fetch(`${A.url}${url}`, { headers: { cookie: exp.cookie, 'x-ip-teste': novoIp() } })).status).toBe(200);
     expect((await fetch(`${A.url}${url}`, { headers: { cookie: outro.cookie, 'x-ip-teste': novoIp() } })).status).not.toBe(200);
-    expect(d.perfil.telefone_mascarado).toMatch(/^\+55 \*+ 4321$/);
+    expect(d.perfil.contato).toMatchObject({ tipo: 'telefone', mascarado: expect.stringMatching(/^\+55 \*+ 4321$/) });
     expect(arq.texto).not.toContain(TEL.slice(3));
     // o token não vai para o log de nenhuma instância
     const token = (g.json.link as string).split('/').pop() as string;

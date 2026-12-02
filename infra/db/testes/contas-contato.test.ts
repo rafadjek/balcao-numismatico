@@ -48,7 +48,11 @@ function decifrar(e: { cifrado: string; nonce: string; versao: number }, conta: 
 const fone = (): string => `+55119${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 function dadosContato(conta: string, telefone = fone(), cons = 'rascunho-1'): Record<string, unknown> {
   const c = cifrar(telefone, conta, 'telefone');
-  return { cifra: c.cifrado, nonce: c.nonce, chave_versao: 1, hmac: sha(`tel-${telefone}`), hmac_versao: 1, consentimento_versao: cons };
+  return { tipo: 'telefone', cifra: c.cifrado, nonce: c.nonce, chave_versao: 1, hmac: sha(`tel-${telefone}`), hmac_versao: 1, consentimento_versao: cons };
+}
+function dadosEmail(conta: string, email: string, cons = 'rascunho-1'): Record<string, unknown> {
+  const c = cifrar(email, conta, 'email');
+  return { tipo: 'email', cifra: c.cifrado, nonce: c.nonce, chave_versao: 1, hmac: sha(`email-${email}`), hmac_versao: 1, consentimento_versao: cons };
 }
 
 async function contaCompleta(estado = 'ativa', versoes?: { termos: string; privacidade: string }): Promise<Conta> {
@@ -91,7 +95,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180']);
   const l = await abrirLogins(adm, banco, 'service_role', 24);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -308,7 +312,8 @@ describe('telefone cifrado (contato)', () => {
     await reautenticar(c);
     const ok = dadosContato(c.id);
     for (const ruim of [{ ...ok, cifra: 'curta' }, { ...ok, cifra: '%%%%' }, { ...ok, nonce: 'AAAA' }, { ...ok, hmac: 'x' }, { ...ok, hmac: 'A'.repeat(64) }, { ...ok, chave_versao: 0 }, { ...ok, chave_versao: '1' },
-      { ...ok, hmac_versao: 70000 }, { ...ok, consentimento_versao: '' }, { ...ok, consentimento_versao: 5 }, { cifra: ok.cifra }]) {
+      { ...ok, hmac_versao: 70000 }, { ...ok, consentimento_versao: '' }, { ...ok, consentimento_versao: 5 }, { cifra: ok.cifra },
+      { ...ok, tipo: undefined }, { ...ok, tipo: 'whatsapp' }, { ...ok, tipo: 1 }, { ...ok, cifra: 'A'.repeat(404) }]) {
       expect((await R('contato_definir', c.hash, ruim)).status, JSON.stringify(ruim).slice(0, 80)).toBe(400);
     }
     expect(await n(`SELECT count(*) AS n FROM balcao.contato WHERE conta_id = $1`, [c.id])).toBe(0);
@@ -320,6 +325,30 @@ describe('telefone cifrado (contato)', () => {
     const s = await contaCompleta('suspensa');
     await reautenticar(s);
     expect((await R('contato_definir', s.hash, dadosContato(s.id))).status).toBe(200);
+  });
+
+  it('C1: contato por e-mail grava cifrado com AAD do tipo, troca de tipo sobrescreve a linha, e-mail longo cabe', async () => {
+    const c = await contaCompleta();
+    await reautenticar(c);
+    const email = `vendas.${uniq()}@exemplo.invalid`;
+    expect(await R('contato_definir', c.hash, dadosEmail(c.id, email))).toEqual({ status: 200, corpo: { gravado: true } });
+    const ct = (await R('conta_ler', c.hash)).corpo.contato as { tipo: string; cifrado: string; nonce: string; versao: number; habilitado: boolean };
+    expect(ct.tipo).toBe('email');
+    expect(ct.habilitado).toBe(true);
+    expect(decifrar(ct, c.id, 'email')).toBe(email);
+    expect(() => decifrar(ct, c.id, 'telefone')).toThrow(); // AAD de outro tipo
+    expect(await n(`SELECT count(*) AS n FROM balcao.contato x WHERE x::text LIKE $1`, [`%${email.split('@')[0]}%`])).toBe(0);
+    // e-mail no limite de 254 caracteres
+    const longo = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(57)}.br`;
+    expect(longo.length).toBe(254);
+    expect((await R('contato_definir', c.hash, dadosEmail(c.id, longo))).status).toBe(200);
+    expect(decifrar((await R('conta_ler', c.hash)).corpo.contato as { cifrado: string; nonce: string; versao: number }, c.id, 'email')).toBe(longo);
+    // volta para telefone: uma linha só, tipo trocado
+    const tel = '+5531998765432';
+    expect((await R('contato_definir', c.hash, dadosContato(c.id, tel))).status).toBe(200);
+    expect(await q(`SELECT tipo FROM balcao.contato WHERE conta_id = $1`, [c.id])).toEqual([{ tipo: 'telefone' }]);
+    // o CHECK da tabela recusa outro tipo mesmo por fora da RPC
+    await expect(adm.query(`UPDATE balcao.contato SET tipo = 'whatsapp' WHERE conta_id = $1`, [c.id])).rejects.toThrow();
   });
 
   it('remover: reautenticação, apaga o telefone, revoga o consentimento de contato e registra a supressão; repetir é seguro', async () => {

@@ -1,5 +1,5 @@
 {
- "contrato_versao": 4,
+ "contrato_versao": 5,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -388,7 +388,10 @@
      "estado": "suspensa",
      "cidade": "Campinas",
      "criada_em": "2026-12-01T15:00:00Z",
-     "telefone_mascarado": "+55 ** *****-1234",
+     "contato": {
+      "tipo": "telefone",
+      "mascarado": "+55 ******* 1234"
+     },
      "suspensao": {
       "motivo": "Descumprimento das regras de publicação.",
       "fim": "2026-12-08T15:00:00Z"
@@ -422,7 +425,10 @@
      "estado": "suspensa",
      "cidade": "Campinas",
      "criada_em": "2026-12-01T15:00:00Z",
-     "telefone_mascarado": "+55 ** *****-1234",
+     "contato": {
+      "tipo": "telefone",
+      "mascarado": "+55 ******* 1234"
+     },
      "suspensao": {
       "motivo": "Descumprimento das regras de publicação.",
       "fim": "2026-12-08T15:00:00Z"
@@ -441,19 +447,22 @@
    "valido": {
     "entrada": {
      "corpo": {
+      "tipo": "telefone",
       "telefone": "+5511987654321",
       "consentimento_versao": "2026-12-01"
      }
     },
     "status": 200,
     "saida": {
-     "telefone_mascarado": "+55 ** *****-4321"
+     "tipo": "telefone",
+     "mascarado": "+55 ******* 4321"
     }
    },
    "invalido": {
     "entrada": {
      "corpo": {
-      "telefone": "11987654321",
+      "tipo": "email",
+      "email": "nao-e-email",
       "consentimento_versao": "2026-12-01"
      }
     },
@@ -1484,6 +1493,7 @@
     },
     "status": 200,
     "saida": {
+     "tipo": "telefone",
      "telefone": "+5551987654321",
      "link_externo": "https://wa.me/5551987654321"
     }
@@ -1917,7 +1927,10 @@
       "estado": "suspensa",
       "cidade": "Campinas",
       "criada_em": "2026-12-01T15:00:00Z",
-      "telefone_mascarado": "+55 ** *****-1234",
+      "contato": {
+       "tipo": "telefone",
+       "mascarado": "+55 ******* 1234"
+      },
       "suspensao": {
        "motivo": "Descumprimento das regras de publicação.",
        "fim": "2026-12-08T15:00:00Z"

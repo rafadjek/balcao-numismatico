@@ -165,16 +165,20 @@ export function registrarRotasNegociacao(app: App, d: DepsNegociacao): void {
   app.post('/api/anuncios/:id/contato', async (c) => {
     const { hash, ctx } = await entrada(c, true);
     const p = paramsDe(c, 'POST /anuncios/:id/contato');
-    semCorpo(c);   // nunca aceita telefone
+    semCorpo(c);   // nunca aceita contato no corpo
     c.header('Cache-Control', 'no-store');
     const corpo = ok(await rpc('contato_revelar', hash, ctx, { anuncio_id: p.id }), 200);
     const k = c.get('config').contato;
+    const tipo = corpo.tipo === 'email' || corpo.tipo === 'telefone' ? corpo.tipo : null;   // C1: telefone OU e-mail
     const chave = k && typeof corpo.versao === 'number' ? k.cifra[corpo.versao] : undefined;
-    const tel = chave && typeof corpo.cifrado === 'string' && typeof corpo.nonce === 'string' && typeof corpo.conta_id === 'string'
-      ? await decifrarAes(chave, corpo.cifrado, corpo.nonce, `${corpo.conta_id}|telefone|${corpo.versao}`) : null;
-    const ret = tel ? ContatoRevelado.safeParse({ telefone: tel, link_externo: `https://wa.me/${tel.replace(/^\+/, '')}` }) : null;
+    const valor = chave && tipo && typeof corpo.cifrado === 'string' && typeof corpo.nonce === 'string' && typeof corpo.conta_id === 'string'
+      ? await decifrarAes(chave, corpo.cifrado, corpo.nonce, `${corpo.conta_id}|${tipo}|${corpo.versao}`) : null;
+    const tel = valor ?? '';
+    const ret = !valor ? null : tipo === 'email'
+      ? ContatoRevelado.safeParse({ tipo: 'email', email: valor })
+      : ContatoRevelado.safeParse({ tipo: 'telefone', telefone: tel, link_externo: `https://wa.me/${tel.replace(/^\+/, '')}` });
     if (!ret || !ret.success) {
-      d.log({ evento: 'telefone_ilegivel' });   // sem número, sem conta
+      d.log({ evento: 'contato_ilegivel' });   // sem contato, sem conta
       throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
     }
     c.header('Cache-Control', 'no-store');

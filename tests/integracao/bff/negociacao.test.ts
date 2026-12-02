@@ -69,7 +69,7 @@ beforeAll(async () => {
   const re = await http(A.url, 'POST', '/api/auth/reautenticar', { cookie: vend.cookie, csrf: vend.csrf, corpo: { senha: SENHA } });
   expect(re.status).toBe(200);
   vend.cookie = cookieDe(re) as string; vend.csrf = re.json.csrf as string;
-  const ct = await http(A.url, 'PUT', '/api/conta/contato', { cookie: vend.cookie, csrf: vend.csrf, corpo: { telefone: TEL, consentimento_versao: 'rascunho-1' } });
+  const ct = await http(A.url, 'PUT', '/api/conta/contato', { cookie: vend.cookie, csrf: vend.csrf, corpo: { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' } });
   expect(ct.status, ct.texto).toBe(200);
   anuncio = await ativo(vend);
   anuncioSemContato = await ativo(semc);
@@ -127,13 +127,29 @@ describe('contato do anúncio', () => {
     expect(r.json.erro.codigo).toBe('SEM_CONTATO');
     SEM_TEL(r.texto);
   });
+  it('C1: vendedor com e-mail de contato: a revelação devolve o e-mail (sem link), no-store e registrada; o e-mail não aparece antes nem nos logs', async () => {
+    const ve = await pessoa(A, 'Vendedor Email Ficticio');
+    const re = await http(A.url, 'POST', '/api/auth/reautenticar', { cookie: ve.cookie, csrf: ve.csrf, corpo: { senha: SENHA } });
+    ve.cookie = cookieDe(re) as string; ve.csrf = re.json.csrf as string;
+    const EM = 'contato.vendedor@exemplo.com.br';
+    expect((await http(A.url, 'PUT', '/api/conta/contato', { cookie: ve.cookie, csrf: ve.csrf, corpo: { tipo: 'email', email: EM, consentimento_versao: 'rascunho-1' } })).status).toBe(200);
+    const an = await ativo(ve);
+    const det = await h(B, 'GET', `/api/anuncios/${await numDe(an.id)}`, null);
+    expect(det.texto).not.toContain('contato.vendedor');
+    const r = await h(B, 'POST', `/api/anuncios/${an.id}/contato`, comp2);
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ tipo: 'email', email: EM });
+    expect(r.headers.get('cache-control')).toContain('no-store');
+    expect(await cont(`SELECT count(*) AS n FROM balcao.revelacao_contato WHERE conta_id = $1 AND anuncio_id = $2 AND resultado = 'permitida'`, [comp2.id, an.id])).toBe(1);
+    expect(JSON.stringify([A.log, B.log])).not.toContain('contato.vendedor');
+  });
   it('25 revelações simultâneas (2 instâncias): 20 liberadas com no-store e 5 com 429 e Retry-After; só 20 permitidas no banco; telefone só nas liberadas e fora dos logs', async () => {
     const rs = await Promise.all(Array.from({ length: 25 }, (_, i) => h(i % 2 ? A : B, 'POST', `/api/anuncios/${anuncio.id}/contato`, rev, undefined, undefined, false)));
     const okk = rs.filter((r) => r.status === 200); const lim = rs.filter((r) => r.status === 429);
     expect(okk).toHaveLength(20);
     expect(lim).toHaveLength(5);
     for (const r of okk) {
-      expect(r.json).toEqual({ telefone: TEL, link_externo: `https://wa.me/${TEL_DIGITOS}` });
+      expect(r.json).toEqual({ tipo: 'telefone', telefone: TEL, link_externo: `https://wa.me/${TEL_DIGITOS}` });
       expect(r.headers.get('cache-control')).toContain('no-store');
     }
     for (const r of lim) {

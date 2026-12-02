@@ -154,8 +154,12 @@ export const ROTAS_M1: Rota[] = [
       .refine((v) => Object.keys(v).length > 0, 'informe ao menos um campo')
   }),
   rota({
-    m: 'PUT', p: '/conta/contato', papel: 'U', reauth: true, saidas: { 200: z.strictObject({ telefone_mascarado: z.string().max(30) }) },
-    corpo: z.strictObject({ telefone: Telefone, consentimento_versao: VersaoTexto })
+    m: 'PUT', p: '/conta/contato', papel: 'U', reauth: true, saidas: { 200: S.ContatoProprio },
+    corpo: z.discriminatedUnion('tipo', [
+      z.strictObject({ tipo: z.literal('telefone'), telefone: Telefone, consentimento_versao: VersaoTexto }),
+      z.strictObject({ tipo: z.literal('email'), email: Email, consentimento_versao: VersaoTexto })
+    ]),
+    nota: 'v5 (C1): telefone OU e-mail; trocar o tipo substitui o contato anterior'
   }),
   rota({ m: 'DELETE', p: '/conta/contato', papel: 'U', reauth: true, saidas: { 204: Sucesso } }),
   rota({ m: 'GET', p: '/conta/consentimentos', papel: 'U', saidas: { 200: S.Consentimentos } }),
@@ -202,7 +206,7 @@ export const ROTAS_M1: Rota[] = [
   rota({ m: 'GET', p: '/meus-anuncios/:id/interessados', papel: 'D', params: IdParam, saidas: { 200: S.Interessados }, nota: 'Só id e nome; bloqueados omitidos' }),
   rota({
     m: 'POST', p: '/anuncios/:id/contato', papel: 'U', ativo: true, params: IdParam, saidas: { 200: S.ContatoRevelado },
-    erros: ['LIMITE_ATINGIDO', 'SEM_CONTATO', 'BLOQUEADO'], nota: 'Nunca aceita telefone (corpo vazio); resposta no-store; o 21º do dia recebe 429'
+    erros: ['LIMITE_ATINGIDO', 'SEM_CONTATO', 'BLOQUEADO'], nota: 'Nunca aceita contato no corpo (corpo vazio); resposta no-store; devolve telefone ou e-mail conforme o vendedor escolheu; o 21º do dia recebe 429'
   }),
   rota({ m: 'GET', p: '/bloqueios', papel: 'U', saidas: { 200: S.ListaContasBloqueadas } }),
   rota({ m: 'PUT', p: '/bloqueios/:contaId', papel: 'U', params: z.strictObject({ contaId: Id }), saidas: { 204: Sucesso }, nota: 'Sem autobloqueio' }),

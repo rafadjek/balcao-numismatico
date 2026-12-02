@@ -6,7 +6,7 @@
 import type { Hono } from 'hono';
 import {
   CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, TrocaEmailConfirmada, ContaResumo,
-  ContaPropria, Consentimentos, TextoVigente, TipoTexto, Exclusao, Exportacao, LinkExportacao, type CodigoErro
+  ContaPropria, ContatoProprio, Consentimentos, TextoVigente, TipoTexto, Exclusao, Exportacao, LinkExportacao, type CodigoErro
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
@@ -71,6 +71,12 @@ export function mascararTelefone(e164: string): string {
   const dig = e164.replace(/\D/g, '');
   return `+${dig.slice(0, 2)} ${'*'.repeat(Math.max(1, dig.length - 6))} ${dig.slice(-4)}`;
 }
+/** Máscara do e-mail de contato (C1): duas primeiras letras do nome, asteriscos e o domínio inteiro. */
+export function mascararEmail(email: string): string {
+  const [nome = '', dominio = ''] = email.split('@');
+  return `${nome.slice(0, Math.min(2, Math.max(1, nome.length - 1)))}***@${dominio}`;
+}
+const mascararContato = (tipo: 'telefone' | 'email', valor: string): string => (tipo === 'email' ? mascararEmail(valor) : mascararTelefone(valor));
 
 function tokenNovo(): string {
   return hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -458,19 +464,20 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
 
   async function contaPropria(c: Contexto, j: Record<string, unknown>): Promise<z.infer<typeof ContaPropria>> {
     const resumo = await contaResumo(c, j);
-    const ct = j.contato as { cifrado: string; nonce: string; versao: number } | null;
-    let mascarado: string | null = null;
+    const ct = j.contato as { tipo?: string; cifrado: string; nonce: string; versao: number } | null;
+    let proprio: { tipo: 'telefone' | 'email'; mascarado: string } | null = null;
     if (ct) {
       const k = contato(c);
+      const tipo = ct.tipo === 'email' ? 'email' : ct.tipo === 'telefone' ? 'telefone' : null;
       const chave = k.cifra[ct.versao];
-      const tel = chave ? await decifrarAes(chave, ct.cifrado, ct.nonce, `${resumo.id}|telefone|${ct.versao}`) : null;
-      if (!tel) {
-        d.log({ evento: 'telefone_ilegivel' });
+      const valor = chave && tipo ? await decifrarAes(chave, ct.cifrado, ct.nonce, `${resumo.id}|${tipo}|${ct.versao}`) : null;
+      if (!valor || !tipo) {
+        d.log({ evento: 'contato_ilegivel' });
         throw new ErroApi('INDISPONIVEL', MSG_INDISP);
       }
-      mascarado = mascararTelefone(tel);
+      proprio = { tipo, mascarado: mascararContato(tipo, valor) };
     }
-    return ContaPropria.parse({ ...resumo, cidade: (j.cidade as string | null) ?? null, criada_em: j.criada_em, telefone_mascarado: mascarado, suspensao: null });
+    return ContaPropria.parse({ ...resumo, cidade: (j.cidade as string | null) ?? null, criada_em: j.criada_em, contato: proprio, suspensao: null });
   }
 
   app.get('/api/conta', async (c) => {
@@ -488,16 +495,19 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   });
 
   app.put('/api/conta/contato', async (c) => {
-    const b = corpoValidado(c, corpoDe('PUT /conta/contato')) as { telefone: string; consentimento_versao: string };
+    const b = corpoValidado(c, corpoDe('PUT /conta/contato')) as
+      | { tipo: 'telefone'; telefone: string; consentimento_versao: string }
+      | { tipo: 'email'; email: string; consentimento_versao: string };
     const k = contato(c);
     const s = await sessao(c, { csrf: true });
     const id = texto(s.v.conta_id) as string;
-    const cif = await cifrarAes(k.cifra[k.cifraAtual] as string, b.telefone, `${id}|telefone|${k.cifraAtual}`);
-    const hmac = await hmacHex(k.hmac[k.hmacAtual] as string, `telefone-v1:${b.telefone}`);
+    const valor = b.tipo === 'email' ? normalizar(b.email) : b.telefone;
+    const cif = await cifrarAes(k.cifra[k.cifraAtual] as string, valor, `${id}|${b.tipo}|${k.cifraAtual}`);
+    const hmac = await hmacHex(k.hmac[k.hmacAtual] as string, `${b.tipo}-v1:${valor}`);
     exigirOk(await rpc('contato_definir', s.hash, s.ctx, {
-      cifra: cif.cifrado, nonce: cif.nonce, chave_versao: k.cifraAtual, hmac, hmac_versao: k.hmacAtual, consentimento_versao: b.consentimento_versao
+      tipo: b.tipo, cifra: cif.cifrado, nonce: cif.nonce, chave_versao: k.cifraAtual, hmac, hmac_versao: k.hmacAtual, consentimento_versao: b.consentimento_versao
     }), 200); // a reautenticação é exigida pelo banco
-    return c.json({ telefone_mascarado: mascararTelefone(b.telefone) }, 200);
+    return c.json(ContatoProprio.parse({ tipo: b.tipo, mascarado: mascararContato(b.tipo, valor) }), 200);
   });
 
   app.delete('/api/conta/contato', async (c) => {

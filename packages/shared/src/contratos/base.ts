@@ -9,7 +9,8 @@ import type { CodigoRecusa } from '../dominio';
 import { PRECO_MINIMO_CENTAVOS } from '../formatos';
 import { validarTextoPublico } from '../texto';
 
-export const CONTRATO_VERSAO = 4;
+/** v4 = saúde com prazos/operação e backup (L7); v5 = contato por telefone OU e-mail (decisão C1). */
+export const CONTRATO_VERSAO = 5;
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
