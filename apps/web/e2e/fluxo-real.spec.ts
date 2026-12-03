@@ -1,4 +1,4 @@
-import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -427,6 +427,247 @@ test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)
   await ctx.close();
   expect(achados).toEqual([]);
 });
+
+/* ------------------------------------------------------------------------------------------ teclado (A42) */
+/**
+ * Só teclado: Tab, Shift+Tab, Enter, Espaço, setas, Escape e digitação. Nenhum clique nem `fill`.
+ * Em cada parada do Tab confere: foco com contorno visível (no próprio elemento ou no rótulo/opção que o envolve),
+ * dentro da janela e sem nada por cima (A42: "foco visível e nunca escondido por barra fixa").
+ */
+interface Teclado { p: Page; nome: string; achados: string[]; paradas: number }
+const teclado = (pp: Pessoa, achados: string[]): Teclado => ({ p: pp.page, nome: pp.nome, achados, paradas: 0 });
+
+async function conferirFoco(t: Teclado): Promise<void> {
+  const r = await t.p.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return null;
+    const desc = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`;
+    const contorno = (x: Element) => {
+      const s = getComputedStyle(x);
+      return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2;
+    };
+    let visivel = contorno(el) || getComputedStyle(el).boxShadow !== 'none';
+    for (let a = el.parentElement, i = 0; !visivel && a && i < 3; a = a.parentElement, i++) visivel = contorno(a);
+    if (!visivel) return `sem contorno de foco: ${desc}`;
+    const c = el.getBoundingClientRect();
+    if (c.width === 0 || c.height === 0) return `foco em elemento sem tamanho: ${desc}`;
+    if (c.bottom <= 0 || c.top >= window.innerHeight) return `foco fora da janela (topo ${Math.round(c.top)}): ${desc}`;
+    const cx = Math.min(Math.max(c.left + c.width / 2, 0), window.innerWidth - 1);
+    const cy = Math.min(Math.max(c.top + Math.min(c.height, 40) / 2, 0), window.innerHeight - 1);
+    const alvo = document.elementFromPoint(cx, cy);
+    const dele = alvo && (alvo === el || el.contains(alvo) || (alvo instanceof HTMLLabelElement && alvo.control === el) || alvo.contains(el));
+    if (!dele) return `foco coberto por ${alvo?.tagName.toLowerCase()}.${alvo?.className}: ${desc}`;
+    return null;
+  });
+  t.paradas++;
+  if (r && !t.achados.includes(`${t.nome}: ${r}`)) t.achados.push(`${t.nome}: ${r}`);
+}
+async function focado(alvo: Locator): Promise<boolean> {
+  return alvo.evaluate((el) => el === document.activeElement).catch(() => false);
+}
+/** Tab (ou Shift+Tab) até o alvo receber o foco, conferindo cada parada no caminho. */
+async function tabAte(t: Teclado, alvo: Locator, max = 90): Promise<void> {
+  await expect(alvo).toBeAttached();
+  if (await focado(alvo)) return;
+  for (const tecla of ['Tab', 'Shift+Tab']) {
+    for (let i = 0; i < max; i++) {
+      await t.p.keyboard.press(tecla);
+      await conferirFoco(t);
+      if (await focado(alvo)) return;
+    }
+  }
+  throw new Error(`${t.nome}: o Tab não chega em ${alvo.toString()}`);
+}
+const tabEnter = async (t: Teclado, alvo: Locator) => { await tabAte(t, alvo); await t.p.keyboard.press('Enter'); };
+const tabEspaco = async (t: Teclado, alvo: Locator) => { await tabAte(t, alvo); await t.p.keyboard.press('Space'); await expect(alvo).toBeChecked(); };
+const tabDigitar = async (t: Teclado, alvo: Locator, texto: string) => { await tabAte(t, alvo); await t.p.keyboard.type(texto); await expect(alvo).toHaveValue(texto); };
+/** Rádio: Tab entra no grupo, as setas escolhem. */
+async function tabRadio(t: Teclado, alvo: Locator): Promise<void> {
+  const nome = await alvo.getAttribute('name');
+  const grupo = t.p.locator(`input[type="radio"][name="${nome}"]`);
+  for (let i = 0; i < 90 && !(await grupo.evaluateAll((els) => els.includes(document.activeElement as Element))); i++) {
+    await t.p.keyboard.press('Tab');
+    await conferirFoco(t);
+  }
+  for (let i = 0; i < 12 && !(await alvo.isChecked()); i++) {
+    await t.p.keyboard.press('ArrowDown');
+    await conferirFoco(t);
+  }
+  await expect(alvo).toBeChecked();
+}
+/** Foto pelo botão "Da galeria" (Enter abre o seletor de arquivos do sistema). */
+async function tabFoto(t: Teclado, slot: string, arquivo: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+  await tabAte(t, t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /Da galeria/ }));
+  const [seletor] = await Promise.all([t.p.waitForEvent('filechooser'), t.p.keyboard.press('Enter')]);
+  await seletor.setFiles(arquivo);
+}
+async function focoNoDialogo(t: Teclado): Promise<void> {
+  await expect(t.p.getByRole('dialog')).toBeVisible();
+  await expect.poll(() => t.p.evaluate(() => !!document.activeElement?.closest('[role="dialog"], dialog')), { message: `${t.nome}: foco fora do diálogo aberto` }).toBe(true);
+}
+
+async function cadastrarTeclado(pp: Pessoa, achados: string[]): Promise<void> {
+  const t = teclado(pp, achados);
+  const p = pp.page;
+  await p.goto(`${web}/`);
+  await expect(p.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await p.keyboard.press('Tab');
+  await expect(p.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
+  await tabEnter(t, p.getByRole('banner').getByRole('link', { name: 'Entrar', exact: true }));
+  await expect(p).toHaveURL(/\/entrar$/);
+  await tabEnter(t, p.getByRole('main').getByRole('link', { name: 'Criar conta' }));
+  await expect(p).toHaveURL(/\/cadastro$/);
+  await tabDigitar(t, p.getByLabel('E-mail'), pp.email);
+  await tabDigitar(t, p.getByLabel('Nome de exibição'), pp.nome);
+  await tabAte(t, p.getByLabel('Estado (UF)'));
+  await p.keyboard.type('SP');
+  await expect(p.getByLabel('Estado (UF)')).toHaveValue('SP');
+  await tabEspaco(t, p.getByLabel(/Li e aceito/));
+  await tabEspaco(t, p.getByLabel(/18 anos/));
+  await tabEnter(t, botao(p, 'Criar conta'));
+  await expect(p.getByRole('heading', { name: 'Veja o seu e-mail' })).toBeVisible();
+  const { link } = await controle<{ link: string }>('caixa', { email: pp.email });
+  await p.goto(link); // o link chega por e-mail
+  await tabEnter(t, botao(p, 'Confirmar e continuar'));
+  await expect(p.getByRole('heading', { name: 'Concluir o cadastro' })).toBeVisible();
+  await tabDigitar(t, p.getByLabel('Senha nova', { exact: true }), SENHA);
+  await tabEspaco(t, p.getByLabel(/Li e aceito/));
+  await tabEspaco(t, p.getByLabel(/18 anos/));
+  await tabEnter(t, botao(p, 'Criar minha conta'));
+  await expect(p).toHaveURL(/\/conta$/);
+  await expect(p.getByRole('heading', { level: 1, name: 'Sua conta' })).toBeVisible();
+}
+
+for (const largura of [1280, 390]) {
+  test(`fluxo completo só pelo teclado em ${largura} (A42)`, async () => {
+    const achados: string[] = [];
+    const titulo = `Moeda 2000 réis teclado K${largura}`;
+    await controle('canais', { modo: 'ausentes' });
+
+    // 1. Vendedora: cadastro, contato e anúncio
+    const vend = await abrir(largura, `Vendedora Teclado ${largura}`, `198.51.104.${largura % 250}`);
+    await cadastrarTeclado(vend, achados);
+    let t = teclado(vend, achados);
+    let p = vend.page;
+    await tabEnter(t, botao(p, 'Cadastrar contato'));
+    await tabRadio(t, p.getByRole('radio', { name: 'E-mail' }));
+    await tabDigitar(t, p.getByLabel('E-mail de contato'), `teclado-${largura}@exemplo.invalid`);
+    await tabEspaco(t, p.getByRole('checkbox', { name: /Autorizo mostrar este contato/ }));
+    await tabEnter(t, botao(p, 'Salvar contato'));
+    await focoNoDialogo(t);
+    const dlgContato = p.getByRole('dialog');
+    await tabDigitar(t, dlgContato.getByLabel('Senha', { exact: true }), SENHA);
+    await tabEnter(t, dlgContato.getByRole('button', { name: 'Salvar contato' }));
+    await expect(p.getByText(/Contato salvo/)).toBeVisible();
+
+    const navAnunciar = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
+    await tabEnter(t, navAnunciar.getByRole('link', { name: 'Anunciar' }));
+    await etapa(p, 1, 'Fotos');
+    await tabFoto(t, 'anverso', { name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) });
+    await tabFoto(t, 'reverso', { name: 'verso.png', mimeType: 'image/png', buffer: png(660, 660, [120, 160, 90]) });
+    await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 20_000 });
+    await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
+    await etapa(p, 2, 'Peça');
+    await tabRadio(t, p.getByRole('radio', { name: 'Moeda', exact: true }));
+    await tabDigitar(t, p.getByLabel('Título'), titulo);
+    await tabDigitar(t, p.getByLabel('Descrição'), 'Pátina natural, sem limpeza.');
+    await tabDigitar(t, p.getByLabel('País'), 'Brasil');
+    await tabDigitar(t, p.getByLabel(/^Denominação/), '2000 Réis');
+    await tabRadio(t, p.getByRole('radio', { name: 'Não, é original' }));
+    await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
+    await etapa(p, 3, 'Preço');
+    await tabRadio(t, p.getByRole('radio', { name: 'Informar o valor' }));
+    await tabAte(t, p.getByLabel(/^Valor/));
+    await p.keyboard.type('210,00');
+    await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
+    await etapa(p, 4, 'Revisar');
+    await tabEspaco(t, p.getByRole('checkbox', { name: /Declaro/ }));
+    await tabEnter(t, p.getByRole('button', { name: 'Enviar para análise' }));
+    await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('pendente');
+
+    // 2. Moderadora aprova pelo teclado
+    const mod = await abrir(largura, `Moderadora Teclado ${largura}`, `198.51.105.${largura % 250}`);
+    await cadastrarTeclado(mod, achados);
+    await entrarComo(mod, 'moderador');
+    t = teclado(mod, achados);
+    p = mod.page;
+    await p.reload(); // o papel novo aparece no menu
+    const navMod = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
+    await tabEnter(t, navMod.getByRole('link', { name: 'Moderação' }));
+    await tabEnter(t, p.getByRole('button', { name: new RegExp(`K${largura}`) }));
+    await expect(p.getByRole('heading', { name: titulo }).first()).toBeVisible();
+    for (const c of ['Fotos da peça', 'Título e descrição', 'Não é item proibido', 'Réplica está', 'Sem telefone']) await tabEspaco(t, p.getByLabel(new RegExp(`^${c}`)));
+    await tabEnter(t, p.getByRole('button', { name: 'Aprovar' }));
+    await expect(p.getByText(/aprovado/).first()).toBeVisible();
+    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
+
+    // 3. Compradora: busca, detalhe, fotos, contato e denúncia
+    const comp = await abrir(largura, `Compradora Teclado ${largura}`, `198.51.106.${largura % 250}`);
+    await cadastrarTeclado(comp, achados);
+    t = teclado(comp, achados);
+    p = comp.page;
+    const navInicio = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
+    await tabEnter(t, navInicio.getByRole('link', { name: 'Explorar' }));
+    await tabDigitar(t, p.getByRole('searchbox', { name: 'Buscar peças' }), `teclado K${largura}`);
+    await p.keyboard.press('Enter');
+    const cartela = p.locator('.cartela', { hasText: `K${largura}` });
+    await expect(cartela).toHaveCount(1);
+    await tabEnter(t, cartela.getByRole('link').first());
+    await expect(p.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+    // abas das fotos: seta troca para o verso
+    await tabAte(t, p.getByRole('tab', { selected: true }));
+    await p.keyboard.press('ArrowRight');
+    await expect(p.getByRole('tab', { name: 'Reverso' })).toHaveAttribute('aria-selected', 'true');
+    const verContato = p.getByRole('button', { name: 'Ver contato' });
+    await tabEnter(t, verContato);
+    await tabEnter(t, p.getByRole('button', { name: 'Mostrar o contato' }));
+    await expect(p.getByText(`teclado-${largura}@exemplo.invalid`).first()).toBeVisible();
+    // o painel revelado recebe o foco (fica na página: não é janela)
+    await expect(p.locator('.contato--aberto')).toBeFocused();
+    await tabEnter(t, p.getByRole('button', { name: 'Denunciar este anúncio' }));
+    await tabAte(t, p.getByLabel('Motivo'));
+    await p.keyboard.press('ArrowDown');
+    expect(await p.getByLabel('Motivo').inputValue()).not.toBe('');
+    await tabDigitar(t, p.getByLabel(/O que aconteceu/), 'Foto parece de catálogo.');
+    await tabEnter(t, p.getByRole('button', { name: 'Enviar denúncia' }));
+    await expect(p.getByText(/Denúncia enviada/)).toBeVisible();
+
+    // 4. Moderadora decide a denúncia
+    t = teclado(mod, achados);
+    p = mod.page;
+    await p.goto(`${web}/moderacao`);
+    await tabEnter(t, p.getByRole('link', { name: /^Denúncias/ }).or(p.getByRole('tab', { name: /^Denúncias/ })).first());
+    await tabEnter(t, p.locator('.mod-item').first());
+    await expect(p.locator('.mod-texto')).toHaveText('Foto parece de catálogo.');
+    await tabRadio(t, p.getByLabel('Não procede', { exact: true }));
+    await tabAte(t, p.getByLabel('Motivo', { exact: true }));
+    await p.keyboard.press('ArrowDown');
+    await tabDigitar(t, p.getByLabel('Justificativa'), 'Foto conferida: é da própria peça.');
+    await tabEnter(t, p.getByRole('button', { name: 'Registrar decisão' }));
+    await expect(p.getByText('Denúncia decidida.')).toBeVisible();
+
+    // 5. Vendedora pede a exclusão da conta
+    t = teclado(vend, achados);
+    p = vend.page;
+    await p.goto(`${web}/conta`);
+    await tabEnter(t, p.getByRole('main').getByRole('link', { name: /Privacidade/ }).first());
+    await expect(p).toHaveURL(/\/privacidade$/);
+    await tabEnter(t, p.getByRole('button', { name: 'Excluir minha conta' }).first());
+    await focoNoDialogo(t);
+    const dlg = p.getByRole('dialog');
+    await tabDigitar(t, dlg.getByLabel('Senha', { exact: true }), SENHA);
+    await tabEnter(t, dlg.getByRole('button', { name: 'Excluir minha conta' }));
+    await expect(p.getByText(/Exclusão agendada para \d{2}\/\d{2}\/\d{4}\./)).toBeVisible();
+    await p.screenshot({ path: `${CAPTURAS}/40-teclado-exclusao-${largura}.png` });
+
+    for (const pp of [vend, mod, comp]) {
+      expect(pp.erros.filter((e) => !/status of 4\d\d/.test(e)), pp.nome).toEqual([]);
+      await pp.ctx.close();
+    }
+    expect(achados).toEqual([]);
+  });
+}
 
 /* PNG de verdade (um disco colorido sobre fundo cinza); a cor muda por anúncio para o pHash não juntar fotos. */
 function bloco(tipo: string, dados: Buffer): Buffer {
