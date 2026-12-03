@@ -6,7 +6,7 @@ import { Aviso } from '../ui/Faixas';
 import { Botao } from '../ui/Botao';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
-import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, type Falha } from './comum';
+import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useFocoApos, type Falha } from './comum';
 import { ModalReautenticar } from './Reautenticar';
 
 type Item = z.infer<typeof Consentimento>;
@@ -137,6 +137,7 @@ function Excluir({ emExclusao, aoExecutada }: { emExclusao: boolean; aoExecutada
   const [agendada, setAgendada] = useState<string | null>(null);
   const [cancelada, setCancelada] = useState(false);
   const { enviando, executar } = useEnvio();
+  const { ref: acoes, focar } = useFocoApos();
   const marcada = !cancelada && (agendada !== null || emExclusao);
 
   async function excluir() {
@@ -146,6 +147,7 @@ function Excluir({ emExclusao, aoExecutada }: { emExclusao: boolean; aoExecutada
     if (!r) return;
     if (r.ok) {
       setCancelada(false);
+      focar(); // "Excluir minha conta" vira "Cancelar a exclusão"
       return setAgendada(r.dados.executar_em);
     }
     if (emBreve(r.erro)) return setBreve(true);
@@ -158,6 +160,7 @@ function Excluir({ emExclusao, aoExecutada }: { emExclusao: boolean; aoExecutada
     if (!r) return;
     if (r.ok) {
       setAgendada(null);
+      focar();
       return setCancelada(true);
     }
     if (r.erro.tipo === 'api' && (r.erro.codigo === 'EXCLUSAO_EXECUTANDO' || r.erro.codigo === 'NAO_AUTENTICADO')) return aoExecutada();
@@ -201,7 +204,7 @@ function Excluir({ emExclusao, aoExecutada }: { emExclusao: boolean; aoExecutada
           {agendada ? `Exclusão agendada para ${dataBr(agendada)}. Até lá, dá para cancelar.` : 'A sua conta está marcada para exclusão. Dá para cancelar até o fim da carência de 7 dias.'}
         </Aviso>
       )}
-      <div className="acoes-linha">
+      <div className="acoes-linha" ref={acoes}>
         {marcada ? (
           <Botao variante="secundario" carregando={enviando} textoCarregando="Cancelando…" onClick={cancelar}>
             Cancelar a exclusão

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { z } from 'zod';
 import type { ContaPropria, ContatoProprio } from '@balcao/shared/contratos';
 import { Aviso } from '../ui/Faixas';
@@ -8,7 +8,7 @@ import { Campo } from '../ui/Campo';
 import { GrupoOpcoes, Opcao } from '../ui/Opcoes';
 import { CampoEmail } from './campos';
 import { Link } from '../ui/Link';
-import { AvisoFalha, EMAIL_OK, traduzirErro, useCarga, useEnvio, useFocoNoErro, type Falha } from './comum';
+import { AvisoFalha, EMAIL_OK, traduzirErro, useCarga, useEnvio, useFocoApos, useFocoNoErro, type Falha } from './comum';
 import { ModalReautenticar } from './Reautenticar';
 
 type Proprio = z.infer<typeof ContatoProprio>;
@@ -46,6 +46,10 @@ function FormContato({ atual, aoSalvar, aoCancelar }: PropsForm) {
   const [confirmar, setConfirmar] = useState(false);
   const { enviando, executar } = useEnvio();
   const { ref, focar } = useFocoNoErro();
+  // o botão que abriu o formulário some: o foco vai para a escolha do tipo de contato
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('input:checked, input')?.focus();
+  }, [ref]);
 
   function corpo(): { tipo: 'telefone'; telefone: string; consentimento_versao: string } | { tipo: 'email'; email: string; consentimento_versao: string } | null {
     if (tipo === 'telefone') {
@@ -151,6 +155,7 @@ export function ContatoVenda({ conta, aoMudar }: { conta: z.infer<typeof ContaPr
   const [aviso, setAviso] = useState('');
   const [falha, setFalha] = useState<Falha | null>(null);
   const { enviando, executar } = useEnvio();
+  const { ref: acoes, focar } = useFocoApos();
   const c = conta.contato;
 
   async function apagar() {
@@ -160,6 +165,7 @@ export function ContatoVenda({ conta, aoMudar }: { conta: z.infer<typeof ContaPr
     if (!r) return;
     if (r.ok) {
       setAviso('Contato removido. Quem pedir contato nos seus anúncios vai ver "Sem contato disponível".');
+      focar();
       return aoMudar(null);
     }
     setFalha(traduzirErro(r.erro));
@@ -173,8 +179,12 @@ export function ContatoVenda({ conta, aoMudar }: { conta: z.infer<typeof ContaPr
           aoMudar(n);
           setEditando(false);
           setAviso('Contato salvo. Ele aparece só para quem pedir contato em um anúncio seu.');
+          focar();
         }}
-        aoCancelar={() => setEditando(false)}
+        aoCancelar={() => {
+          setEditando(false);
+          focar();
+        }}
       />
     );
   }
@@ -200,7 +210,7 @@ export function ContatoVenda({ conta, aoMudar }: { conta: z.infer<typeof ContaPr
         <Aviso tom="aviso">Sem contato, quem se interessar pelas suas peças não consegue falar com você.</Aviso>
       )}
       <p>Só aparece completo para quem pedir contato em um anúncio seu. O Balcão registra quem viu e limita a 20 contatos por pessoa por dia.</p>
-      <div className="acoes-linha">
+      <div className="acoes-linha" ref={acoes}>
         <Botao
           variante={c ? 'secundario' : 'primario'}
           onClick={() => {

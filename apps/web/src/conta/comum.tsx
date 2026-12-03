@@ -133,6 +133,19 @@ export function useFocoNoErro() {
   return { ref, focar: () => setN((x) => x + 1) };
 }
 
+/**
+ * Quando a ação troca o botão focado por outro (ex.: "Excluir" vira "Cancelar a exclusão"), o foco cairia no corpo
+ * da página e o próximo Tab recomeçaria do topo. `focar()` leva o foco ao primeiro controle da área marcada com `ref`.
+ */
+export function useFocoApos<T extends HTMLElement = HTMLDivElement>() {
+  const ref = useRef<T>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (n) ref.current?.querySelector<HTMLElement>('button:not([disabled]), a[href], input:not([type="hidden"])')?.focus();
+  }, [n]);
+  return { ref, focar: () => setN((x) => x + 1) };
+}
+
 /* ---------- Sessão ---------- */
 export type EstadoSessao = { fase: 'carregando' } | { fase: 'erro'; falha: Falha } | { fase: 'pronta'; sessao: DadosSessao };
 

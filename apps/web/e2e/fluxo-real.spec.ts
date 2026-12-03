@@ -459,12 +459,18 @@ async function conferirFoco(t: Teclado): Promise<void> {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return null;
     const desc = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`;
+    // cores de foco do projeto, resolvidas no lugar do elemento (a faixa azul usa outra)
+    const sonda = document.createElement('i');
+    el.parentElement?.append(sonda);
+    const cores = ['--foco', '--foco-na-faixa'].map((v) => { sonda.style.color = `var(${v}, transparent)`; return getComputedStyle(sonda).color; }).filter((c) => !/rgba\(.*, 0\)$|transparent/.test(c));
+    sonda.remove();
     const contorno = (x: Element) => {
       const s = getComputedStyle(x);
-      return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2;
+      return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 && cores.includes(s.outlineColor);
     };
-    let visivel = contorno(el) || getComputedStyle(el).boxShadow !== 'none';
-    for (let a = el.parentElement, i = 0; !visivel && a && i < 3; a = a.parentElement, i++) visivel = contorno(a);
+    // o do pai só vale quando vem do foco do filho (:focus-within / :has(:focus-visible))
+    let visivel = contorno(el);
+    for (let a = el.parentElement, i = 0; !visivel && a && i < 3; a = a.parentElement, i++) visivel = a.matches(':focus-within') && contorno(a);
     if (!visivel) return `sem contorno de foco: ${desc}`;
     const c = el.getBoundingClientRect();
     if (c.width === 0 || c.height === 0) return `foco em elemento sem tamanho: ${desc}`;
@@ -478,6 +484,12 @@ async function conferirFoco(t: Teclado): Promise<void> {
   });
   t.paradas++;
   if (r && !t.achados.includes(`${t.nome}: ${r}`)) t.achados.push(`${t.nome}: ${r}`);
+}
+/** Depois de uma ação que troca a tela no lugar: o foco não pode cair no corpo da página (o Tab recomeçaria do topo). */
+async function focoNaoPerdido(t: Teclado, onde: string): Promise<void> {
+  await quieta(t.p);
+  const r = await t.p.evaluate(() => document.activeElement && document.activeElement !== document.body);
+  if (!r) t.achados.push(`${t.nome}: foco perdido no corpo da página depois de ${onde}`);
 }
 async function focado(alvo: Locator): Promise<boolean> {
   return alvo.evaluate((el) => el === document.activeElement).catch(() => false);
@@ -577,6 +589,7 @@ for (const largura of [1280, 390]) {
     let t = teclado(vend, achados);
     let p = vend.page;
     await tabEnter(t, botao(p, 'Cadastrar contato'));
+    await focoNaoPerdido(t, 'abrir o formulário do contato');
     await tabRadio(t, p.getByRole('radio', { name: 'E-mail' }));
     await tabDigitar(t, p.getByLabel('E-mail de contato'), `teclado-${largura}@exemplo.invalid`);
     await tabEspaco(t, p.getByRole('checkbox', { name: /Autorizo mostrar este contato/ }));
@@ -586,6 +599,7 @@ for (const largura of [1280, 390]) {
     await tabDigitar(t, dlgContato.getByLabel('Senha', { exact: true }), SENHA);
     await tabEnter(t, dlgContato.getByRole('button', { name: 'Salvar contato' }));
     await expect(p.getByText(/Contato salvo/)).toBeVisible();
+    await focoNaoPerdido(t, 'salvar o contato');
 
     const navAnunciar = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
     await tabEnter(t, navAnunciar.getByRole('link', { name: 'Anunciar' }));
@@ -611,6 +625,7 @@ for (const largura of [1280, 390]) {
     await tabEspaco(t, p.getByRole('checkbox', { name: /Declaro/ }));
     await tabEnter(t, p.getByRole('button', { name: 'Enviar para análise' }));
     await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+    await focoNaoPerdido(t, 'enviar o anúncio');
     expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('pendente');
 
     // 2. Moderadora aprova pelo teclado
@@ -627,6 +642,7 @@ for (const largura of [1280, 390]) {
     for (const c of ['Fotos da peça', 'Título e descrição', 'Não é item proibido', 'Réplica está', 'Sem telefone']) await tabEspaco(t, p.getByLabel(new RegExp(`^${c}`)));
     await tabEnter(t, p.getByRole('button', { name: 'Aprovar' }));
     await expect(p.getByText(/aprovado/).first()).toBeVisible();
+    await focoNaoPerdido(t, 'aprovar o anúncio');
     expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
 
     // 3. Compradora: busca, detalhe, fotos, contato e denúncia
@@ -659,6 +675,8 @@ for (const largura of [1280, 390]) {
     await tabDigitar(t, p.getByLabel(/O que aconteceu/), 'Foto parece de catálogo.');
     await tabEnter(t, p.getByRole('button', { name: 'Enviar denúncia' }));
     await expect(p.getByText(/Denúncia enviada/)).toBeVisible();
+    await focoNaoPerdido(t, 'enviar a denúncia');
+    await p.screenshot({ path: `${CAPTURAS}/41-teclado-denuncia-${largura}.png` });
 
     // 4. Moderadora decide a denúncia
     t = teclado(mod, achados);
@@ -673,6 +691,7 @@ for (const largura of [1280, 390]) {
     await tabDigitar(t, p.getByLabel('Justificativa'), 'Foto conferida: é da própria peça.');
     await tabEnter(t, p.getByRole('button', { name: 'Registrar decisão' }));
     await expect(p.getByText('Denúncia decidida.')).toBeVisible();
+    await focoNaoPerdido(t, 'decidir a denúncia');
 
     // 5. Vendedora pede a exclusão da conta
     t = teclado(vend, achados);
@@ -686,6 +705,9 @@ for (const largura of [1280, 390]) {
     await tabDigitar(t, dlg.getByLabel('Senha', { exact: true }), SENHA);
     await tabEnter(t, dlg.getByRole('button', { name: 'Excluir minha conta' }));
     await expect(p.getByText(/Exclusão agendada para \d{2}\/\d{2}\/\d{4}\./)).toBeVisible();
+    // o foco vai para "Cancelar a exclusão" (o botão "Excluir" sumiu)
+    await expect(p.getByRole('button', { name: 'Cancelar a exclusão' })).toBeFocused();
+    await conferirFoco(t);
     await p.screenshot({ path: `${CAPTURAS}/40-teclado-exclusao-${largura}.png` });
 
     // A conferência pega falhas plantadas: foco sem contorno e foco coberto por uma barra fixa

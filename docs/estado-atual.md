@@ -1,6 +1,6 @@
 # Estado atual: Balcão (nome de trabalho)
 
-- **Atualizado:** 02/12/2026, noite (L8, parte 2). **Fase:** M1 local até o L7 + C1; L8 (QA) em andamento. Nada publicado.
+- **Atualizado:** 03/12/2026, manhã (L8, parte 3). **Fase:** M1 local até o L7 + C1; L8 (QA) em andamento. Nada publicado.
 - **Decisões do Rafael:** marketplace aberto, separado da loja dele; robô pela Evolution API; escopo completo; só serviços gratuitos. Em 01/12 (noite) autorizou seguir com todos os lotes sem esperar por ele. Os bloqueios do plano continuam: sem publicação, banco, conta ou serviço remoto, sem custo.
 - **Respostas do Rafael (02/12/2026):** **C1 aprovada na opção sugerida** (o vendedor escolhe telefone **ou** e-mail de contato, com as mesmas proteções da revelação; implementar antes de abrir o M1, com contrato v4). **Nunca usou** o `configurar-supabase.bat` antigo. **Render conferido:** conta "My Workspace", plano Hobby (gratuito), **nenhum serviço criado** (captura do painel, 02/12/2026). Pasta antiga `D:\Projetos Gemini\numismatica\balcao-omnichannel.movido` **apagada** (commit 8394943 já está no histórico atual).
 - **Pendentes com ele:** C2 a C5, C9 e C10 (só antes do M3/M4, de contas confiáveis ou se as provas de foto falharem).
@@ -92,3 +92,11 @@
   - **Verificação:** `verificar`, `test:integracao` 3+154, `test:e2e` 141 no Edge; tudo com código 0.
   - **Pendências menores:** texto oficial de "itens proibidos" não existe no banco (a tela usa a lista curta, como previsto); "Última checagem" do canal aparece "sem registro" (lacuna do contrato v4 já anotada); teclado no fluxo inteiro (A42) só conferido por partes.
 - L2B2, L3B2 e L9 dependem das provas remotas R0–R5 (logins do Rafael).
+- **L8, parte 3 (03/12/2026, manhã): fluxo completo só pelo teclado (A42).**
+  - `fluxo-real.spec.ts`, testes "fluxo completo só pelo teclado" em 1280 e 390, contra o servidor real: cadastro (desde o "Pular para o conteúdo" e o link Entrar do cabeçalho), contato por e-mail com diálogo de senha, anúncio com as 2 fotos pelo botão "Da galeria" (Enter abre o seletor), moderação aprova pelo checklist, busca, abas das fotos com seta, revelar contato, denúncia, decisão da denúncia e pedido de exclusão. Só Tab/Shift+Tab, Enter, Espaço, setas e digitação; nenhum clique nem `fill`.
+  - Em cada parada do Tab confere o contorno de foco (de pelo menos 2 px, na cor de foco do projeto, no elemento ou no pai só quando vem do foco do filho), dentro da janela e sem nada por cima (barra fixa). Depois de cada ação que troca a tela no lugar, confere que o foco não caiu no corpo da página. Falhas plantadas (foco sem contorno; camada fixa por cima) são acusadas.
+  - **Defeitos reais achados e corrigidos (foco perdido):** a ação trocava o botão focado por outro e o foco caía no corpo da página, então o próximo Tab recomeçava do topo e pulava, por exemplo, "Cancelar a exclusão". Corrigido com `useFocoApos` (`conta/comum.tsx`): exclusão e cancelamento da exclusão (foco no botão seguinte), contato (abrir o formulário leva à escolha do tipo; salvar, cancelar e remover voltam ao botão do cartão), anúncio enviado (foco em "Ver meus anúncios") e denúncia enviada (foco no aviso). Achado pelo qa-revisor (exclusão) e pela checagem nova (anúncio e denúncia). Capturas olhadas.
+  - O servidor do fluxo real agora roda num PostgreSQL efêmero próprio (`node scripts/pg-efemero.ts tela`), parado e apagado no fim, como `test:db` e `test:integracao`. Antes usava o banco manual do PC, que travou numa rodada repetida e deixou um processo órfão.
+  - Instabilidades do próprio teste corrigidas: interceptação do seletor de arquivo ligada antes do Tab (corrida do Playwright) e espera da rede quieta antes de percorrer a página.
+  - **Verificação:** fluxo real 5 testes ×3 seguidos e teclado ×10 sem falha; `test:db` 482 e `test:integracao` 3+154 com o `pg-efemero` alterado; `verificar` e `test:e2e` (143) na rodada final.
+

@@ -31,11 +31,16 @@ export function Denunciar({ alvoTipo, alvoId, rotulo, voltar, esconder, classNam
   const [duplicada, setDuplicada] = useState(false);
   const chave = useRef(crypto.randomUUID());
   const painel = useRef<HTMLElement>(null);
+  const resultado = useRef<HTMLDivElement>(null);
   const { enviando, executar } = useEnvio();
 
   useEffect(() => {
     if (aberto) painel.current?.querySelector<HTMLElement>('select')?.focus();
   }, [aberto]);
+  // o formulário some depois do envio: o foco fica no aviso (sem isso cairia no corpo da página)
+  useEffect(() => {
+    if (enviada || duplicada) resultado.current?.focus();
+  }, [enviada, duplicada]);
 
   const proprio = estado.fase === 'pronta' && !estado.sessao.visitante && alvoTipo === 'conta' && estado.sessao.conta.id === alvoId;
   if (esconder || proprio) return null;
@@ -49,9 +54,11 @@ export function Denunciar({ alvoTipo, alvoId, rotulo, voltar, esconder, classNam
   }
   if (enviada || duplicada) {
     return (
-      <Aviso tom={duplicada ? 'info' : 'sucesso'} viva>
-        {duplicada ? 'Você já denunciou isto. A moderação vai analisar o caso.' : 'Denúncia enviada. A moderação vai analisar. Quem denunciou não aparece para a outra parte.'}
-      </Aviso>
+      <div ref={resultado} tabIndex={-1}>
+        <Aviso tom={duplicada ? 'info' : 'sucesso'} viva>
+          {duplicada ? 'Você já denunciou isto. A moderação vai analisar o caso.' : 'Denúncia enviada. A moderação vai analisar. Quem denunciou não aparece para a outra parte.'}
+        </Aviso>
+      </div>
     );
   }
   if (!aberto) {

@@ -188,6 +188,11 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
     if (mudou.current) titulo.current?.focus();
     mudou.current = true;
   }, [etapa]);
+  // o formulário some depois do envio: o foco vai para "Ver meus anúncios" (sem isso cairia no corpo da página)
+  const acoesEnviado = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (enviado) acoesEnviado.current?.querySelector<HTMLElement>('a[href]')?.focus();
+  }, [enviado]);
 
   const catalogo = carga.fase === 'pronta' ? carga.catalogo : [];
   const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
@@ -409,7 +414,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
       <FolhaConta>
         <CartelaConta icone="relogio" titulo="Enviado para análise">
           <p role="status">Seu anúncio está em análise e ainda não aparece no site. A moderação decide e você vê o resultado em Meus anúncios.</p>
-          <div className="acoes-linha">
+          <div className="acoes-linha" ref={acoesEnviado}>
             <Link href="/meus-anuncios" className="botao botao--primario">Ver meus anúncios</Link>
             <button type="button" className="botao botao--secundario" onClick={aoNovo}>Anunciar outra peça</button>
           </div>
