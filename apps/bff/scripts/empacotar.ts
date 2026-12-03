@@ -21,8 +21,8 @@ await build({
   legalComments: 'none',
   logLevel: 'warning'
 });
-// Pages: só /api/* invoca o Worker; o resto é arquivo estático.
-writeFileSync(path.join(RAIZ, 'dist', '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] }, null, 2));
+// Pages: /api/*, as fotos (/midia/*) e o HTML do anúncio (/anuncio/*, com 404 real) invocam o Worker; o resto é arquivo estático.
+writeFileSync(path.join(RAIZ, 'dist', '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/midia/*', '/anuncio/*'], exclude: [] }, null, 2));
 
 const texto = readFileSync(SAIDA, 'utf8');
 const achados = texto.match(/["'`]node:[a-z_/]+["'`]/g);

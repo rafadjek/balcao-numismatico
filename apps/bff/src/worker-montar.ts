@@ -1,0 +1,59 @@
+/**
+ * Montagem do Worker do Pages (usada por worker.ts e pelas provas). Banco (Data API) e Storage reais do Supabase com a chave
+ * secreta. Sem SUPABASE_URL/SUPABASE_SECRET_KEY válidas, a configuração vale como inválida e TODAS as rotas respondem 503
+ * (falha fechada, inclusive /api/saude). Auth real: L2B2 (até lá, rotas de conta 404). Processador de fotos: L3B2.
+ */
+import { criarApp, type OpcoesApp } from './app.ts';
+import { criarArmazenamentoSupabase } from './armazenamento-supabase.ts';
+import { criarBancoRest } from './banco-rest.ts';
+import type { Env } from './config.ts';
+import type { Banco } from './portas.ts';
+
+type Ativos = { fetch: (r: Request) => Promise<Response> };
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const URL_SUPABASE = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
+
+const bancoFechado: Banco = { chamar: () => Promise.reject(new Error('banco não configurado')) };
+
+/** index.html do build (binding ASSETS do Pages), lido uma vez por instância. */
+function modeloDe(env: Env): () => Promise<string | null> {
+  let cache: Promise<string | null> | null = null;
+  return () => {
+    const ativos = env.ASSETS as Ativos | undefined;
+    if (!ativos) return Promise.resolve(null);
+    // Só o resultado bom fica guardado: uma falha passageira não pode deixar a instância servindo o modelo mínimo para sempre.
+    cache ??= ativos.fetch(new Request('https://ativos.invalid/')).then((r) => (r.ok ? r.text() : null)).catch(() => null)
+      .then((t) => { if (t === null) cache = null; return t; });
+    return cache;
+  };
+}
+
+export function opcoesReais(env: Env): Omit<OpcoesApp, 'ipConfiavel'> {
+  const url = texto(env.SUPABASE_URL);
+  const chave = texto(env.SUPABASE_SECRET_KEY);
+  const ok = url !== null && chave !== null && URL_SUPABASE.test(url);
+  return {
+    // Sem Supabase válido nada funciona: a configuração inteira vale como inválida (503 em tudo, inclusive /api/saude).
+    ...(ok ? {} : { lerEnv: () => undefined }),
+    banco: ok ? criarBancoRest({ url, chaveSecreta: chave }) : bancoFechado,
+    ...(ok ? { armazenamento: criarArmazenamentoSupabase({ url, chaveSecreta: chave }) } : {}),
+    modeloHtml: modeloDe(env)
+  };
+}
+
+/** Monta o handler; `extra` existe só para as provas (R4) trocarem portas e medirem. */
+export function montarWorker(extra?: (env: Env, base: Omit<OpcoesApp, 'ipConfiavel'>) => Partial<OpcoesApp>) {
+  let app: ReturnType<typeof criarApp> | null = null;
+  let envDoApp: Env | null = null;
+  return {
+    fetch(request: Request, env: Env): Response | Promise<Response> {
+      if (!app || envDoApp !== env) {
+        const base = opcoesReais(env);
+        app = criarApp({ ipConfiavel: (c) => c.req.raw.headers.get('cf-connecting-ip'), ...base, ...(extra?.(env, base) ?? {}) });
+        envDoApp = env;
+      }
+      return app.fetch(request, env);
+    }
+  };
+}
+
