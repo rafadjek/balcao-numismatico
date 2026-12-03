@@ -8,7 +8,8 @@ interface PropsForm {
   texto: ReactNode;
   botao: string;
   perigo?: boolean;
-  aoConcluir: () => void;
+  /** Recebe a senha só para a ação seguinte que a exige (troca de e-mail); quem não precisa ignora. */
+  aoConcluir: (senha: string) => void;
   aoVoltar?: () => void;
 }
 
@@ -33,8 +34,9 @@ export function FormReautenticar({ texto, botao, perigo = false, aoConcluir, aoV
     if (!r) return;
     if (r.ok) {
       (await import('../api/cliente')).definirCsrf(r.dados.csrf);
+      const usada = senha;
       setSenha('');
-      return aoConcluir();
+      return aoConcluir(usada);
     }
     const f = traduzirErro(r.erro);
     if (f?.tipo === 'credencial') {

@@ -219,12 +219,12 @@ describe('troca de e-mail', () => {
   it('reautenticação, confirmação no endereço NOVO pelo Auth, HMAC e e-mail cifrado atualizados; o antigo não entra mais; o link vale uma vez', async () => {
     const s = await pessoa();
     const novo = novoEmail();
-    const sem = await envia(s, 'POST', '/api/conta/email', { novo_email: novo });
+    const sem = await envia(s, 'POST', '/api/conta/email', { novo_email: novo, senha: SENHA });
     expect(sem.status).toBe(403);
     expect(sem.json.erro.codigo).toBe('REAUTENTICACAO_NECESSARIA');
     expect((await a.caixa()).some((m) => m.para === novo)).toBe(false);
     await reaut(s);
-    const ped = await envia(s, 'POST', '/api/conta/email', { novo_email: novo });
+    const ped = await envia(s, 'POST', '/api/conta/email', { novo_email: novo, senha: SENHA });
     expect(ped.status).toBe(202);
     expect(ped.json).toEqual({ aceito: true });
     const link = (await a.caixa()).filter((m) => m.para === novo).pop()?.link ?? '';
@@ -257,21 +257,21 @@ describe('troca de e-mail', () => {
     const outra = await criarConta(a, A);
     await reaut(s);
     const enviosAntes = (await a.caixa()).length;
-    const r1 = await envia(s, 'POST', '/api/conta/email', { novo_email: outra.email });
-    const r2 = await envia(s, 'POST', '/api/conta/email', { novo_email: s.email });
+    const r1 = await envia(s, 'POST', '/api/conta/email', { novo_email: outra.email, senha: SENHA });
+    const r2 = await envia(s, 'POST', '/api/conta/email', { novo_email: s.email, senha: SENHA });
     expect([r1.status, r2.status]).toEqual([202, 202]);
     expect(r1.json).toEqual(r2.json);
     expect((await a.caixa()).length).toBe(enviosAntes);
-    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: 'invalido' })).status).toBe(400);
-    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), extra: 1 })).status).toBe(400);
-    expect((await envia(null, 'POST', '/api/conta/email', { novo_email: novoEmail() })).status).toBe(401);
+    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: 'invalido', senha: SENHA })).status).toBe(400);
+    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: SENHA, extra: 1 })).status).toBe(400);
+    expect((await envia(null, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: SENHA })).status).toBe(401);
   });
   it('troca reserva 2 vagas de e-mail e respeita os limites (3 por destinatário): o 2º pedido para o mesmo endereço dá 429', async () => {
     const s = await pessoa();
     await reaut(s);
     const novo = novoEmail();
-    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: novo })).status).toBe(202);
-    const r = await envia(s, 'POST', '/api/conta/email', { novo_email: novo });
+    expect((await envia(s, 'POST', '/api/conta/email', { novo_email: novo, senha: SENHA })).status).toBe(202);
+    const r = await envia(s, 'POST', '/api/conta/email', { novo_email: novo, senha: SENHA });
     expect(r.status).toBe(429);
     expect(r.json.erro.codigo).toBe('LIMITE_ATINGIDO');
     expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
@@ -282,7 +282,7 @@ describe('troca de e-mail', () => {
       const falho = await a.criarBff({ auth: { ...criarAuthSimulado(a.auth.url), trocarEmail: async () => false } });
       const s = await pessoa();
       await reaut(s);
-      const r = await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail() }, falho);
+      const r = await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: SENHA }, falho);
       expect(r.status).toBe(503);
       expect(r.json.erro.codigo).toBe('EMAIL_INDISPONIVEL');
       expect((await a.q<{ estado: string }>(`SELECT estado FROM balcao.canal WHERE nome = 'email'`))[0]?.estado).toBe('degradado');

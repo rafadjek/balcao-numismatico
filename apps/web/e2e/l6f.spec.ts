@@ -262,7 +262,7 @@ test('segurança: sair de todos, trocar e-mail e pedir link de senha com reauten
   await s.page.getByRole('button', { name: 'Trocar o e-mail' }).click();
   await confirmarSenha(s.page, 'Enviar o link');
   await expect(s.page.getByText(/Se nova@exemplo\.com\.br puder ser usado/)).toBeVisible();
-  expect(chamadasDe(s, 'POST /conta/email')[0]?.body).toEqual({ novo_email: 'nova@exemplo.com.br' });
+  expect(chamadasDe(s, 'POST /conta/email')[0]?.body).toEqual({ novo_email: 'nova@exemplo.com.br', senha: expect.any(String) });
   // Senha
   await s.page.getByRole('button', { name: 'Enviar link para trocar a senha' }).click();
   await confirmarSenha(s.page, 'Enviar o link');

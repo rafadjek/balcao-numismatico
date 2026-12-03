@@ -257,7 +257,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     exigirOk(cad, 200);
     const caso = texto(cad.corpo.caso);
     let enviado: boolean;
-    if (caso === 'concluida') enviado = await d.auth.recuperar(email);
+    if (caso === 'concluida') enviado = await d.auth.recuperar(email, d.ipConfiavel(c));
     else enviado = await convidar(c, email, texto(cad.corpo.cadastro_id) as string, texto(cad.corpo.auth_user_id) ?? null);
     await canalEmail(c, enviado);
     await dormirAte(inicio);
@@ -283,7 +283,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     try {
       // Falha de envio NUNCA muda o 202 (e-mail desconhecido não envia nada e, por isso, não diz nada sobre o canal).
       let enviado: boolean | null = null;
-      if (caso.caso === 'concluida') enviado = await d.auth.recuperar(email);
+      if (caso.caso === 'concluida') enviado = await d.auth.recuperar(email, d.ipConfiavel(c));
       else if (caso.caso === 'pendente') enviado = await convidar(c, email, texto(caso.cadastro_id) as string, texto(caso.auth_user_id) ?? null);
       if (enviado !== null) await canalEmail(c, enviado);
     } catch {
@@ -299,7 +299,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const b = corpoValidado(c, corpoDe('POST /auth/confirmar')) as { token_hash: string; tipo: string };
     const ctx = await ctxDe(c);
     exigirOk(await rpc('reservar_confirmacao', null, ctx), 200); // 10 por 15 min por IP, antes de chamar o Auth
-    const link = await d.auth.verificarLink(b.token_hash, b.tipo);
+    const link = await d.auth.verificarLink(b.token_hash, b.tipo, d.ipConfiavel(c));
     if (link.tipo === 'invalido') throw new ErroApi('LINK_INVALIDO', MENSAGENS.LINK_INVALIDO as string);
     if (link.tipo === 'indisponivel') throw new ErroApi('INDISPONIVEL', MSG_INDISP);
     if (b.tipo === 'troca_email') return c.json(await confirmarTrocaEmail(c, ctx, link.userId), 200);
@@ -368,7 +368,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const concluir = (resultado: string, http?: number) =>
       rpc('concluir_tentativa', null, ctx, { tentativa, resultado, ...(http === undefined ? {} : { http_status: http }) }).catch(() => undefined);
 
-    const a = await d.auth.entrar(email, b.senha);
+    const a = await d.auth.entrar(email, b.senha, d.ipConfiavel(c));
     if (a.tipo === 'recusada') {
       await concluir('falha', a.http);
       throw new ErroApi('CREDENCIAL_INVALIDA', MSG_CREDENCIAL);
@@ -423,7 +423,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const concluir = (resultado: string, http?: number) =>
       rpc('concluir_tentativa', null, s.ctx, { tentativa, resultado, ...(http === undefined ? {} : { http_status: http }) }).catch(() => undefined);
 
-    const a = await d.auth.entrar(email, b.senha);
+    const a = await d.auth.entrar(email, b.senha, d.ipConfiavel(c));
     if (a.tipo === 'recusada') {
       await concluir('falha', a.http);
       throw new ErroApi('CREDENCIAL_INVALIDA', MSG_CREDENCIAL);
@@ -615,7 +615,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   app.post('/api/conta/email', async (c) => {
     const inicio = Date.now();
     const k = contas(c);
-    const b = corpoValidado(c, corpoDe('POST /conta/email')) as { novo_email: string };
+    const b = corpoValidado(c, corpoDe('POST /conta/email')) as { novo_email: string; senha: string };
     const s = await sessao(c, { csrf: true });
     exigirOk(await rpc('verificar_acao', s.hash, s.ctx, { acao: 'ler', reautenticacao: true }), 200); // antes de gastar vagas
     const novo = normalizar(b.novo_email);
@@ -623,7 +623,8 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     exigirOk(await rpc('reservar_email', null, s.ctx, { classe: 'reenvio', email_hmac: novoHmac, vagas: 2 }), 200);
     const p = exigirOk(await rpc('email_troca_pedir', s.hash, s.ctx, { novo_hmac: novoHmac }), 200);
     if (p.corpo.enviar === true) {
-      const ok = await d.auth.trocarEmail(texto(s.v.auth_user_id) as string, novo);
+      const cred = { email: await emailDaConta(c, s.v), senha: b.senha, ip: d.ipConfiavel(c) };
+      const ok = await d.auth.trocarEmail(texto(s.v.auth_user_id) as string, novo, cred);
       await canalEmail(c, ok);
       if (!ok) {
         await dormirAte(inicio);

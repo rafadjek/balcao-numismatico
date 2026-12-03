@@ -1,10 +1,12 @@
 /**
  * Montagem do Worker do Pages (usada por worker.ts e pelas provas). Banco (Data API) e Storage reais do Supabase com a chave
  * secreta. Sem SUPABASE_URL/SUPABASE_SECRET_KEY válidas, a configuração vale como inválida e TODAS as rotas respondem 503
- * (falha fechada, inclusive /api/saude). Auth real: L2B2 (até lá, rotas de conta 404). Processador de fotos: L3B2.
+ * (falha fechada, inclusive /api/saude). Auth real (L2B2) com a mesma chave; links dos e-mails voltam para SITE_ORIGIN.
+ * Processador de fotos: L3B2.
  */
 import { criarApp, type OpcoesApp } from './app.ts';
 import { criarArmazenamentoSupabase } from './armazenamento-supabase.ts';
+import { criarAuthSupabase } from './auth-supabase.ts';
 import { criarBancoRest } from './banco-rest.ts';
 import type { Env } from './config.ts';
 import type { Banco } from './portas.ts';
@@ -37,6 +39,7 @@ export function opcoesReais(env: Env): Omit<OpcoesApp, 'ipConfiavel'> {
     ...(ok ? {} : { lerEnv: () => undefined }),
     banco: ok ? criarBancoRest({ url, chaveSecreta: chave }) : bancoFechado,
     ...(ok ? { armazenamento: criarArmazenamentoSupabase({ url, chaveSecreta: chave }) } : {}),
+    ...(ok ? { auth: criarAuthSupabase({ url, chaveSecreta: chave, ...(texto(env.SITE_ORIGIN) ? { site: texto(env.SITE_ORIGIN) as string } : {}) }) } : {}),
     modeloHtml: modeloDe(env)
   };
 }

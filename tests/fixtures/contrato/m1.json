@@ -1,5 +1,5 @@
 {
- "contrato_versao": 6,
+ "contrato_versao": 7,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -357,7 +357,8 @@
    "valido": {
     "entrada": {
      "corpo": {
-      "novo_email": "nova@exemplo.com.br"
+      "novo_email": "nova@exemplo.com.br",
+      "senha": "senha-longa-de-teste-1"
      }
     },
     "status": 202,

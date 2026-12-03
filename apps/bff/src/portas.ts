@@ -1,6 +1,6 @@
 /**
  * Portas do BFF para o que fica fora dele (L2B1b). O app não conhece driver de banco nem cliente de Auth:
- * recebe estas interfaces. Banco real (REST do Supabase) e Auth real entram na L2B2; aqui só simulador e testes.
+ * recebe estas interfaces. Reais: banco-rest.ts, auth-supabase.ts e armazenamento-supabase.ts; simulados nos testes.
  */
 export type FuncaoRpc =
   | 'resolver_sessao' | 'sessao_conta' | 'abrir_sessao' | 'abrir_sessao_restrita' | 'encerrar_sessao' | 'revogar_sessoes_da_conta'
@@ -53,16 +53,20 @@ export type ResultadoLink = { tipo: 'ok'; userId: string } | { tipo: 'invalido' 
 
 /** Adaptador do Auth. O token de acesso do Auth nunca sai do BFF: vive só entre `entrar` e `sair`. */
 export interface AuthPort {
-  entrar(email: string, senha: string): Promise<ResultadoEntrada>;
+  /** `ip`: IP da pessoa (CF-Connecting-IP), repassado ao Auth para o limite por IP (R3). */
+  entrar(email: string, senha: string, ip?: string | null): Promise<ResultadoEntrada>;
   /** Encerra a sessão aberta no Auth. false = não foi possível confirmar. */
   sair(acesso: string): Promise<boolean>;
   convidar(email: string): Promise<{ userId: string } | null>;
-  recuperar(email: string): Promise<boolean>;
-  verificarLink(tokenHash: string, tipo: string): Promise<ResultadoLink>;
+  recuperar(email: string, ip?: string | null): Promise<boolean>;
+  verificarLink(tokenHash: string, tipo: string, ip?: string | null): Promise<ResultadoLink>;
   usuario(userId: string): Promise<{ email: string } | null>;
   definirSenha(userId: string, senha: string): Promise<boolean>;
-  /** Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. */
-  trocarEmail(userId: string, novoEmail: string): Promise<boolean>;
+  /**
+   * Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. `cred` (e-mail atual, senha e IP):
+   * o Auth real só envia a partir da sessão da própria pessoa, aberta e encerrada dentro do adaptador.
+   */
+  trocarEmail(userId: string, novoEmail: string, cred?: { email: string; senha: string; ip?: string | null }): Promise<boolean>;
   /** Apaga o usuário no Auth (exclusão da conta, plano 12 etapa 4). true = não existe mais (apagado agora ou já ausente). */
   apagarUsuario(userId: string): Promise<boolean>;
 }

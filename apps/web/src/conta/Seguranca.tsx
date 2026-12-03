@@ -114,10 +114,10 @@ function TrocarEmail({ atual }: { atual: string }) {
     setAberto(true);
   }
 
-  async function enviar() {
+  async function enviar(senha: string) {
     setAberto(false);
     const v = novo.trim();
-    const r = await executar((api) => api.chamar('POST /conta/email', { corpo: { novo_email: v } }));
+    const r = await executar((api) => api.chamar('POST /conta/email', { corpo: { novo_email: v, senha } }));
     if (!r) return;
     if (r.ok) {
       setEnviado(v);
