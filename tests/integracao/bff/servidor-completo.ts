@@ -61,8 +61,10 @@ await a.config('email_teto_dia', 100000);
 
 // Processador: o simulado confere a assinatura; a imagem guardada é a própria foto enviada (o navegador mostra JPEG/PNG).
 const procReal: ProcessadorPort = {
-  async processar(bytes, tipo, fotoId) {
-    const r = await a.processador.porta.processar(bytes, tipo, fotoId);
+  async processar(corpo, tamanho, fotoId) {
+    // Só neste servidor de teste: lê o fluxo para guardar a própria foto (o BFF nunca lê o corpo).
+    const bytes = new Uint8Array(await new Response(corpo).arrayBuffer());
+    const r = await a.processador.porta.processar(new Response(bytes).body as ReadableStream<Uint8Array<ArrayBuffer>>, tamanho, fotoId);
     return r.tipo === 'ok' ? { ...r, w1600: bytes, w480: bytes } : r;
   }
 };

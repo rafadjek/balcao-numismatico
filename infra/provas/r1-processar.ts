@@ -163,7 +163,7 @@ export async function processar(bytes: Uint8Array): Promise<Resultado> {
   // Só para foto maior que o alvo: com foto menor, o libjpeg AMPLIARIA (escala M/8 até 16/8).
   if (cab.formato === 'jpeg' && Math.max(cab.largura, cab.altura) > LADO.grande) leitura.setDefine(MagickFormat.Jpeg, 'size', '1600x1600');
 
-  let saida: { grande: Uint8Array; pequena: Uint8Array; dhash: string; shaPixels: string; largura: number; altura: number } | null = null;
+  let saida: { grande: Uint8Array; pequena: Uint8Array; dhash: string; shaPixels: string; largura: number; altura: number } | null;
   try {
     const t1 = performance.now();
     saida = await ImageMagick.read(bytes, leitura, async (img) => {

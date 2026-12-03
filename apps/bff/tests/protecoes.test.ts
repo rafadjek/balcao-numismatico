@@ -3,6 +3,7 @@ import { appDeTeste, envValido, envelope, fluxo, ORIGEM, pedido, semCors, TOKEN_
 import { csrfDe } from '../src/sessao.ts';
 import { ipHmac, normalizarIp } from '../src/ip.ts';
 import { lerConfig } from '../src/config.ts';
+import { limitarFluxo } from '../src/protecoes.ts';
 
 const app = appDeTeste();
 const env = envValido();
@@ -169,13 +170,23 @@ describe('411, 413 e 415', () => {
     const r = await chamar('/api/teste/corpo', { corpo: new Uint8Array(1024 * 1024).fill(32) });
     expect(r.status).toBe(400);
   });
-  it('/api/fotos: 1 MiB+1 não é 413, 8 MiB+1 é 413, bytes acima do limite também', async () => {
+  it('/api/fotos: 1 MiB+1 não é 413, 8 MiB+1 declarado é 413 sem ler o corpo', async () => {
     const a = await chamar('/api/fotos', { corpo: new Uint8Array(1024 * 1024 + 1), tipo: 'image/jpeg' });
     expect(a.status).toBe(404);
     const b = await chamar('/api/fotos', { corpo: fluxo(8 * 1024 * 1024 + 1), cl: String(8 * 1024 * 1024 + 1), tipo: 'image/jpeg' });
     expect(b.status).toBe(413);
-    const c = await chamar('/api/fotos', { corpo: fluxo(9 * 1024 * 1024), cl: '100', tipo: 'image/webp' });
-    expect(c.status).toBe(413);
+  });
+  it('fluxo da foto (plano B de D1): passa adiante sem copiar; corta ao passar do declarado e acusa corpo curto', async () => {
+    const ler = async (f: ReadableStream<Uint8Array>) => { let n = 0; for await (const p of f as unknown as AsyncIterable<Uint8Array>) n += p.byteLength; return n; };
+    const certo = limitarFluxo(fluxo(300_000) as ReadableStream<Uint8Array<ArrayBuffer>>, 300_000);
+    expect(await ler(certo.fluxo)).toBe(300_000);
+    expect(certo.falha()).toBeNull();
+    const grande = limitarFluxo(fluxo(9 * 1024 * 1024) as ReadableStream<Uint8Array<ArrayBuffer>>, 100);
+    await expect(ler(grande.fluxo)).rejects.toThrow();
+    expect(grande.falha()).toBe('grande');
+    const curto = limitarFluxo(fluxo(50) as ReadableStream<Uint8Array<ArrayBuffer>>, 100);
+    await expect(ler(curto.fluxo)).rejects.toThrow();
+    expect(curto.falha()).toBe('curto');
   });
   it('/api/fotos exige imagem; imagem em rota JSON é 415', async () => {
     expect((await chamar('/api/fotos', { corpo: corpoOk })).status).toBe(415);

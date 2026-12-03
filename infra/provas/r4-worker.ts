@@ -48,18 +48,25 @@ const webp = (n: number): Uint8Array<ArrayBuffer> => {
 };
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
+/** Só existe no runtime dos Workers: fluxo com tamanho fixo (manda Content-Length e erra se vier diferente). */
+declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(tamanho: number);
+}
+
 function processadorProva(url: string, chave: string): ProcessadorPort {
   return {
-    async processar(bytes, tipo, fotoId) {
+    async processar(corpo, tamanho, fotoId) {
+      // Plano B de D1: o corpo segue em fluxo, com tamanho fixo (FixedLengthStream), sem ser lido em JS.
       const inicio = Date.now();
-      // byte 4 = 1: a prova quer medir sem o repasse (só leitura do corpo + Storage das versões menores)
-      if (bytes[4] !== 1) try {
+      try {
+        const fixo = new FixedLengthStream(tamanho);
+        corpo.pipeTo(fixo.writable).catch(() => undefined);
         const r = await fetch(`${url}/storage/v1/object/fotos/r4-entrada/${fotoId}.bin`, {
           method: 'POST', headers: { apikey: chave, authorization: `Bearer ${chave}`, 'content-type': 'application/octet-stream', 'x-upsert': 'true' },
-          body: bytes, signal: AbortSignal.timeout(20000)
+          body: fixo.readable, signal: AbortSignal.timeout(20000)
         });
         await r.body?.cancel().catch(() => undefined);
-        log({ proc: 'envio', ms: Date.now() - inicio, http: r.status, bytes: bytes.length, tipo });
+        log({ proc: 'envio', ms: Date.now() - inicio, http: r.status, bytes: tamanho });
         if (r.status !== 200) return { tipo: 'indisponivel' };
       } catch {
         log({ proc: 'envio', ms: Date.now() - inicio, http: null });

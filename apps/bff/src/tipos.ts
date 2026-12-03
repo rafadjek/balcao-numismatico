@@ -8,6 +8,15 @@ export interface Variaveis {
   corpoBytes: Uint8Array<ArrayBuffer> | undefined;
   /** JSON já interpretado (undefined se o corpo estava vazio ou não é JSON). */
   corpoJson: unknown;
+  /** Só em POST /api/fotos: o corpo NÃO é lido no BFF (plano B de D1, prova R4); segue em fluxo para o processador. */
+  corpoFluxo: CorpoFluxo | undefined;
+}
+
+/** Corpo em fluxo com tamanho declarado. `falha` diz, depois do repasse, se vieram bytes demais ou de menos. */
+export interface CorpoFluxo {
+  fluxo: ReadableStream<Uint8Array<ArrayBuffer>>;
+  tamanho: number;
+  falha: () => 'grande' | 'curto' | null;
 }
 export type Contexto = Context<{ Bindings: Env; Variables: Variaveis }>;
 

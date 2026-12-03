@@ -131,27 +131,22 @@ describe('Auth real do Supabase (L2B2, regras da R3)', () => {
     expect(chamadas).toHaveLength(n);
   });
 
-  it('troca de e-mail: entra com a senha, pede PUT /user com o token da pessoa e sai; o token não sai do adaptador', async () => {
-    const { f, chamadas } = falso((c) => {
-      if (c.caminho.startsWith('/token')) return json({ access_token: 'tk-troca', user: { id: ID } });
-      if (c.caminho.startsWith('/user')) return json({ id: ID });
-      return new Response(null, { status: 204 });
-    });
-    expect(await auth(f, 'https://balcao.exemplo.com.br').trocarEmail(ID, 'nova@x.com', { email: 'a@x.com', senha: 's', ip: '203.0.113.9' })).toBe(true);
-    expect(chamadas.map((c) => c.metodo + ' ' + c.caminho.split('?')[0])).toEqual(['POST /token', 'PUT /user', 'POST /logout']);
-    expect(chamadas[1]?.h.get('authorization')).toBe('Bearer tk-troca');
-    expect(chamadas[1]?.corpo).toEqual({ email: 'nova@x.com' });
+  it('troca de e-mail: PUT /user com o token da sessão que a rota abriu, IP repassado e link de volta para o site', async () => {
+    const { f, chamadas } = falso(() => json({ id: ID }));
+    expect(await auth(f, 'https://balcao.exemplo.com.br').trocarEmail(ID, 'nova@x.com', 'tk-troca', '203.0.113.9')).toBe(true);
+    const c = chamadas[0] as Chamada;
+    expect(c.metodo + ' ' + c.caminho).toBe(`PUT /user?redirect_to=${encodeURIComponent('https://balcao.exemplo.com.br/confirmar')}`);
+    expect(c.h.get('authorization')).toBe('Bearer tk-troca');
+    expect(c.h.get('sb-forwarded-for')).toBe('203.0.113.9');
+    expect(c.corpo).toEqual({ email: 'nova@x.com' });
+    expect(await auth(falso(() => json({}, 422)).f).trocarEmail(ID, 'n@x.com', 't')).toBe(false);
+    expect(await auth((() => Promise.reject(new Error('rede'))) as unknown as typeof fetch).trocarEmail(ID, 'n@x.com', 't')).toBe(false);
   });
 
-  it('troca de e-mail: sem senha, senha recusada, outra pessoa ou falha do PUT = false (e a sessão aberta é encerrada)', async () => {
-    expect(await auth(falso(() => json({})).f).trocarEmail(ID, 'n@x.com')).toBe(false);
-    expect(await auth(falso(() => json({}, 400)).f).trocarEmail(ID, 'n@x.com', { email: 'a@x.com', senha: 's' })).toBe(false);
-    const outra = falso((c) => (c.caminho.startsWith('/token') ? json({ access_token: 't', user: { id: OUTRO } }) : new Response(null, { status: 204 })));
-    expect(await auth(outra.f).trocarEmail(ID, 'n@x.com', { email: 'a@x.com', senha: 's' })).toBe(false);
-    expect(outra.chamadas.map((c) => c.caminho.split('?')[0])).toEqual(['/token', '/logout']);
-    const put = falso((c) => (c.caminho.startsWith('/token') ? json({ access_token: 't', user: { id: ID } }) : c.caminho.startsWith('/user') ? json({}, 422) : new Response(null, { status: 204 })));
-    expect(await auth(put.f).trocarEmail(ID, 'n@x.com', { email: 'a@x.com', senha: 's' })).toBe(false);
-    expect(put.chamadas.at(-1)?.caminho).toBe('/logout?scope=local');
+  it('magiclink de pendente confirmado leva o IP da pessoa', async () => {
+    const { f, chamadas } = falso((c) => (c.caminho.startsWith('/invite') ? json({ error_code: 'email_exists' }, 422) : json({ id: ID })));
+    await auth(f).convidar('n@x.com', '198.51.100.7');
+    expect(chamadas.find((c) => c.caminho.startsWith('/otp'))?.h.get('sb-forwarded-for')).toBe('198.51.100.7');
   });
 
   it('montagem do Worker: com Supabase válido, o Auth real entra; sem ele, nenhum Auth', () => {

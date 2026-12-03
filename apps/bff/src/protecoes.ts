@@ -1,5 +1,5 @@
 /** Proteções comuns de toda requisição (plano 10 e 15.2): Origin, Content-Length, tamanho, tipo e JSON. */
-import type { Contexto } from './tipos.ts';
+import type { Contexto, CorpoFluxo } from './tipos.ts';
 import { ErroApi } from './erros.ts';
 
 export const MIB = 1024 * 1024;
@@ -44,6 +44,15 @@ export async function protecoesDeEscrita(c: Contexto): Promise<void> {
   }
   if (!pol.tipo.test(c.req.raw.headers.get('content-type') ?? '')) throw new ErroApi('TIPO_NAO_SUPORTADO', 'Tipo de conteúdo não aceito.');
 
+  // Foto: nada de ler o corpo aqui (ler 8 MiB em JS custa ~40 ms de CPU no Worker; o limite é 8). Vai em fluxo, limitado ao
+  // tamanho declarado, para o processador, que confere assinatura, tamanho real e conteúdo (plano B de D1, prova R4).
+  if (ehFoto(caminho)) {
+    const corpo = c.req.raw.body;
+    if (!corpo) throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
+    c.set('corpoFluxo', limitarFluxo(corpo, declarado));
+    return;
+  }
+
   // Bytes realmente lidos, nunca só o cabeçalho.
   const leitor = c.req.raw.body?.getReader();
   const partes: Uint8Array[] = [];
@@ -75,4 +84,28 @@ export async function protecoesDeEscrita(c: Contexto): Promise<void> {
       throw new ErroApi('VALIDACAO', 'JSON inválido.');
     }
   }
+}
+
+/** Fixa o tamanho do fluxo: corta (erro) ao passar do declarado e acusa se terminar antes. Sem copiar bytes. */
+export function limitarFluxo(origem: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number): CorpoFluxo {
+  let total = 0;
+  let falha: 'grande' | 'curto' | null = null;
+  const t = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(parte, ctl) {
+      total += parte.byteLength;
+      if (total > tamanho) {
+        falha = 'grande';
+        ctl.error(new Error('corpo acima do tamanho declarado'));
+        return;
+      }
+      ctl.enqueue(parte);
+    },
+    flush(ctl) {
+      if (total !== tamanho) {
+        falha = 'curto';
+        ctl.error(new Error('corpo menor que o tamanho declarado'));
+      }
+    }
+  });
+  return { fluxo: origem.pipeThrough(t), tamanho, falha: () => falha };
 }

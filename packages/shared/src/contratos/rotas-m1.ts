@@ -143,7 +143,7 @@ export const ROTAS_M1: Rota[] = [
     nota: 'REAUTENTICACAO_INCOMPLETA: nenhum cookie, sessão anterior revogada, nada alterado (seção 4)'
   }),
   rota({
-    m: 'POST', p: '/conta/email', papel: 'U', reauth: true, saidas: Neutro, erros: ['LIMITE_ATINGIDO', 'EMAIL_INDISPONIVEL', 'REAUTENTICACAO_INCOMPLETA'],
+    m: 'POST', p: '/conta/email', papel: 'U', reauth: true, saidas: Neutro, erros: ['CREDENCIAL_INVALIDA', 'LIMITE_ATINGIDO', 'EMAIL_INDISPONIVEL', 'REAUTENTICACAO_INCOMPLETA'],
     corpo: z.strictObject({ novo_email: Email, senha: Senha }),
     nota: 'v7: a senha vai junto porque o Auth só envia a confirmação a partir da sessão da própria pessoa (L2B2)'
   }),

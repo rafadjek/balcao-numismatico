@@ -11,9 +11,12 @@ const desb64 = (s: unknown): Uint8Array<ArrayBuffer> | null => {
 
 export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number } = {}): ProcessadorPort {
   return {
-    async processar(bytes, tipo) {
+    async processar(corpo, tamanho) {
       try {
-        const r = await fetch(`${base}/processar-foto`, { method: 'POST', headers: { 'content-type': tipo }, body: bytes, signal: AbortSignal.timeout(op.timeoutMs ?? 8000) });
+        const r = await fetch(`${base}/processar-foto`, {
+          method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-tamanho': String(tamanho) }, body: corpo,
+          duplex: 'half', signal: AbortSignal.timeout(op.timeoutMs ?? 8000)
+        } as RequestInit);
         if (r.status === 422) return { tipo: 'invalida' };
         if (r.status !== 200) return { tipo: 'indisponivel' };
         const j = (await r.json()) as Record<string, unknown>;

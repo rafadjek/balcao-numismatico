@@ -85,7 +85,7 @@ export function criarAuthSupabase(op: OpcoesAuthSupabase): AuthPort {
     entrar,
     sair,
 
-    async convidar(email) {
+    async convidar(email, ip) {
       const r = await chamar('POST', `/invite${redirecionar}`, { corpo: { email } });
       if (!r) return null;
       if (r.status === 200) {
@@ -97,7 +97,7 @@ export function criarAuthSupabase(op: OpcoesAuthSupabase): AuthPort {
       const g = await chamar('POST', '/admin/generate_link', { corpo: { type: 'magiclink', email } });
       const id = g?.status === 200 ? idDe(g.json) : null;
       if (!id) return null;
-      const o = await chamar('POST', `/otp${redirecionar}`, { corpo: { email, create_user: false } });
+      const o = await chamar('POST', `/otp${redirecionar}`, { corpo: { email, create_user: false }, ip });
       return o?.status === 200 ? { userId: id } : null;
     },
 
@@ -136,18 +136,10 @@ export function criarAuthSupabase(op: OpcoesAuthSupabase): AuthPort {
       return r?.status === 200;
     },
 
-    async trocarEmail(userId, novoEmail, cred) {
-      // O Auth só envia a confirmação ao endereço novo a partir da sessão da própria pessoa (PUT /user).
-      // A sessão vive só aqui dentro: entra, pede a troca e sai.
-      if (!cred) return false;
-      const a = await entrar(cred.email, cred.senha, cred.ip);
-      if (a.tipo !== 'ok') return false;
-      if (a.userId !== userId.toLowerCase()) {
-        await sair(a.acesso);
-        return false;
-      }
-      const r = await chamar('PUT', `/user${redirecionar}`, { corpo: { email: novoEmail }, bearer: a.acesso, ip: cred.ip });
-      await sair(a.acesso); // sessão do Auth que fique aberta não sai daqui: o token é descartado de qualquer forma
+    async trocarEmail(_userId, novoEmail, acesso, ip) {
+      // O Auth só envia a confirmação ao endereço novo a partir da sessão da própria pessoa (PUT /user). A rota abre essa
+      // sessão com a senha (dentro do limite de tentativas) e a encerra logo depois; o token nunca sai do BFF.
+      const r = await chamar('PUT', `/user${redirecionar}`, { corpo: { email: novoEmail }, bearer: acesso, ip });
       return r?.status === 200;
     },
 

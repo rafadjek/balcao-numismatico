@@ -57,16 +57,16 @@ export interface AuthPort {
   entrar(email: string, senha: string, ip?: string | null): Promise<ResultadoEntrada>;
   /** Encerra a sessão aberta no Auth. false = não foi possível confirmar. */
   sair(acesso: string): Promise<boolean>;
-  convidar(email: string): Promise<{ userId: string } | null>;
+  convidar(email: string, ip?: string | null): Promise<{ userId: string } | null>;
   recuperar(email: string, ip?: string | null): Promise<boolean>;
   verificarLink(tokenHash: string, tipo: string, ip?: string | null): Promise<ResultadoLink>;
   usuario(userId: string): Promise<{ email: string } | null>;
   definirSenha(userId: string, senha: string): Promise<boolean>;
   /**
-   * Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. `cred` (e-mail atual, senha e IP):
-   * o Auth real só envia a partir da sessão da própria pessoa, aberta e encerrada dentro do adaptador.
+   * Pede ao Auth o link de confirmação NO ENDEREÇO NOVO. false = não foi possível enviar. `acesso`: token da sessão do Auth
+   * que a rota acabou de abrir com a senha da pessoa (o Auth real só envia a partir dela) e encerra logo depois.
    */
-  trocarEmail(userId: string, novoEmail: string, cred?: { email: string; senha: string; ip?: string | null }): Promise<boolean>;
+  trocarEmail(userId: string, novoEmail: string, acesso: string, ip?: string | null): Promise<boolean>;
   /** Apaga o usuário no Auth (exclusão da conta, plano 12 etapa 4). true = não existe mais (apagado agora ou já ausente). */
   apagarUsuario(userId: string): Promise<boolean>;
 }
@@ -77,7 +77,11 @@ export type ResultadoProcessador =
   | { tipo: 'invalida' }
   | { tipo: 'indisponivel' };
 export interface ProcessadorPort {
-  processar(bytes: Uint8Array<ArrayBuffer>, tipo: string, fotoId: string): Promise<ResultadoProcessador>;
+  /**
+   * O corpo chega em FLUXO, nunca lido no BFF (plano B de D1): o processador confere assinatura, tamanho real e conteúdo.
+   * `tamanho` é o Content-Length já conferido (≤ 8 MiB). `tipo` declarado pelo navegador é só informativo.
+   */
+  processar(corpo: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number, fotoId: string): Promise<ResultadoProcessador>;
 }
 /** Bucket privado de fotos. `ler`: bytes, null se não existe, 'erro' se o Storage falhou. `apagar`: true se o arquivo não existe mais. */
 export interface ArmazenamentoPort {

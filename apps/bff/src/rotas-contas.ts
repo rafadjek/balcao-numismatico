@@ -225,7 +225,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     return { termos: texto(r.corpo.termos) as string, privacidade: texto(r.corpo.privacidade) as string };
   }
   async function convidar(c: Contexto, email: string, cadastroId: string, authUserId: string | null): Promise<boolean> {
-    const r = await d.auth.convidar(email);
+    const r = await d.auth.convidar(email, d.ipConfiavel(c));
     if (!r) return false;
     if (authUserId === null) return (await rpc('vincular_auth_cadastro', null, await ctxDe(c), { cadastro_id: cadastroId, auth_user_id: r.userId })).status === 200;
     return true;
@@ -618,18 +618,43 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const b = corpoValidado(c, corpoDe('POST /conta/email')) as { novo_email: string; senha: string };
     const s = await sessao(c, { csrf: true });
     exigirOk(await rpc('verificar_acao', s.hash, s.ctx, { acao: 'ler', reautenticacao: true }), 200); // antes de gastar vagas
-    const novo = normalizar(b.novo_email);
-    const novoHmac = await hmacHex(k.emailHmacChave, `email-v1:${novo}`);
-    exigirOk(await rpc('reservar_email', null, s.ctx, { classe: 'reenvio', email_hmac: novoHmac, vagas: 2 }), 200);
-    const p = exigirOk(await rpc('email_troca_pedir', s.hash, s.ctx, { novo_hmac: novoHmac }), 200);
-    if (p.corpo.enviar === true) {
-      const cred = { email: await emailDaConta(c, s.v), senha: b.senha, ip: d.ipConfiavel(c) };
-      const ok = await d.auth.trocarEmail(texto(s.v.auth_user_id) as string, novo, cred);
-      await canalEmail(c, ok);
-      if (!ok) {
-        await dormirAte(inicio);
-        throw new ErroApi('EMAIL_INDISPONIVEL', MSG_EMAIL);
+    // A senha é conferida SEMPRE e ANTES de tudo (também quando o endereço já está em uso: senão a resposta diria isso),
+    // dentro do limite de tentativas da reautenticação. Senha errada nunca mexe no canal de e-mail do site.
+    const res = exigirOk(await rpc('reservar_tentativa', s.hash, s.ctx, { tipo: 'reautenticacao' }), 200);
+    const tentativa = texto(res.corpo.tentativa) as string;
+    const concluir = (resultado: string, http?: number) =>
+      rpc('concluir_tentativa', null, s.ctx, { tentativa, resultado, ...(http === undefined ? {} : { http_status: http }) }).catch(() => undefined);
+    const a = await d.auth.entrar(await emailDaConta(c, s.v), b.senha, d.ipConfiavel(c));
+    if (a.tipo === 'recusada') {
+      await concluir('falha', a.http);
+      throw new ErroApi('CREDENCIAL_INVALIDA', MSG_CREDENCIAL);
+    }
+    if (a.tipo === 'indefinido') {
+      await concluir('indefinido', a.http);
+      throw new ErroApi('INDISPONIVEL', MSG_INDISP);
+    }
+    try {
+      if (a.userId !== texto(s.v.auth_user_id)) {
+        await concluir('falha');
+        throw new ErroApi('CREDENCIAL_INVALIDA', MSG_CREDENCIAL);
       }
+      await concluir('sucesso');
+      const novo = normalizar(b.novo_email);
+      const novoHmac = await hmacHex(k.emailHmacChave, `email-v1:${novo}`);
+      exigirOk(await rpc('reservar_email', null, s.ctx, { classe: 'reenvio', email_hmac: novoHmac, vagas: 2 }), 200);
+      const p = exigirOk(await rpc('email_troca_pedir', s.hash, s.ctx, { novo_hmac: novoHmac }), 200);
+      if (p.corpo.enviar === true) {
+        const ok = await d.auth.trocarEmail(a.userId, novo, a.acesso, d.ipConfiavel(c));
+        await canalEmail(c, ok);
+        if (!ok) {
+          await dormirAte(inicio);
+          throw new ErroApi('EMAIL_INDISPONIVEL', MSG_EMAIL);
+        }
+      }
+    } finally {
+      // A sessão do Auth aberta pela senha termina aqui, em qualquer caminho. Sem confirmação, só registra: a nossa
+      // sessão não muda e o token já foi descartado.
+      if (!(await d.auth.sair(a.acesso))) d.log({ evento: 'troca_email_sessao_auth_aberta' });
     }
     await dormirAte(inicio); // mesma resposta e tempo com endereço livre, igual ao atual ou já usado
     return c.json({ aceito: true }, 202);

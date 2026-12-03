@@ -73,7 +73,7 @@ export function criarAuthSimulado(base: string, op: { timeoutMs?: number } = {})
       const r = await chamar('PUT', `/admin/users/${userId}`, { password: senha });
       return r?.status === 200;
     },
-    async trocarEmail(userId, novoEmail) {
+    async trocarEmail(userId, novoEmail) { // o simulador não precisa do token: a senha já foi conferida em `entrar`
       const r = await chamar('POST', '/email-change', { user_id: userId, new_email: novoEmail });
       return r?.status === 200;
     },

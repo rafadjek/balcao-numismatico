@@ -53,14 +53,6 @@ const rotaDe = (id: string) => {
 const corpoDe = (id: string): z.ZodType => rotaDe(id).entrada.corpo as z.ZodType;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Magic bytes: jpeg, png, webp. Defesa em profundidade; o processador confere de novo. */
-export function tipoPorAssinatura(b: Uint8Array): string | null {
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v)) return 'image/png';
-  if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP') return 'image/webp';
-  return null;
-}
-
 function canonico(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
   if (v !== null && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico((v as Obj)[k])}`).join(',')}}`;
@@ -229,16 +221,22 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
   // ---------------------------------------------------------------- fotos
   app.post('/api/fotos', async (c) => {
     const { hash, ctx } = await dono(c, true);
-    const corpo = c.get('corpoBytes');
-    if (!corpo || corpo.length === 0) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    // Plano B de D1 (prova R4): o BFF confere sessão, CSRF, Content-Length (≤ 8 MiB, no middleware) e a reserva, e repassa
+    // o corpo em fluxo, sem ler. A assinatura (magic bytes), o tamanho real e o conteúdo são conferidos pelo processador.
+    const f = c.get('corpoFluxo');
+    if (!f || f.tamanho === 0) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
     const res = ok(await rpc('foto_reservar', hash, ctx), 201);
     const fotoId = String(res.foto_id);
     const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
-    const tipo = tipoPorAssinatura(corpo);
-    if (!tipo) throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string); // a reserva fica (conta no limite diário)
     if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
-    const p = await d.processador.processar(corpo, tipo, fotoId);
-    if (p.tipo === 'invalida') throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
+    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId);
+    const errado = f.falha();
+    if (errado) {
+      await liberar();
+      if (errado === 'grande') throw new ErroApi('CORPO_GRANDE', 'Corpo acima do limite permitido.');
+      throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
+    }
+    if (p.tipo === 'invalida') throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string); // a reserva fica (conta no limite diário)
     if (p.tipo === 'indisponivel') { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
     const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
     const gravou = (await d.armazenamento.gravar(chaves[0] as string, p.w1600)) && (await d.armazenamento.gravar(chaves[1] as string, p.w480));

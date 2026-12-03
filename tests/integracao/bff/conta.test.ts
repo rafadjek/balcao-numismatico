@@ -276,6 +276,34 @@ describe('troca de e-mail', () => {
     expect(r.json.erro.codigo).toBe('LIMITE_ATINGIDO');
     expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
   });
+  it('senha errada na troca: 401 CREDENCIAL_INVALIDA igual com endereço livre ou já usado, sem e-mail, sem vaga e o canal continua aberto', async () => {
+    flags.canalReal = true;
+    try {
+      const s = await pessoa();
+      const outra = await pessoa();
+      await reaut(s);
+      const antes = (await a.caixa()).length;
+      const livre = await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: ERRADA });
+      const usado = await envia(s, 'POST', '/api/conta/email', { novo_email: outra.email, senha: ERRADA });
+      expect([livre.status, livre.json.erro?.codigo]).toEqual([401, 'CREDENCIAL_INVALIDA']);
+      expect([usado.status, usado.json.erro?.codigo]).toEqual([401, 'CREDENCIAL_INVALIDA']);
+      expect((await a.caixa()).length).toBe(antes);
+      expect(await a.q(`SELECT estado FROM balcao.canal WHERE nome = 'email' AND estado = 'degradado'`)).toHaveLength(0);
+      // a senha certa logo depois ainda funciona (as vagas de e-mail não foram gastas pela senha errada)
+      expect((await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: SENHA })).status).toBe(202);
+    } finally {
+      flags.canalReal = false;
+      await a.adm.query('DELETE FROM balcao.canal');
+    }
+  });
+  it('senha errada repetida na troca cai no limite de tentativas da reautenticação (429)', async () => {
+    const s = await pessoa();
+    await reaut(s);
+    const st: number[] = [];
+    for (let i = 0; i < 12; i++) st.push((await envia(s, 'POST', '/api/conta/email', { novo_email: novoEmail(), senha: ERRADA })).status);
+    expect(st).toContain(429);
+    expect(st.slice(0, st.indexOf(429)).every((x) => x === 401)).toBe(true);
+  });
   it('falha do envio pelo Auth: 503 EMAIL_INDISPONIVEL e o canal fica degradado', async () => {
     flags.canalReal = true;
     try {
