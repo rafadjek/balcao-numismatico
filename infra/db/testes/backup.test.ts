@@ -311,6 +311,14 @@ describe('modo remoto: conferência do destino depois de conectar', () => {
       const outroBanco = { ...r, p: { ...r.p, banco: 'postgres' } };
       await expect(exigirDestinoRemoto(m, outroBanco)).rejects.toThrow(/não é o esperado/);
       await expect(executar(m, { remoto: r })).rejects.toThrow(/não é o esperado/);
+      // TLS conferido no socket deste processo (pelo pooler, pg_stat_ssl só mostra o trecho pooler→banco; R2, 03/12/2026)
+      const falso = (stream: Record<string, unknown>) => ({
+        query: async () => ({ rows: [{ banco, usuario, su: false }] }), connection: { stream },
+      }) as unknown as typeof m;
+      await expect(exigirDestinoRemoto(falso({ encrypted: true, authorized: false }), r)).rejects.toThrow(/TLS/);
+      await expect(exigirDestinoRemoto(falso({ encrypted: false, authorized: true }), r)).rejects.toThrow(/TLS/);
+      await expect(exigirDestinoRemoto(falso({}), r)).rejects.toThrow(/TLS/);
+      await expect(exigirDestinoRemoto(falso({ encrypted: true, authorized: true }), r)).resolves.toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

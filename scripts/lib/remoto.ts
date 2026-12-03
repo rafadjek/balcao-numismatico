@@ -193,13 +193,21 @@ export function clienteRemoto(r: RemotoConferido, senha: string, applicationName
   return c;
 }
 
-/** Depois de conectar: mesmo banco, mesmo usuário, sem superusuário e com TLS de verdade nesta conexão. */
+/**
+ * TLS conferido no socket DESTE processo: cifrado e com o certificado validado pela CA (--ca).
+ * Não usa pg_stat_ssl: pelo pooler do Supabase (o único caminho por IPv4) ele mostra só o trecho interno pooler→banco (R2, 03/12/2026).
+ */
+function tlsVerificado(c: pg.Client): boolean {
+  const s = (c as unknown as { connection?: { stream?: { encrypted?: unknown; authorized?: unknown } } }).connection?.stream;
+  return s?.encrypted === true && s.authorized === true;
+}
+
+/** Depois de conectar: mesmo banco, mesmo usuário, sem superusuário e com TLS verificado nesta conexão. */
 export async function exigirDestinoRemoto(c: pg.Client, r: RemotoConferido): Promise<void> {
-  const x = (await c.query<{ banco: string; usuario: string; su: boolean | null; tls: boolean | null }>(
-    `SELECT current_database() AS banco, session_user AS usuario, (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = session_user) AS su,
-            (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid()) AS tls`)).rows[0];
+  const x = (await c.query<{ banco: string; usuario: string; su: boolean | null }>(
+    `SELECT current_database() AS banco, session_user AS usuario, (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = session_user) AS su`)).rows[0];
   const usuario = r.p.usuario.split('.')[0];
-  if (!x || x.banco !== r.p.banco || x.usuario !== usuario || x.su !== false || x.tls !== true) {
+  if (!x || x.banco !== r.p.banco || x.usuario !== usuario || x.su !== false || !tlsVerificado(c)) {
     throw new ErroRecusa('o banco conectado não é o esperado (banco, papel, superusuário ou TLS).');
   }
 }

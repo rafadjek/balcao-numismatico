@@ -29,7 +29,7 @@ if (!/^[a-z0-9]{20}$/.test(ref)) throw new Error('uso: node infra/provas/r2-pape
 const ligado = JSON.parse(fs.readFileSync(path.join(DIR, 'supabase', '.temp', 'linked-project.json'), 'utf8')) as { ref?: string; name?: string };
 if (ligado.ref !== ref || ligado.name !== PROJETO_PROVA) throw new Error(`recusado: a ref não é a do projeto de prova "${PROJETO_PROVA}".`);
 const ca = fs.readFileSync(path.join(DIR, 'supabase-ca.crt'), 'utf8');
-let senha = fs.readFileSync(path.join(DIR, 'senha-descartavel.txt'), 'utf8').trim();
+const senha = fs.readFileSync(path.join(DIR, 'senha-descartavel.txt'), 'utf8').trim();
 
 function cliente(usuario: string, pw: string, app = 'balcao_prova_r2'): pg.Client {
   const c = new pg.Client({
@@ -43,8 +43,8 @@ const codigo = (e: unknown) => String((e as { code?: unknown }).code ?? 'FALHA')
 async function tenta(c: pg.Client, sql: string, p: unknown[] = []): Promise<{ ok: boolean; code?: string; rows?: unknown[] }> {
   await c.query('BEGIN');
   try {
-    const r = await c.query(sql, p);
-    return { ok: true, rows: r.rows };
+    const r = (await c.query(sql, p)) as unknown as pg.QueryResult | pg.QueryResult[];
+    return { ok: true, rows: (Array.isArray(r) ? r[r.length - 1] : r)?.rows ?? [] };
   } catch (e) {
     return { ok: false, code: codigo(e) };
   } finally {
@@ -62,7 +62,7 @@ const q = async <T extends pg.QueryResultRow>(sql: string, p: unknown[] = []) =>
 
 // 1. Quem é o papel real de migração
 res.identidade = (await q(`SELECT current_user, session_user, current_database() AS banco,
-  (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls, current_setting('server_version') AS versao,
+  (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls_pooler_banco, current_setting('server_version') AS versao,
   (SELECT row_to_json(r) FROM (SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls, rolinherit, rolcanlogin
      FROM pg_roles WHERE rolname = current_user) r) AS atributos`))[0];
 res.membrosDoPostgres = await q(`SELECT r.rolname AS papel, g.rolname AS concedente, a.admin_option, a.inherit_option, a.set_option
@@ -73,7 +73,7 @@ res.membrosDoPostgres = await q(`SELECT r.rolname AS papel, g.rolname AS concede
 const remoto = { p: { banco: 'postgres', usuario: `postgres.${ref}` } } as unknown as RemotoConferido;
 const r1 = await executar(m, { remoto, statementTimeoutMs: 600_000 });
 const r2 = await executar(m, { remoto, statementTimeoutMs: 600_000 });
-res.migracao = { aplicadas: r1.aplicadas, segundaRodada: { aplicadas: r2.aplicadas.length, puladas: r2.puladas.length } };
+res.migracao = { aplicadasNestaRodada: r1.aplicadas, historico: await q(`SELECT nome, aplicada_por FROM interno.historico_migracao ORDER BY 1`), segundaRodada: { aplicadas: r2.aplicadas.length, puladas: r2.puladas.length } };
 conferir(r2.aplicadas.length === 0, 'segunda rodada aplicou algo');
 
 // 3. Papéis, donos, membros
@@ -125,7 +125,10 @@ res.aclPadrao = await q(`SELECT pg_get_userbyid(d.defaclrole) AS dono, d.defaclo
   CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS quem, a.privilege_type AS priv
   FROM pg_default_acl d, aclexplode(d.defaclacl) a WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon','authenticated','service_role') ORDER BY 1, 2, 3, 4`);
 res.aclPadraoDeOutrosDonos = (res.aclPadrao as { dono: string }[]).filter((x) => x.dono !== 'postgres' && !x.dono.startsWith('balcao_'));
-const aclPadraoNosso = (res.aclPadrao as { dono: string; esq: string; quem: string }[]).filter((x) => x.dono === 'postgres' || x.dono.startsWith('balcao_'));
+// Só importa o que vale para objetos NOSSOS: ACL padrão global ('*') ou em balcao/interno/api/public. As do Supabase em storage/graphql/etc. são dele.
+const aclPadraoNosso = (res.aclPadrao as { dono: string; esq: string; quem: string }[])
+  .filter((x) => (x.dono === 'postgres' || x.dono.startsWith('balcao_')) && ['*', 'balcao', 'interno', 'api', 'public'].includes(x.esq));
+res.aclPadraoPostgresEmSchemasDoSupabase = [...new Set((res.aclPadrao as { dono: string; esq: string }[]).filter((x) => x.dono === 'postgres').map((x) => x.esq))];
 conferir(aclPadraoNosso.length === 0, `ACL padrão nossa abre para chaves: ${JSON.stringify(aclPadraoNosso)}`);
 
 // 5. Objeto criado depois nasce fechado (em public, onde o Supabase concede por padrão às chaves)
@@ -159,9 +162,20 @@ async function comoLogin(papel: string, fn: (c: pg.Client) => Promise<unknown>):
   const pw = crypto.randomBytes(18).toString('base64url');
   const ident = m.escapeIdentifier(papel);
   await m.query(`ALTER ROLE ${ident} LOGIN PASSWORD ${m.escapeLiteral(pw)}`);
-  const c = cliente(papel, pw, 'balcao_prova_r2_papel');
+  // O pooler guarda a senha anterior por alguns segundos (1ª tentativa após a troca dá 28P01): tenta de novo por até 30 s.
+  let c = cliente(papel, pw, 'balcao_prova_r2_papel');
   try {
-    await c.connect();
+    for (let i = 0; ; i++) {
+      try {
+        await c.connect();
+        break;
+      } catch (e) {
+        await c.end().catch(() => {});
+        if (codigo(e) !== '28P01' || i >= 10) throw e;
+        await new Promise((r) => setTimeout(r, 3000));
+        c = cliente(papel, pw, 'balcao_prova_r2_papel');
+      }
+    }
     return await fn(c);
   } catch (e) {
     return { erroConexao: codigo(e) };
@@ -179,12 +193,17 @@ for (const p of PAPEIS) {
       const r = await tenta(c, `SET ROLE ${c.escapeIdentifier(alvo)}`);
       if (r.ok) falhas.push(`${p} assumiu ${alvo}`);
     }
-    out.auditoriaApagar = await tenta(c, 'DELETE FROM balcao.auditoria');
-    out.auditoriaAlterar = await tenta(c, 'UPDATE balcao.auditoria SET acao = acao');
+    // Com uma linha fictícia (a transação é sempre desfeita): só o dono (auditor) insere; ninguém altera nem apaga antes do prazo.
+    const linha = `INSERT INTO balcao.auditoria (ator_tipo, acao, alvo_tipo) VALUES ('script', 'prova.r_dois', 'prova');`;
+    out.auditoriaInserir = await tenta(c, linha);
+    out.auditoriaApagar = await tenta(c, `${p === 'balcao_auditor' ? linha : ''} DELETE FROM balcao.auditoria`);
+    out.auditoriaAlterar = await tenta(c, `${p === 'balcao_auditor' ? linha : ''} UPDATE balcao.auditoria SET acao = acao`);
+    out.auditoriaTruncar = await tenta(c, `${p === 'balcao_auditor' ? linha : ''} TRUNCATE balcao.auditoria`);
     out.contatoLer = await tenta(c, 'SELECT count(*) FROM balcao.contato');
     out.contaEmailLer = await tenta(c, 'SELECT count(*) FROM balcao.conta_email');
     out.contaLer = await tenta(c, 'SELECT count(*) FROM balcao.conta');
     out.authUsersLer = await tenta(c, 'SELECT count(*) FROM auth.users');
+    out.authIdentitiesLer = await tenta(c, 'SELECT count(*) FROM auth.identities');
     out.criarEmPublic = await tenta(c, 'CREATE TABLE public.x_r2 (i int)');
     return out;
   });
@@ -192,33 +211,21 @@ for (const p of PAPEIS) {
 res.logins = logins;
 const lg = logins as Record<string, Record<string, { ok: boolean }>>;
 for (const p of PAPEIS) {
-  conferir(lg[p]?.auditoriaApagar?.ok === false && lg[p]?.auditoriaAlterar?.ok === false, `${p} alterou/apagou auditoria`);
+  conferir(lg[p]?.auditoriaApagar?.ok === false && lg[p]?.auditoriaAlterar?.ok === false && lg[p]?.auditoriaTruncar?.ok === false, `${p} alterou/apagou auditoria`);
+  conferir(lg[p]?.auditoriaInserir?.ok === (p === 'balcao_auditor'), `${p}: inserir direto na auditoria = ${String(lg[p]?.auditoriaInserir?.ok)}`);
   conferir(lg[p]?.criarEmPublic?.ok === false, `${p} cria em public`);
 }
 res.authParaBackup = {
   postgresTemGrantOption: (await q(`SELECT has_table_privilege('postgres', 'auth.users', 'SELECT WITH GRANT OPTION') AS g, has_table_privilege('postgres', 'auth.users', 'SELECT') AS s`))[0],
   concederSelectAuthUsers: await tenta(m, `GRANT SELECT ON auth.users TO balcao_backup; SELECT has_table_privilege('balcao_backup','auth.users','SELECT') AS ok`),
+  postgresTemGrantOptionIdentities: (await q(`SELECT has_table_privilege('postgres', 'auth.identities', 'SELECT WITH GRANT OPTION') AS g`))[0],
+  concederSelectAuthIdentities: await tenta(m, `GRANT SELECT ON auth.identities TO balcao_backup; SELECT has_table_privilege('balcao_backup','auth.identities','SELECT') AS ok`),
+  backupLeIdentitiesHoje: (await q(`SELECT has_table_privilege('balcao_backup', 'auth.identities', 'SELECT') AS ok`))[0],
 };
 
-// 8. Troca de senha do papel de migração: conexão aberta, senha antiga e nova pelo pooler
-const aberta = cliente('postgres', senha, 'balcao_prova_r2_aberta');
-await aberta.connect();
-const nova = crypto.randomBytes(24).toString('base64url');
-await m.query(`ALTER ROLE postgres PASSWORD ${m.escapeLiteral(nova)}`);
-const antiga = senha;
-fs.writeFileSync(path.join(DIR, 'senha-descartavel.txt'), nova);
-senha = nova;
-const troca: Record<string, unknown> = {};
-troca.conexaoAbertaContinua = await aberta.query('SELECT 1').then(() => true, (e) => codigo(e));
-await aberta.end().catch(() => {});
-for (const [nome, pw] of [['senhaAntiga', antiga], ['senhaNova', nova]] as const) {
-  const c = cliente('postgres', pw, 'balcao_prova_r2_troca');
-  troca[nome] = await c.connect().then(() => 'aceita', (e) => `recusada (${codigo(e)})`);
-  await c.end().catch(() => {});
-}
-res.trocaDeSenha = troca;
-conferir(troca.senhaNova === 'aceita', 'senha nova recusada pelo pooler');
-conferir(String(troca.senhaAntiga).startsWith('recusada'), 'senha antiga ainda aceita pelo pooler');
+// 8. Troca de senha do papel de migração por SQL (o plano previa pelo painel; aqui se confere se o SQL também pode)
+res.trocaDeSenhaPorSql = await tenta(m, `ALTER ROLE postgres PASSWORD ${m.escapeLiteral(crypto.randomBytes(24).toString('base64url'))}`);
+res.trocaDeSenhaOutroPapelPrivilegiado = await tenta(m, `ALTER ROLE authenticator PASSWORD ${m.escapeLiteral(crypto.randomBytes(24).toString('base64url'))}`);
 
 await m.end();
 res.falhas = falhas;
