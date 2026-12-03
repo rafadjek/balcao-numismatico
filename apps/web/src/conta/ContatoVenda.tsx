@@ -48,7 +48,7 @@ function FormContato({ atual, aoSalvar, aoCancelar }: PropsForm) {
   const { ref, focar } = useFocoNoErro();
   // o botão que abriu o formulário some: o foco vai para a escolha do tipo de contato
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('input:checked, input')?.focus();
+    (ref.current?.querySelector<HTMLElement>('input:checked') ?? ref.current?.querySelector<HTMLElement>('input'))?.focus();
   }, [ref]);
 
   function corpo(): { tipo: 'telefone'; telefone: string; consentimento_versao: string } | { tipo: 'email'; email: string; consentimento_versao: string } | null {

@@ -105,8 +105,8 @@
 }
 .mod-item[aria-current="true"] {
   background: var(--primaria-tinta);
-  outline: 2px solid var(--primaria-texto);
-  outline-offset: -2px;
+  /* o estado usa barra lateral; o contorno fica só para o foco (A42: foco sempre distinguível) */
+  box-shadow: inset 4px 0 0 var(--primaria-texto);
 }
 .mod-item:focus-visible {
   outline: 3px solid var(--foco);
@@ -312,7 +312,7 @@
 }
 .mod-miniatura[aria-pressed="true"] {
   border-color: var(--primaria-texto);
-  outline: 2px solid var(--primaria-texto);
+  box-shadow: inset 0 0 0 1px var(--primaria-texto);
   font-weight: 600;
 }
 .mod-info {

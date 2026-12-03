@@ -468,9 +468,17 @@ async function conferirFoco(t: Teclado): Promise<void> {
       const s = getComputedStyle(x);
       return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 && cores.includes(s.outlineColor);
     };
-    // o do pai só vale quando vem do foco do filho (:focus-within / :has(:focus-visible))
-    let visivel = contorno(el);
-    for (let a = el.parentElement, i = 0; !visivel && a && i < 3; a = a.parentElement, i++) visivel = a.matches(':focus-within') && contorno(a);
+    // só vale o contorno que vem do foco: existe com foco e some sem ele (no elemento ou num dos 3 pais).
+    // Sem isso, contornos de estado (ex.: item atual da fila, 2 px na mesma cor) passariam por foco visível.
+    const alvos: Element[] = [el];
+    for (let a = el.parentElement, i = 0; a && i < 3; a = a.parentElement, i++) alvos.push(a);
+    const assinatura = (x: Element) => { const s = getComputedStyle(x); return contorno(x) ? `${s.outlineWidth} ${s.outlineColor}` : ''; };
+    const comFoco = alvos.map(assinatura);
+    el.blur();
+    const semFoco = alvos.map(assinatura);
+    el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    if (document.activeElement !== el) return `o foco não voltou ao elemento: ${desc}`;
+    const visivel = comFoco.some((c, i) => c !== '' && c !== semFoco[i]);
     if (!visivel) return `sem contorno de foco: ${desc}`;
     const c = el.getBoundingClientRect();
     if (c.width === 0 || c.height === 0) return `foco em elemento sem tamanho: ${desc}`;
@@ -723,6 +731,12 @@ for (const largura of [1280, 390]) {
     await comp.page.evaluate(() => (document.activeElement as HTMLElement).style.setProperty('outline', 'none', 'important'));
     await conferirFoco(tp);
     expect(prova.join(), 'falha plantada: sem contorno').toContain('sem contorno de foco');
+    prova.length = 0;
+    // contorno de estado na cor de foco, que não vem do foco (como o item atual da fila): não conta como foco visível
+    await comp.page.keyboard.press('Tab');
+    await comp.page.evaluate(() => (document.activeElement as HTMLElement).style.setProperty('outline', '3px solid var(--foco)', 'important'));
+    await conferirFoco(tp);
+    expect(prova.join(), 'falha plantada: contorno de estado').toContain('sem contorno de foco');
     prova.length = 0;
     await comp.page.evaluate(() => {
       const barra = document.createElement('div');

@@ -143,6 +143,10 @@
   outline: 2px solid var(--erro-texto);
   outline-offset: 2px;
 }
+/* com foco, o contorno de foco vence o de erro (a mensagem de erro continua ao lado) */
+.caixa__entrada[aria-invalid="true"]:focus-visible {
+  outline: 3px solid var(--foco);
+}
 .caixa__linha label {
   padding-block: var(--e-2);
   min-width: 0;
