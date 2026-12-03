@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import http2 from 'node:http';
-import net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AnuncioDono, DetalheAnuncioPublico, ListaAnuncios } from '@balcao/shared/contratos';
 import { criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
@@ -325,23 +324,23 @@ describe('upload simulado (A13, lado do BFF)', () => {
     const p = await pessoa(A, 'Conta Corte');
     const u = new URL(A.url);
     const antes = a.storage.objetos().length;
-    await new Promise<void>((ok, falha) => {
-      const sk = net.connect(Number(u.port), u.hostname, () => {
-        sk.write(`POST /api/fotos HTTP/1.1
-host: ${u.host}
-origin: ${ORIGEM}
-content-type: image/jpeg
-cookie: ${p.cookie}
-x-csrf: ${p.csrf}
-x-ip-teste: ${novoIp()}
-content-length: 200000
-
-`);
-        sk.write(Buffer.concat([JPEG(), Buffer.alloc(50_000, 1)]));
-        setTimeout(() => sk.destroy(), 300);
+    let reservou = false;
+    await new Promise<void>((ok) => {
+      const rq = http2.request({
+        host: u.hostname, port: u.port, method: 'POST', path: '/api/fotos',
+        headers: { origin: ORIGEM, 'content-type': 'image/jpeg', cookie: p.cookie, 'x-csrf': p.csrf, 'x-ip-teste': novoIp(), 'content-length': '200000' }
       });
-      sk.on('close', () => ok());
-      sk.on('error', falha);
+      rq.on('error', () => ok());
+      rq.on('close', () => ok());
+      rq.write(Buffer.concat([JPEG(), Buffer.alloc(50_000, 1)]));
+      // só corta depois de ver a reserva criada (senão o teste passaria sem testar nada)
+      void (async () => {
+        for (let i = 0; i < 50 && !reservou; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          reservou = Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1`, [p.id]))[0]?.n) > 0;
+        }
+        rq.destroy();
+      })();
     });
     // a rota termina depois que a conexão cai: espera a reserva sair
     let n = -1;
@@ -349,6 +348,7 @@ content-length: 200000
       await new Promise((r) => setTimeout(r, 100));
       n = Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1`, [p.id]))[0]?.n);
     }
+    expect(reservou).toBe(true);
     expect(n).toBe(0);
     expect(a.storage.objetos().length).toBe(antes);
   });
