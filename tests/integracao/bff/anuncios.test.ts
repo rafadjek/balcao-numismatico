@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http2 from 'node:http';
+import net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AnuncioDono, DetalheAnuncioPublico, ListaAnuncios } from '@balcao/shared/contratos';
 import { criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
@@ -318,6 +319,38 @@ describe('upload simulado (A13, lado do BFF)', () => {
     expect(webp.status).toBe(201);
     // o arquivo gravado é o recodificado (nome aleatório), nunca o original
     expect(a.storage.objetos().filter((o) => o.startsWith(png.json.id))).toEqual([`${png.json.id}/1600.webp`, `${png.json.id}/480.webp`]);
+  });
+
+  it('corpo em fluxo (plano B de D1): conexão cortada antes do Content-Length libera a reserva e não grava arquivo', async () => {
+    const p = await pessoa(A, 'Conta Corte');
+    const u = new URL(A.url);
+    const antes = a.storage.objetos().length;
+    await new Promise<void>((ok, falha) => {
+      const sk = net.connect(Number(u.port), u.hostname, () => {
+        sk.write(`POST /api/fotos HTTP/1.1
+host: ${u.host}
+origin: ${ORIGEM}
+content-type: image/jpeg
+cookie: ${p.cookie}
+x-csrf: ${p.csrf}
+x-ip-teste: ${novoIp()}
+content-length: 200000
+
+`);
+        sk.write(Buffer.concat([JPEG(), Buffer.alloc(50_000, 1)]));
+        setTimeout(() => sk.destroy(), 300);
+      });
+      sk.on('close', () => ok());
+      sk.on('error', falha);
+    });
+    // a rota termina depois que a conexão cai: espera a reserva sair
+    let n = -1;
+    for (let i = 0; i < 40 && n !== 0; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      n = Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1`, [p.id]))[0]?.n);
+    }
+    expect(n).toBe(0);
+    expect(a.storage.objetos().length).toBe(antes);
   });
 
   it('processador fora do ar: 503 e a reserva é liberada; falha do Storage também libera e não deixa arquivo', async () => {

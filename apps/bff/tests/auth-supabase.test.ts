@@ -5,7 +5,6 @@ import { opcoesReais } from '../src/worker-montar.ts';
 const URL_SB = 'https://abcdefghijklmnopqrst.supabase.co';
 const CHAVE = 'sb_secret_de_teste_nao_real';
 const ID = '0b9e8f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
-const OUTRO = '1b9e8f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
 type Chamada = { metodo: string; caminho: string; h: Headers; corpo: Record<string, unknown> | null };
 
 function falso(resp: (c: Chamada) => Response | Promise<Response>): { f: typeof fetch; chamadas: Chamada[] } {
