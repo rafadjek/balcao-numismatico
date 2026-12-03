@@ -442,7 +442,9 @@ function teclado(pp: Pessoa, achados: string[]): Teclado {
     const c = { n: 0, ultimo: Date.now() };
     emCurso.set(pp.page, c);
     pp.page.on('request', () => { c.n++; c.ultimo = Date.now(); });
-    for (const ev of ['requestfinished', 'requestfailed'] as const) pp.page.on(ev, () => { c.n = Math.max(0, c.n - 1); c.ultimo = Date.now(); });
+    const fim = () => { c.n = Math.max(0, c.n - 1); c.ultimo = Date.now(); };
+    pp.page.on('requestfinished', fim);
+    pp.page.on('requestfailed', fim);
   }
   return { p: pp.page, nome: pp.nome, achados, paradas: 0 };
 }
@@ -501,7 +503,7 @@ const tabDigitar = async (t: Teclado, alvo: Locator, texto: string) => { await t
 async function tabRadio(t: Teclado, alvo: Locator): Promise<void> {
   const nome = await alvo.getAttribute('name');
   const grupo = t.p.locator(`input[type="radio"][name="${nome}"]`);
-  for (let i = 0; i < 90 && !(await grupo.evaluateAll((els) => els.includes(document.activeElement as Element))); i++) {
+  for (let i = 0; i < 90 && !(await grupo.evaluateAll((els) => els.some((el) => el === document.activeElement))); i++) {
     await t.p.keyboard.press('Tab');
     await conferirFoco(t);
   }
@@ -511,12 +513,19 @@ async function tabRadio(t: Teclado, alvo: Locator): Promise<void> {
   }
   await expect(alvo).toBeChecked();
 }
+const escutaSeletor = new WeakSet<Page>();
 /** Foto pelo botão "Da galeria" (Enter abre o seletor de arquivos do sistema). */
 async function tabFoto(t: Teclado, slot: string, arquivo: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+  // A interceptação do seletor liga de forma assíncrona quando alguém escuta o evento: ligada só junto com o Enter,
+  // às vezes chega tarde e o navegador abre o seletor nativo (fechado sozinho sem janela). Liga antes do Tab.
+  if (!escutaSeletor.has(t.p)) {
+    escutaSeletor.add(t.p);
+    t.p.on('filechooser', () => undefined);
+  }
   await tabAte(t, t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /Da galeria/ }));
   const [seletor] = await Promise.all([t.p.waitForEvent('filechooser', { timeout: 15_000 }), t.p.keyboard.press('Enter')]);
   await seletor.setFiles(arquivo);
-  // a foto entra no quadro (como a pessoa vê) antes do próximo passo; Enter colado no fechamento do seletor é ignorado pelo navegador
+  // a foto entra no quadro antes do próximo passo, como a pessoa vê
   await expect(t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /^Remover/ })).toBeVisible();
 }
 async function focoNoDialogo(t: Teclado): Promise<void> {
