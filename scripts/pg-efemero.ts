@@ -17,12 +17,15 @@ const { parar } = await import('./lib/servidor.ts');
 const { pidVivo } = await import('./lib/processo.ts');
 
 const VITEST = path.join(RAIZ_PROJETO, 'node_modules', 'vitest', 'vitest.mjs');
+const SERVIDOR_TELA = path.join(RAIZ_PROJETO, 'tests', 'integracao', 'bff', 'servidor-completo.ts');
 const PERFIS: Record<string, string[][]> = {
-  db: [['run', '--config', 'infra/db/testes/vitest.config.ts']],
+  db: [[VITEST, 'run', '--config', 'infra/db/testes/vitest.config.ts']],
   integracao: [
-    ['run', '--config', 'tests/integracao/banco-local/vitest.config.ts', 'servidor'],
-    ['run', '--config', 'tests/integracao/bff/vitest.config.ts'],
+    [VITEST, 'run', '--config', 'tests/integracao/banco-local/vitest.config.ts', 'servidor'],
+    [VITEST, 'run', '--config', 'tests/integracao/bff/vitest.config.ts'],
   ],
+  // servidor completo do fluxo real na tela (apps/web/e2e/fluxo-real.spec.ts): fecha quando a entrada padrão fecha
+  tela: [[SERVIDOR_TELA]],
 };
 
 const perfil = process.argv[2] ?? '';
@@ -75,7 +78,7 @@ for (const sinal of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(sinal
 let codigo = 0;
 for (const args of comandos) {
   codigo = await new Promise<number>((resolve) => {
-    const f = spawn(process.execPath, [VITEST, ...args], {
+    const f = spawn(process.execPath, args, {
       cwd: RAIZ_PROJETO, stdio: 'inherit', env: { ...process.env, [VARIAVEL_BASE_EFEMERA]: base },
     });
     f.on('error', () => resolve(1));

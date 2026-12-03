@@ -28,7 +28,8 @@ test.setTimeout(180_000);
 test.beforeAll(async () => {
   test.setTimeout(240_000);
   mkdirSync(CAPTURAS, { recursive: true });
-  srv = spawn(process.execPath, ['tests/integracao/bff/servidor-completo.ts'], { cwd: RAIZ_REPO, stdio: ['pipe', 'pipe', 'inherit'] });
+  // banco efêmero próprio (parado e apagado no fim, mesmo em falha), como test:db e test:integracao
+  srv = spawn(process.execPath, ['scripts/pg-efemero.ts', 'tela'], { cwd: RAIZ_REPO, stdio: ['pipe', 'pipe', 'inherit'] });
   const end = await new Promise<{ web: string; controle: string }>((ok, falha) => {
     const t = setTimeout(() => falha(new Error('servidor completo não subiu')), 200_000);
     srv.stdout?.on('data', (b: Buffer) => {
@@ -435,7 +436,21 @@ test('moderação em 360, 390 e 768 e as telas do M1 com zoom de 200% (A08, A42)
  * dentro da janela e sem nada por cima (A42: "foco visível e nunca escondido por barra fixa").
  */
 interface Teclado { p: Page; nome: string; achados: string[]; paradas: number }
-const teclado = (pp: Pessoa, achados: string[]): Teclado => ({ p: pp.page, nome: pp.nome, achados, paradas: 0 });
+const emCurso = new WeakMap<Page, { n: number; ultimo: number }>();
+function teclado(pp: Pessoa, achados: string[]): Teclado {
+  if (!emCurso.has(pp.page)) {
+    const c = { n: 0, ultimo: Date.now() };
+    emCurso.set(pp.page, c);
+    pp.page.on('request', () => { c.n++; c.ultimo = Date.now(); });
+    for (const ev of ['requestfinished', 'requestfailed'] as const) pp.page.on(ev, () => { c.n = Math.max(0, c.n - 1); c.ultimo = Date.now(); });
+  }
+  return { p: pp.page, nome: pp.nome, achados, paradas: 0 };
+}
+/** Uma pessoa não percorre a página com Tab no meio do carregamento: espera a rede ficar quieta por 300 ms (até 5 s). */
+async function quieta(p: Page): Promise<void> {
+  const c = emCurso.get(p);
+  for (const fim = Date.now() + 5000; c && Date.now() < fim && (c.n > 0 || Date.now() - c.ultimo < 300);) await p.waitForTimeout(50);
+}
 
 async function conferirFoco(t: Teclado): Promise<void> {
   const r = await t.p.evaluate(() => {
@@ -468,6 +483,7 @@ async function focado(alvo: Locator): Promise<boolean> {
 /** Tab (ou Shift+Tab) até o alvo receber o foco, conferindo cada parada no caminho. */
 async function tabAte(t: Teclado, alvo: Locator, max = 90): Promise<void> {
   await expect(alvo).toBeAttached();
+  await quieta(t.p);
   if (await focado(alvo)) return;
   for (const tecla of ['Tab', 'Shift+Tab']) {
     for (let i = 0; i < max; i++) {
@@ -498,8 +514,10 @@ async function tabRadio(t: Teclado, alvo: Locator): Promise<void> {
 /** Foto pelo botão "Da galeria" (Enter abre o seletor de arquivos do sistema). */
 async function tabFoto(t: Teclado, slot: string, arquivo: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   await tabAte(t, t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /Da galeria/ }));
-  const [seletor] = await Promise.all([t.p.waitForEvent('filechooser'), t.p.keyboard.press('Enter')]);
+  const [seletor] = await Promise.all([t.p.waitForEvent('filechooser', { timeout: 15_000 }), t.p.keyboard.press('Enter')]);
   await seletor.setFiles(arquivo);
+  // a foto entra no quadro (como a pessoa vê) antes do próximo passo; Enter colado no fechamento do seletor é ignorado pelo navegador
+  await expect(t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /^Remover/ })).toBeVisible();
 }
 async function focoNoDialogo(t: Teclado): Promise<void> {
   await expect(t.p.getByRole('dialog')).toBeVisible();
@@ -660,6 +678,29 @@ for (const largura of [1280, 390]) {
     await tabEnter(t, dlg.getByRole('button', { name: 'Excluir minha conta' }));
     await expect(p.getByText(/Exclusão agendada para \d{2}\/\d{2}\/\d{4}\./)).toBeVisible();
     await p.screenshot({ path: `${CAPTURAS}/40-teclado-exclusao-${largura}.png` });
+
+    // A conferência pega falhas plantadas: foco sem contorno e foco coberto por uma barra fixa
+    const prova: string[] = [];
+    const tp = teclado(comp, prova);
+    await comp.page.goto(`${web}/`);
+    await expect(comp.page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await quieta(comp.page);
+    // a CSP da página recusa <style> injetado; o CSSOM pelo script vale
+    await comp.page.keyboard.press('Tab');
+    await comp.page.keyboard.press('Tab');
+    expect(await comp.page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await comp.page.evaluate(() => (document.activeElement as HTMLElement).style.setProperty('outline', 'none', 'important'));
+    await conferirFoco(tp);
+    expect(prova.join(), 'falha plantada: sem contorno').toContain('sem contorno de foco');
+    prova.length = 0;
+    await comp.page.evaluate(() => {
+      const barra = document.createElement('div');
+      barra.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:transparent';
+      document.body.append(barra);
+    });
+    await comp.page.keyboard.press('Tab');
+    await conferirFoco(tp);
+    expect(prova.join(), 'falha plantada: coberto').toContain('foco coberto');
 
     for (const pp of [vend, mod, comp]) {
       expect(pp.erros.filter((e) => !/status of 4\d\d/.test(e)), pp.nome).toEqual([]);
