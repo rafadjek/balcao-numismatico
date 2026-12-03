@@ -20,3 +20,6 @@ supabase-ca.crt
 # Skills ligadas por atalho local
 .claude/skills/
 .claude/settings.local.json
+
+# cache do Supabase CLI (guarda a ref do projeto)
+supabase/.temp/
