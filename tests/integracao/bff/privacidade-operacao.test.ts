@@ -214,7 +214,10 @@ describe('saúde e canais do admin (A46/A47)', () => {
     let s = await h(B, 'GET', '/api/admin/saude', admin);
     expect(s.status, s.texto).toBe(200);
     let v = SaudeAdmin.parse(s.json);
-    expect(v.canais).toEqual([{ nome: 'ia', estado: 'desligado' }, { nome: 'whatsapp', estado: 'aguardando_credencial' }]);   // nome fora do contrato não sai
+    expect(v.canais).toEqual([   // nome fora do contrato não sai; v6: versão, checagem e código do erro
+      { nome: 'ia', estado: 'desligado', versao: 1, ultima_checagem: null, erro_codigo: null },
+      { nome: 'whatsapp', estado: 'aguardando_credencial', versao: 1, ultima_checagem: null, erro_codigo: 'AGUARDANDO_CREDENCIAL' }
+    ]);
     expect(v.uso).toEqual({ banco_percentual: 85, arquivos_percentual: null });
     expect(v.ultimo_backup).toEqual({ estado: 'sem_dado', em: null });
     // ligar exige reautenticação (o banco confere)
@@ -234,8 +237,12 @@ describe('saúde e canais do admin (A46/A47)', () => {
     expect(v.canais.find((x) => x.nome === 'ia')?.estado).toBe('sem_dado');
     await a.adm.query(`UPDATE balcao.canal SET ultima_checagem = now() WHERE nome = 'ia'`);
     s = await h(A, 'GET', '/api/admin/saude', admin);
-    expect(SaudeAdmin.parse(s.json).canais.find((x) => x.nome === 'ia')?.estado).toBe('ligado');
-    const aud = await a.q(`SELECT acao FROM balcao.auditoria WHERE ator_id = $1 AND acao LIKE 'canal.%'`, [admin.id]);
-    expect(aud.map((x) => x.acao)).toEqual(['canal.ligar']);
+    const ia = SaudeAdmin.parse(s.json).canais.find((x) => x.nome === 'ia');
+    expect(ia?.estado).toBe('ligado');
+    expect(ia?.versao).toBe(2);   // a leitura traz a versão que o PATCH seguinte precisa
+    expect(ia?.ultima_checagem).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect((await h(A, 'PATCH', '/api/admin/canais/ia', admin, { ligado: false, versao: ia?.versao })).status).toBe(200);
+    const aud = await a.q(`SELECT acao FROM balcao.auditoria WHERE ator_id = $1 AND acao LIKE 'canal.%' ORDER BY em`, [admin.id]);
+    expect(aud.map((x) => x.acao)).toEqual(['canal.ligar', 'canal.desligar']);
   });
 });

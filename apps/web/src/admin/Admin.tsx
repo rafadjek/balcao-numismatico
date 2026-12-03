@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { z } from 'zod';
 import type { SaudeAdmin } from '@balcao/shared/contratos';
 import { Aviso } from '../ui/Faixas';
@@ -25,6 +25,14 @@ const EXPLICA: Record<EstadoContrato, string> = {
   aguardando_credencial: 'Falta cadastrar a credencial no servidor. O site segue funcionando sem este canal.',
   sem_dado: 'Ainda não há medição deste canal. Isso não quer dizer que esteja tudo bem.',
 };
+/** Códigos que o banco grava; código desconhecido aparece como está (só letras, números e _, conferido no contrato). */
+const ERRO_CANAL: Record<string, string> = {
+  SEM_CHECAGEM: 'Ligado, esperando a primeira checagem',
+  CHECAGEM_FALHOU: 'A checagem falhou',
+  TEMPO_ESGOTADO: 'O serviço demorou demais para responder',
+  TRAVA_VENCIDA: 'Um envio travou e foi abandonado',
+};
+const textoErroCanal = (c: string | null): string => (c === null ? 'nenhum' : (ERRO_CANAL[c] ?? `código ${c}`));
 
 /* ---------- Acesso ---------- */
 function NaoEncontrada() {
@@ -45,23 +53,22 @@ interface Alvo {
   ligar: boolean;
 }
 
-function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; aoAlterar: (nome: NomeCanal, estado: EstadoContrato, aviso: string) => void; aoConflito: (mensagem: string) => void }) {
+function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; aoAlterar: (nome: NomeCanal, estado: EstadoContrato, versao: number, aviso: string) => void; aoConflito: (mensagem: string) => void }) {
   const [alvo, setAlvo] = useState<Alvo | null>(null);
   const [falha, setFalha] = useState<Falha | null>(null);
-  const versoes = useRef<Partial<Record<NomeCanal, number>>>({});
   const { enviando, executar } = useEnvio();
 
   async function aplicar() {
     if (!alvo) return;
     const { nome, ligar } = alvo;
+    const versao = canais.find((c) => c.nome === nome)?.versao ?? 1;
     setAlvo(null);
     setFalha(null);
     // O contrato não traz a versão do canal na leitura de saúde: começa em 1 e segue a que o servidor devolveu.
-    const r = await executar((api) => api.chamar<{ nome: NomeCanal; estado: EstadoContrato; versao: number }>('PATCH /admin/canais/:nome', { params: { nome }, corpo: { ligado: ligar, versao: versoes.current[nome] ?? 1 } }));
+    const r = await executar((api) => api.chamar<{ nome: NomeCanal; estado: EstadoContrato; versao: number }>('PATCH /admin/canais/:nome', { params: { nome }, corpo: { ligado: ligar, versao } }));
     if (!r) return;
     if (r.ok) {
-      versoes.current[nome] = r.dados.versao;
-      return aoAlterar(nome, r.dados.estado, `${NOME_CANAL[nome]}: ${ligar ? 'ligado' : 'desligado'}. A mudança ficou no registro de auditoria.`);
+      return aoAlterar(nome, r.dados.estado, r.dados.versao, `${NOME_CANAL[nome]}: ${ligar ? 'ligado' : 'desligado'}. A mudança ficou no registro de auditoria.`);
     }
     if (r.erro.tipo === 'api' && r.erro.codigo === 'VERSAO_ALTERADA') {
       return aoConflito(`O canal ${NOME_CANAL[nome]} mudou depois que você abriu o painel. Atualizamos a lista: confira antes de tentar de novo.`);
@@ -83,11 +90,11 @@ function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; ao
               <dl className="adm-canal__dados">
                 <div>
                   <dt>Última checagem</dt>
-                  <dd>sem registro</dd>
+                  <dd>{c.ultima_checagem ? dataHoraBr(c.ultima_checagem) : 'sem registro'}</dd>
                 </div>
                 <div>
                   <dt>Último erro</dt>
-                  <dd>sem registro</dd>
+                  <dd>{textoErroCanal(c.erro_codigo)}</dd>
                 </div>
               </dl>
               <Botao
@@ -389,8 +396,8 @@ function Painel() {
               setConflito(m);
               recarregar();
             }}
-            aoAlterar={(nome, est, msg) => {
-              definir({ ...s, canais: s.canais.map((c) => (c.nome === nome ? { ...c, estado: est } : c)) });
+            aoAlterar={(nome, est, versao, msg) => {
+              definir({ ...s, canais: s.canais.map((c) => (c.nome === nome ? { ...c, estado: est, versao } : c)) });
               setAviso(msg);
             }}
           />

@@ -130,6 +130,43 @@ describe('POST /moderacao/contas/:id/dados-contato', () => {
     expect((await pedir(mod, vend.id, { caso_id: denunciaId, motivo: 'Dado que não existe.', dado: 'cpf' })).status).toBe(400);
   });
 
+  it('denúncia contra conta e contra avaliação: só as partes do caso (conta denunciada, autor da avaliação, denunciante)', async () => {
+    // moderador novo, para não gastar a cota de 10/dia que o teste seguinte mede
+    let mod3 = await pessoa('Moderador Tres');
+    await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, 'moderador')`, [mod3.id]);
+    mod3 = await reautenticar(mod3);
+    const comprador = await pessoa('Comprador Ficticio');
+    // conta: o denunciante denuncia a conta do comprador
+    const dc = await h('POST', '/api/denuncias', denunciante, { alvo_tipo: 'conta', alvo_id: comprador.id, motivo: 'abuso', texto: 'Mensagens ofensivas no contato.' });
+    expect(dc.status, dc.texto).toBe(202);
+    const casoConta = String((await a.adm.query(`SELECT id FROM balcao.denuncia WHERE alvo_tipo = 'conta' AND alvo_id = $1`, [comprador.id])).rows[0].id);
+    expect((await pedir(mod3, comprador.id, { caso_id: casoConta, motivo: 'Denúncia contra a conta.', dado: 'email' })).json.valor).toBe(comprador.email);
+    expect((await pedir(mod3, denunciante.id, { caso_id: casoConta, motivo: 'Ouvir quem denunciou.', dado: 'email' })).json.valor).toBe(denunciante.email);
+    expect((await pedir(mod3, vend.id, { caso_id: casoConta, motivo: 'Conta fora deste caso.', dado: 'email' })).status).toBe(404);
+    // avaliação: comprador confirma a compra, avalia o vendedor e a avaliação é denunciada
+    const c = await h('POST', '/api/meus-anuncios', vend, { ...DADOS, titulo: 'Moeda para avaliacao ficticia' });
+    const f1 = await foto(vend); const f2 = await foto(vend);
+    const e = await h('PUT', `/api/meus-anuncios/${c.json.id}`, vend, { ...DADOS, titulo: 'Moeda para avaliacao ficticia', versao: c.json.versao, declaracao_itens_proibidos: true,
+      fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'reverso' }] });
+    const env = await h('POST', `/api/meus-anuncios/${c.json.id}/acoes`, vend, { acao: 'enviar', versao: e.json.versao });
+    const ap = await h('POST', `/api/moderacao/anuncios/${c.json.id}/decisao`, mod2, { acao: 'aprovar', versao: env.json.versao, checklist: CHK });
+    expect(ap.status, ap.texto).toBe(200);
+    expect((await h('PUT', `/api/anuncios/${c.json.id}/interesse`, comprador)).status).toBe(204);
+    const v = await h('POST', `/api/meus-anuncios/${c.json.id}/acoes`, vend, { acao: 'vender', versao: ap.json.versao, comprador_id: comprador.id, valor: 5000 });
+    expect(v.status, v.texto).toBe(200);
+    const neg = String((await a.adm.query(`SELECT id FROM balcao.negociacao WHERE anuncio_id = $1`, [c.json.id])).rows[0].id);
+    expect((await h('POST', `/api/negociacoes/${neg}/confirmar`, comprador)).status).toBe(200);
+    const av = await h('POST', `/api/negociacoes/${neg}/avaliacao`, comprador, { nota: 1, comentario: 'Comentario ficticio para denuncia' });
+    expect(av.status, av.texto).toBe(201);
+    const avId = String((await a.adm.query(`SELECT id FROM balcao.avaliacao WHERE negociacao_id = $1`, [neg])).rows[0].id);
+    const da = await h('POST', '/api/denuncias', vend, { alvo_tipo: 'avaliacao', alvo_id: avId, motivo: 'abuso', texto: 'Avaliação falsa e ofensiva.' });
+    expect(da.status, da.texto).toBe(202);
+    const casoAv = String((await a.adm.query(`SELECT id FROM balcao.denuncia WHERE alvo_tipo = 'avaliacao' AND alvo_id = $1`, [avId])).rows[0].id);
+    expect((await pedir(mod3, comprador.id, { caso_id: casoAv, motivo: 'Autor da avaliação denunciada.', dado: 'email' })).json.valor).toBe(comprador.email);
+    expect((await pedir(mod3, vend.id, { caso_id: casoAv, motivo: 'Quem denunciou a avaliação.', dado: 'telefone' })).json.valor).toBe(TEL);
+    expect((await pedir(mod3, estranho.id, { caso_id: casoAv, motivo: 'Conta fora deste caso.', dado: 'email' })).status).toBe(404);
+  });
+
   it('limite diário por moderador: o 11º pedido do dia dá 429 com Retry-After', async () => {
     for (let i = 3; i < 10; i++) expect((await pedir(mod, vend.id, { caso_id: denunciaId, motivo: `Pedido de teste ${i}.`, dado: 'email' })).status).toBe(200);
     const r = await pedir(mod, vend.id, { caso_id: denunciaId, motivo: 'Pedido além do limite.', dado: 'email' });

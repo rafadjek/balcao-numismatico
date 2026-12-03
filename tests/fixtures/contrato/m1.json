@@ -1,5 +1,5 @@
 {
- "contrato_versao": 5,
+ "contrato_versao": 6,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2841,15 +2841,24 @@
      "canais": [
       {
        "nome": "whatsapp",
-       "estado": "desligado"
+       "estado": "desligado",
+       "versao": 1,
+       "ultima_checagem": null,
+       "erro_codigo": null
       },
       {
        "nome": "ia",
-       "estado": "aguardando_credencial"
+       "estado": "aguardando_credencial",
+       "versao": 2,
+       "ultima_checagem": null,
+       "erro_codigo": null
       },
       {
        "nome": "facebook",
-       "estado": "desligado"
+       "estado": "desligado",
+       "versao": 3,
+       "ultima_checagem": "2026-12-01T14:10:00Z",
+       "erro_codigo": "TEMPO_ESGOTADO"
       }
      ],
      "uso": {

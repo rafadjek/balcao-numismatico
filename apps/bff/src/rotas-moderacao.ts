@@ -289,7 +289,12 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
     const { hash, ctx } = await entrada(c, false);
     const r = ok(await rpc('admin_saude', hash, ctx), 200);
     const nomes = new Set<string>(Canal.options);
-    const canais = (r.canais as Obj[]).filter((k) => nomes.has(k.nome)).map((k) => ({ nome: k.nome, estado: estadoCanal(k) }));
+    const ERRO = /^[A-Z0-9_]{1,40}$/;
+    const canais = (r.canais as Obj[]).filter((k) => nomes.has(k.nome)).map((k) => ({
+      nome: k.nome, estado: estadoCanal(k), versao: k.versao,
+      ultima_checagem: typeof k.ultima_checagem === 'string' ? k.ultima_checagem : null,
+      erro_codigo: typeof k.erro_codigo === 'string' && ERRO.test(k.erro_codigo) ? k.erro_codigo : null
+    }));
     const cota = (rec: string): number | null => percentual((r.cotas as Obj[]).find((x) => x.recurso === rec)?.percentual);
     return c.json(SaudeAdmin.parse({
       canais, uso: { banco_percentual: cota('banco'), arquivos_percentual: cota('arquivos') },

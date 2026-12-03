@@ -278,7 +278,11 @@ export const Auditoria = pagina(
   })
 );
 export const SaudeAdmin = z.strictObject({
-  canais: z.array(z.strictObject({ nome: Canal, estado: EstadoCanal })).max(10),
+  /** v6: `versao` para o PATCH (antes a tela mandava 1 e o 2º ajuste dava conflito para sempre); erro só como código da lista do banco, nunca texto livre. */
+  canais: z.array(z.strictObject({
+    nome: Canal, estado: EstadoCanal, versao: z.number().int().min(1),
+    ultima_checagem: Instante.nullable(), erro_codigo: z.string().regex(/^[A-Z0-9_]{1,40}$/).nullable()
+  })).max(10),
   uso: z.strictObject({ banco_percentual: z.number().min(0).max(100).nullable(), arquivos_percentual: z.number().min(0).max(100).nullable() }),
   ultimo_backup: z.strictObject({ estado: z.enum(['ok', 'falhou', 'sem_dado']), em: Instante.nullable() }),
   /** v4 (L7): prazos das credenciais do backup (aviso 30/14/7/1 dias; sem data = sem_dado) e estado da operação. */

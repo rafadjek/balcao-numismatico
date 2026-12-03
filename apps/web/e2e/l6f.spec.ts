@@ -46,11 +46,12 @@ const sessaoDe = (papeis: string[]) => ({
   csrf: 'csrf-de-teste-com-mais-de-20-caracteres',
   reautenticado_ate: null,
 });
+const canal = (nome: string, estado: string, extra: Json = {}): Json => ({ nome, estado, versao: 1, ultima_checagem: null, erro_codigo: null, ...extra });
 const CANAIS_PADRAO = [
-  { nome: 'whatsapp', estado: 'ligado' },
-  { nome: 'ia', estado: 'aguardando_credencial' },
-  { nome: 'facebook', estado: 'desligado' },
-  { nome: 'email', estado: 'degradado' },
+  canal('whatsapp', 'ligado'),
+  canal('ia', 'aguardando_credencial'),
+  canal('facebook', 'desligado'),
+  canal('email', 'degradado'),
 ];
 const STATUS: Record<string, number> = { LIMITE_ATINGIDO: 429, INDISPONIVEL: 503, EXCLUSAO_EXECUTANDO: 409, ULTIMO_ADMIN: 409, VERSAO_ALTERADA: 409, CREDENCIAL_INVALIDA: 401, NAO_AUTENTICADO: 401, NAO_ENCONTRADO: 404 };
 const erroApi = (codigo: string, extra: Json = {}) => ({ status: STATUS[codigo] ?? 409, body: { erro: { codigo, mensagem: 'Erro simulado.', ...(codigo === 'LIMITE_ATINGIDO' ? { tentar_em: new Date(AGORA + 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z') } : {}), ...extra }, requisicao_id: U(999) } });
@@ -307,7 +308,7 @@ test('acesso: não-admin não vê o link nem a tela; admin vê o link no cabeça
 test('canais: cada estado em texto com ícone; "sem dado" nunca vira Ok', async () => {
   const s = await abrir(1280, 1000, 'light', {
     papeis: ['usuario', 'admin'],
-    saude: { ...saudePadrao(), canais: [{ nome: 'whatsapp', estado: 'ligado' }, { nome: 'ia', estado: 'aguardando_credencial' }, { nome: 'facebook', estado: 'desligado' }, { nome: 'email', estado: 'degradado' }, ] },
+    saude: { ...saudePadrao(), canais: [canal('whatsapp', 'ligado', { ultima_checagem: '2026-12-01T17:10:00Z' }), canal('ia', 'aguardando_credencial'), canal('facebook', 'desligado'), canal('email', 'degradado', { ultima_checagem: '2026-12-01T17:12:00Z', erro_codigo: 'TEMPO_ESGOTADO' })] },
   });
   await ir(s, '/admin');
   const selos = s.page.locator('.selo-canal');
@@ -318,8 +319,14 @@ test('canais: cada estado em texto com ícone; "sem dado" nunca vira Ok', async 
   for (let i = 0; i < 4; i++) await expect(selos.nth(i).locator('svg')).toHaveCount(1);
   await expect(s.page.getByText('Última checagem').first()).toBeVisible();
   await expect(s.page.getByText('Último erro').first()).toBeVisible();
+  // v6: checagem e erro vêm do servidor (código traduzido), em vez de "sem registro" fixo.
+  const itens = s.page.locator('.adm-canal');
+  await expect(itens.nth(0)).toContainText('01/12/2026');
+  await expect(itens.nth(0)).toContainText('nenhum');
+  await expect(itens.nth(1)).toContainText('sem registro');
+  await expect(itens.nth(3)).toContainText('O serviço demorou demais para responder');
   await fim(s);
-  const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), canais: [{ nome: 'whatsapp', estado: 'sem_dado' }] } });
+  const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), canais: [canal('whatsapp', 'sem_dado')] } });
   await ir(v, '/admin');
   await expect(v.page.locator('.selo-canal')).toContainText('WhatsApp: Sem dado');
   await expect(v.page.locator('.selo-canal')).not.toContainText(/Ok/);
@@ -351,6 +358,18 @@ test('canais: desligar e ligar pedem senha e confirmação; envia versão; confl
   await expect(c.page.getByText(/mudou depois que você abriu o painel/)).toBeVisible();
   expect(chamadasDe(c, 'GET /admin/saude').length).toBeGreaterThanOrEqual(2);
   await fim(c);
+  // v6: a versão vem da leitura (antes a tela mandava 1 e, depois de um ajuste, o painel recarregado dava conflito para sempre).
+  const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), canais: [canal('whatsapp', 'ligado', { versao: 7 })] } });
+  await ir(v, '/admin');
+  await v.page.getByRole('button', { name: 'Desligar WhatsApp' }).click();
+  await confirmarSenha(v.page, 'Desligar WhatsApp');
+  await expect.poll(() => chamadasDe(v, 'PATCH /admin/canais/whatsapp').length).toBe(1);
+  expect(chamadasDe(v, 'PATCH /admin/canais/whatsapp')[0]?.body).toEqual({ ligado: false, versao: 7 });
+  await v.page.getByRole('button', { name: 'Ligar WhatsApp' }).click();
+  await confirmarSenha(v.page, 'Ligar WhatsApp');
+  await expect.poll(() => chamadasDe(v, 'PATCH /admin/canais/whatsapp').length).toBe(2);
+  expect(chamadasDe(v, 'PATCH /admin/canais/whatsapp')[1]?.body).toEqual({ ligado: true, versao: 8 });
+  await fim(v);
 });
 
 /* ------------------------------------------------------------ Administração: cotas e backup */
