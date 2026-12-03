@@ -308,7 +308,7 @@ test('acesso: não-admin não vê o link nem a tela; admin vê o link no cabeça
 test('canais: cada estado em texto com ícone; "sem dado" nunca vira Ok', async () => {
   const s = await abrir(1280, 1000, 'light', {
     papeis: ['usuario', 'admin'],
-    saude: { ...saudePadrao(), canais: [canal('whatsapp', 'ligado', { ultima_checagem: '2026-12-01T17:10:00Z' }), canal('ia', 'aguardando_credencial'), canal('facebook', 'desligado'), canal('email', 'degradado', { ultima_checagem: '2026-12-01T17:12:00Z', erro_codigo: 'TEMPO_ESGOTADO' })] },
+    saude: { ...saudePadrao(), canais: [canal('whatsapp', 'ligado', { ultima_checagem: '2026-12-01T17:10:00Z' }), canal('ia', 'aguardando_credencial', { erro_codigo: 'AGUARDANDO_CREDENCIAL' }), canal('facebook', 'desligado', { erro_codigo: 'FALHA_ENVIO' }), canal('email', 'degradado', { ultima_checagem: '2026-12-01T17:12:00Z', erro_codigo: 'TEMPO_ESGOTADO' })] },
   });
   await ir(s, '/admin');
   const selos = s.page.locator('.selo-canal');
@@ -324,6 +324,8 @@ test('canais: cada estado em texto com ícone; "sem dado" nunca vira Ok', async 
   await expect(itens.nth(0)).toContainText('01/12/2026');
   await expect(itens.nth(0)).toContainText('nenhum');
   await expect(itens.nth(1)).toContainText('sem registro');
+  await expect(itens.nth(1)).not.toContainText('código');   // AGUARDANDO_CREDENCIAL: o selo já diz
+  await expect(itens.nth(2)).toContainText('O envio de uma mensagem falhou');
   await expect(itens.nth(3)).toContainText('O serviço demorou demais para responder');
   await fim(s);
   const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), canais: [canal('whatsapp', 'sem_dado')] } });

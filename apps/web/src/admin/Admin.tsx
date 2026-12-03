@@ -31,6 +31,8 @@ const ERRO_CANAL: Record<string, string> = {
   CHECAGEM_FALHOU: 'A checagem falhou',
   TEMPO_ESGOTADO: 'O serviço demorou demais para responder',
   TRAVA_VENCIDA: 'Um envio travou e foi abandonado',
+  FALHA_ENVIO: 'O envio de uma mensagem falhou',
+  AGUARDANDO_CREDENCIAL: 'nenhum',   // o selo já diz "Aguardando credencial"
 };
 const textoErroCanal = (c: string | null): string => (c === null ? 'nenhum' : (ERRO_CANAL[c] ?? `código ${c}`));
 
@@ -64,7 +66,7 @@ function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; ao
     const versao = canais.find((c) => c.nome === nome)?.versao ?? 1;
     setAlvo(null);
     setFalha(null);
-    // O contrato não traz a versão do canal na leitura de saúde: começa em 1 e segue a que o servidor devolveu.
+    // Versão lida em GET /admin/saude (contrato v6); depois do PATCH, a tela guarda a que o servidor devolveu.
     const r = await executar((api) => api.chamar<{ nome: NomeCanal; estado: EstadoContrato; versao: number }>('PATCH /admin/canais/:nome', { params: { nome }, corpo: { ligado: ligar, versao } }));
     if (!r) return;
     if (r.ok) {
