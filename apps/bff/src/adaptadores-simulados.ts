@@ -9,9 +9,13 @@ const desb64 = (s: unknown): Uint8Array<ArrayBuffer> | null => {
   return o;
 };
 
-export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number } = {}): ProcessadorPort {
+/**
+ * Processador simulado: o simulador devolve os WebP em base64 e este adaptador os grava no `armazenamento` (como a função
+ * real grava no Storage). Falha ao gravar = indisponível, como na função real (a rota apaga e libera a vaga).
+ */
+export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number; armazenamento?: ArmazenamentoPort } = {}): ProcessadorPort {
   return {
-    async processar(corpo, tamanho) {
+    async processar(corpo, tamanho, fotoId) {
       try {
         const r = await fetch(`${base}/processar-foto`, {
           method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-tamanho': String(tamanho) }, body: corpo,
@@ -22,7 +26,10 @@ export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number 
         const j = (await r.json()) as Record<string, unknown>;
         const w1600 = desb64(j.webp_1600_b64); const w480 = desb64(j.webp_480_b64);
         if (!w1600 || !w480 || typeof j.largura !== 'number' || typeof j.altura !== 'number' || typeof j.dhash !== 'string' || typeof j.sha_pixels !== 'string') return { tipo: 'indisponivel' };
-        return { tipo: 'ok', largura: j.largura, altura: j.altura, dhash: j.dhash, shaPixels: j.sha_pixels, w1600, w480 };
+        if (!op.armazenamento) return { tipo: 'indisponivel' };
+        const [a, b] = await Promise.all([op.armazenamento.gravar(`${fotoId}/1600.webp`, w1600), op.armazenamento.gravar(`${fotoId}/480.webp`, w480)]);
+        if (!a || !b) return { tipo: 'indisponivel' };
+        return { tipo: 'ok', largura: j.largura, altura: j.altura, dhash: j.dhash, shaPixels: j.sha_pixels, bytes: w1600.length + w480.length };
       } catch {
         return { tipo: 'indisponivel' };
       }

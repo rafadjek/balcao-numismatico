@@ -1,0 +1,22 @@
+{
+  "name": "@balcao/foto",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./envelope": "./src/envelope.ts",
+    "./processar": "./src/processar.ts",
+    "./corpo": "./src/corpo.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "types": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@imagemagick/magick-wasm": "0.0.46"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2"
+  }
+}

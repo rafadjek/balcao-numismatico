@@ -41,12 +41,7 @@ const aleatorio = (n: number): Uint8Array<ArrayBuffer> => {
   for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536)));
   return b;
 };
-// Bytes fixos: o processador real devolve os WebP prontos; sortear 220 KB aqui era CPU só da prova (repetição de 04/12).
-const webp = (n: number): Uint8Array<ArrayBuffer> => {
-  const b = new Uint8Array(n);
-  b.set([0x52, 0x49, 0x46, 0x46], 0); b.set([0x57, 0x45, 0x42, 0x50], 8);
-  return b;
-};
+// L3B2: o processador real grava os WebP ele mesmo; aqui só voltam as medidas.
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 function processadorProva(url: string, chave: string): ProcessadorPort {
@@ -66,7 +61,7 @@ function processadorProva(url: string, chave: string): ProcessadorPort {
         log({ proc: 'envio', ms: Date.now() - inicio, http: null });
         return { tipo: 'indisponivel' };
       }
-      return { tipo: 'ok', largura: 1600, altura: 1200, dhash: hex(aleatorio(32)), shaPixels: hex(aleatorio(32)), w1600: webp(180_000), w480: webp(40_000) };
+      return { tipo: 'ok', largura: 1600, altura: 1200, dhash: hex(aleatorio(32)), shaPixels: hex(aleatorio(32)), bytes: 220_000 };
     }
   };
 }

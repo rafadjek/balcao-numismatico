@@ -362,10 +362,10 @@ describe('upload simulado (A13, lado do BFF)', () => {
     expect([r.status, r.json.erro.codigo]).toEqual([503, 'PROCESSADOR_INDISPONIVEL']);
     expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1`, [p.id]))[0]?.n)).toBe(0);
     const falhaStorage: ArmazenamentoPort = { gravar: async (k, b) => (k.endsWith('480.webp') ? false : a.storage.porta.gravar(k, b)), ler: (k) => a.storage.porta.ler(k), apagar: (k) => a.storage.porta.apagar(k) };
-    const ruim = await a.criarBff({ armazenamento: falhaStorage });
+    const ruim = await a.criarBff({ armazenamento: falhaStorage, processador: criarProcessadorSimulado(a.processador.url, { armazenamento: falhaStorage }) });
     const objetosAntes = a.storage.objetos().length;
     const r2 = await subir(ruim, p, JPEG());
-    expect([r2.status, r2.json.erro.codigo]).toEqual([503, 'INDISPONIVEL']);
+    expect([r2.status, r2.json.erro.codigo]).toEqual([503, 'PROCESSADOR_INDISPONIVEL']);
     expect(a.storage.objetos().length).toBe(objetosAntes);
     expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1`, [p.id]))[0]?.n)).toBe(0);
     expect((await subir(A, p, JPEG())).status).toBe(201);

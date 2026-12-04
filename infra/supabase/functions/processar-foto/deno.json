@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "@imagemagick/magick-wasm": "npm:@imagemagick/magick-wasm@0.0.46",
+    "foto/corpo": "../../../../packages/foto/src/corpo.ts",
+    "foto/envelope": "../../../../packages/foto/src/envelope.ts",
+    "foto/processar": "../../../../packages/foto/src/processar.ts"
+  }
+}

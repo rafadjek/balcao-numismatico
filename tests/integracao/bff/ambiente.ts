@@ -103,7 +103,7 @@ export async function montarAmbiente(): Promise<Ambiente> {
   const stor = await storSim.iniciarSimulador();
   const proc = await procSim.iniciarSimulador();
   const storagePorta = criarArmazenamentoSimulado(stor.url);
-  const procPorta = criarProcessadorSimulado(proc.url);
+  const procPorta = criarProcessadorSimulado(proc.url, { armazenamento: storagePorta });
   const bffs: Servidor[] = [];
   const q = async <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, p: unknown[] = []): Promise<T[]> => (await adm.query<T>(sql, p)).rows;
   const env = {

@@ -14,7 +14,8 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assinarChamada } from '../../../apps/agendador/src/assinatura.ts';
-import type { ProcessadorPort } from '../../../apps/bff/src/portas.ts';
+import { criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
+import type { ArmazenamentoPort, ProcessadorPort } from '../../../apps/bff/src/portas.ts';
 import { flags, montarAmbiente } from './ambiente.ts';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -61,11 +62,12 @@ await a.config('email_teto_dia', 100000);
 
 // Processador: o simulado confere a assinatura; a imagem guardada é a própria foto enviada (o navegador mostra JPEG/PNG).
 const procReal: ProcessadorPort = {
-  async processar(corpo, tamanho, fotoId) {
+  async processar(corpo, tamanho, fotoId, tipo) {
     // Só neste servidor de teste: lê o fluxo para guardar a própria foto (o BFF nunca lê o corpo).
     const bytes = new Uint8Array(await new Response(corpo).arrayBuffer());
-    const r = await a.processador.porta.processar(new Response(bytes).body as ReadableStream<Uint8Array<ArrayBuffer>>, tamanho, fotoId);
-    return r.tipo === 'ok' ? { ...r, w1600: bytes, w480: bytes } : r;
+    const guardaOriginal: ArmazenamentoPort = { ...a.storage.porta, gravar: (k) => a.storage.porta.gravar(k, bytes) };
+    return criarProcessadorSimulado(a.processador.url, { armazenamento: guardaOriginal })
+      .processar(new Response(bytes).body as ReadableStream<Uint8Array<ArrayBuffer>>, tamanho, fotoId, tipo);
   }
 };
 

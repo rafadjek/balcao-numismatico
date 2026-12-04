@@ -71,17 +71,21 @@ export interface AuthPort {
   apagarUsuario(userId: string): Promise<boolean>;
 }
 
-/** Resultado do processador de fotos (plano 8). Os dois arquivos saem recodificados, sem metadados. */
+/**
+ * Resultado do processador de fotos (plano 8). 'ok' = os dois WebP (recodificados, sem metadados) JÁ ESTÃO no bucket privado
+ * em `{fotoId}/1600.webp` e `{fotoId}/480.webp` (L3B2: a função grava ela mesma); `bytes` = soma dos dois.
+ * 'indisponivel' pode ter deixado um dos dois arquivos: a rota apaga os dois antes de liberar a vaga.
+ */
 export type ResultadoProcessador =
-  | { tipo: 'ok'; largura: number; altura: number; dhash: string; shaPixels: string; w1600: Uint8Array<ArrayBuffer>; w480: Uint8Array<ArrayBuffer> }
+  | { tipo: 'ok'; largura: number; altura: number; dhash: string; shaPixels: string; bytes: number }
   | { tipo: 'invalida' }
   | { tipo: 'indisponivel' };
 export interface ProcessadorPort {
   /**
    * O corpo chega em FLUXO, nunca lido no BFF (plano B de D1): o processador confere assinatura, tamanho real e conteúdo.
-   * `tamanho` é o Content-Length já conferido (≤ 8 MiB). `tipo` declarado pelo navegador é só informativo.
+   * `tamanho` é o Content-Length já conferido (≤ 8 MiB). `tipo` declarado pelo navegador é só informativo (vai assinado).
    */
-  processar(corpo: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number, fotoId: string): Promise<ResultadoProcessador>;
+  processar(corpo: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number, fotoId: string, tipo?: string): Promise<ResultadoProcessador>;
 }
 /** Bucket privado de fotos. `ler`: bytes, null se não existe, 'erro' se o Storage falhou. `apagar`: true se o arquivo não existe mais. */
 export interface ArmazenamentoPort {

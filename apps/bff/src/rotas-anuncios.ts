@@ -230,10 +230,13 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
     if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
     // Erro lançado pelo processador (fluxo cortado etc.) vale como indisponível: libera a vaga na hora, sem esperar vencer.
-    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId).catch(() => ({ tipo: 'indisponivel' as const }));
+    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId, c.req.header('content-type') ?? '').catch(() => ({ tipo: 'indisponivel' as const }));
+    const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
+    // Indisponível pode ter deixado um dos arquivos (a função grava os dois): apaga e só então libera a vaga.
+    const apagarArquivos = async (): Promise<boolean> => (await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k)))).every(Boolean);
     const errado = f.falha();
     if (errado) {
-      await liberar();
+      if (p.tipo === 'invalida' || (await apagarArquivos())) await liberar();
       if (errado === 'grande') throw new ErroApi('CORPO_GRANDE', 'Corpo acima do limite permitido.');
       throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
     }
@@ -242,16 +245,12 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
       try { await d.banco.chamar('foto_recusar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ }
       throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
     }
-    if (p.tipo === 'indisponivel') { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
-    const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
-    const gravou = (await d.armazenamento.gravar(chaves[0] as string, p.w1600)) && (await d.armazenamento.gravar(chaves[1] as string, p.w480));
-    if (!gravou) {
-      const limpo = (await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k)))).every(Boolean);
-      if (limpo) await liberar();
-      throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+    if (p.tipo === 'indisponivel') {
+      if (await apagarArquivos()) await liberar();
+      throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string);
     }
-    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.w1600.length + p.w480.length, largura: p.largura, altura: p.altura, sha256: p.shaPixels, phash: p.dhash });
-    if (fim.status !== 201) { await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k))); throw erroDe(fim); }
+    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.bytes, largura: p.largura, altura: p.altura, sha256: p.shaPixels, phash: p.dhash });
+    if (fim.status !== 201) { await apagarArquivos(); throw erroDe(fim); }
     return c.json(FotoUpload.parse({ id: fotoId, largura: p.largura, altura: p.altura, url_privada: (await montarLink(chave(c), fotoId, '1600', 'd', d.agora(), hash)).url }), 201);
   });
 

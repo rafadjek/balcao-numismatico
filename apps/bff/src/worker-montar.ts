@@ -2,12 +2,14 @@
  * Montagem do Worker do Pages (usada por worker.ts e pelas provas). Banco (Data API) e Storage reais do Supabase com a chave
  * secreta. Sem SUPABASE_URL/SUPABASE_SECRET_KEY válidas, a configuração vale como inválida e TODAS as rotas respondem 503
  * (falha fechada, inclusive /api/saude). Auth real (L2B2) com a mesma chave; links dos e-mails voltam para SITE_ORIGIN.
- * Processador de fotos: L3B2.
+ * Processador de fotos (L3B2): Edge Function `processar-foto`, só com PROCESSADOR_HMAC válida (hexadecimal, 32 bytes ou mais);
+ * sem ela, o envio de foto responde 503 PROCESSADOR_INDISPONIVEL. PROCESSADOR_URL é opcional (padrão: a função do mesmo projeto).
  */
 import { criarApp, type OpcoesApp } from './app.ts';
 import { criarArmazenamentoSupabase } from './armazenamento-supabase.ts';
 import { criarAuthSupabase } from './auth-supabase.ts';
 import { criarBancoRest } from './banco-rest.ts';
+import { criarProcessadorSupabase } from './processador-supabase.ts';
 import type { Env } from './config.ts';
 import type { Banco } from './portas.ts';
 import type { LimitadorFluxo } from './protecoes.ts';
@@ -49,11 +51,15 @@ export function opcoesReais(env: Env): Omit<OpcoesApp, 'ipConfiavel'> {
   const url = texto(env.SUPABASE_URL);
   const chave = texto(env.SUPABASE_SECRET_KEY);
   const ok = url !== null && chave !== null && URL_SUPABASE.test(url);
+  const hmac = texto(env.PROCESSADOR_HMAC);
+  const procUrl = texto(env.PROCESSADOR_URL);
+  const proc = ok && hmac !== null && /^[0-9a-f]{64,}$/.test(hmac) && hmac.length % 2 === 0 && (procUrl === null || procUrl.startsWith('https://'));
   return {
     // Sem Supabase válido nada funciona: a configuração inteira vale como inválida (503 em tudo, inclusive /api/saude).
     ...(ok ? {} : { lerEnv: () => undefined }),
     banco: ok ? criarBancoRest({ url, chaveSecreta: chave }) : bancoFechado,
     ...(ok ? { armazenamento: criarArmazenamentoSupabase({ url, chaveSecreta: chave }) } : {}),
+    ...(proc ? { processador: criarProcessadorSupabase({ url, chaveSecreta: chave, chaveHmac: hmac, ...(procUrl ? { funcaoUrl: procUrl } : {}) }) } : {}),
     ...(ok ? { auth: criarAuthSupabase({ url, chaveSecreta: chave, ...(texto(env.SITE_ORIGIN) ? { site: texto(env.SITE_ORIGIN) as string } : {}) }) } : {}),
     modeloHtml: modeloDe(env),
     ...(limitarFluxoNativo ? { limitarFluxo: limitarFluxoNativo } : {})
