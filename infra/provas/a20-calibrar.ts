@@ -48,13 +48,14 @@ function dHash(g: Cinza, r: Ret): string {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) bits.push(p[y * 17 + x]! > p[y * 17 + x + 1]! ? 1 : 0);
   return paraHex(bits);
 }
-const COS = Array.from({ length: 16 }, (_, u) => Array.from({ length: 32 }, (_, x) => Math.cos(((2 * x + 1) * u * Math.PI) / 64)));
+const K = Number(process.env.A20_K ?? 16);
+const COS = Array.from({ length: K }, (_, u) => Array.from({ length: 32 }, (_, x) => Math.cos(((2 * x + 1) * u * Math.PI) / 64)));
 function pHash(g: Cinza, r: Ret): string {
   const p = amostrar(g, r[0], r[1], r[2], r[3], 32, 32);
-  const linhas = new Float64Array(16 * 32); // DCT nas linhas (16 frequências) e depois nas colunas
-  for (let y = 0; y < 32; y++) for (let u = 0; u < 16; u++) { let s = 0; for (let x = 0; x < 32; x++) s += p[y * 32 + x]! * COS[u]![x]!; linhas[u * 32 + y] = s; }
+  const linhas = new Float64Array(K * 32); // DCT nas linhas (16 frequências) e depois nas colunas
+  for (let y = 0; y < 32; y++) for (let u = 0; u < K; u++) { let s = 0; for (let x = 0; x < 32; x++) s += p[y * 32 + x]! * COS[u]![x]!; linhas[u * 32 + y] = s; }
   const d: number[] = [];
-  for (let v = 0; v < 16; v++) for (let u = 0; u < 16; u++) { let s = 0; for (let y = 0; y < 32; y++) s += linhas[u * 32 + y]! * COS[v]![y]!; d.push(s); }
+  for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { let s = 0; for (let y = 0; y < 32; y++) s += linhas[u * 32 + y]! * COS[v]![y]!; d.push(s); }
   const sem0 = d.slice(1).sort((a, b) => a - b);
   const med = sem0[Math.floor(sem0.length / 2)]!;
   return paraHex(d.map((x) => (x > med ? 1 : 0)));
@@ -166,5 +167,5 @@ for (const e of ESTR) {
   };
 }
 fs.mkdirSync('D:\\Temp\\balcao-a20', { recursive: true });
-fs.writeFileSync('D:\\Temp\\balcao-a20\\calibracao.json', JSON.stringify({ resumo, iguais, diferentes: [...diferentes].sort((x, y) => x.d.duplo! - y.d.duplo!).slice(0, 300) }, null, 1));
+fs.writeFileSync(process.env.A20_SAIDA ?? 'D:\\Temp\\balcao-a20\\calibracao.json', JSON.stringify({ resumo, iguais, diferentes: [...diferentes].sort((x, y) => x.d.duplo! - y.d.duplo!).slice(0, 300) }, null, 1));
 console.log(JSON.stringify(resumo, null, 1));
