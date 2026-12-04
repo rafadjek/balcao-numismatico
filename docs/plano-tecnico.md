@@ -244,7 +244,7 @@ Dos 49 pares possíveis (7×7), **21 são permitidos** se as condições da spec
 
 ## 8. Fotos
 
-1. O navegador reduz a foto para economizar dados e CPU, mas o servidor **não confia** nisso. `POST /api/fotos` recebe bytes JPEG, PNG ou WebP. Content-Length é obrigatório (sem ele: 411) e o limite é 8 MiB. Um `FixedLengthStream`, ou equivalente comprovado, interrompe se o tamanho real for diferente.
+1. O navegador reduz a foto para economizar dados e CPU, mas o servidor **não confia** nisso. `POST /api/fotos` recebe bytes JPEG ou PNG (**decisão do Rafael, 03/12/2026, depois da R1:** o WebP estourava a memória da Edge Function; o navegador converte WebP em JPEG e o servidor recusa WebP). Content-Length é obrigatório (sem ele: 411) e o limite é 8 MiB. Um `FixedLengthStream`, ou equivalente comprovado, interrompe se o tamanho real for diferente.
 2. `reservar_foto` confere sessão, conta e 60 fotos/dia (hipótese). Reserva 700 KB antes do envio, com 1 processamento por conta e 3 no total, por 60 s. Se usado + reservado passar de 95%, responde 507 com mensagem; leitura continua.
 3. O BFF transmite o original para `processar-foto`, sem base64. HMAC cobre versão, `foto_id`, tamanho, tipo, horário (±60 s) e valor único. A função é sem estado: não acessa rede, banco ou Storage. `verify_jwt=false` só vale com essa verificação.
 4. A função confere a assinatura dos bytes, lê as dimensões **antes** de decodificar e limita a 40.000.000 px. Recusa SVG, HTML, EXE, arquivo truncado, animação, múltiplos quadros e dimensões inválidas. Depois orienta, converte para sRGB, remove metadados e gera WebP de até 1600 px (meta 200 KB, máximo 600 KB) e 480 px (meta 35 KB, máximo 80 KB). Nunca amplia.

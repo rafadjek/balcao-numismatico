@@ -65,13 +65,14 @@ describe('simuladores em processo: sobem, respondem e param', () => {
     expect(await portaFechada(s.porta)).toBe(true);
   });
 
-  it('processador: aceita as três assinaturas, recusa HTML e simula indisponibilidade', async () => {
+  it('processador: aceita JPEG e PNG, recusa WebP (prova R1) e HTML e simula indisponibilidade', async () => {
     const s = await processador.iniciarSimulador();
     const enviar = (b: Buffer, cab: Record<string, string> = {}) => fetch(`${s.url}/processar-foto`, { method: 'POST', headers: cab, body: new Uint8Array(b) });
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(4)]);
     const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(4)]);
-    for (const [b, t] of [[jpeg, 'jpeg'], [png, 'png'], [webp, 'webp']] as const) {
+    expect((await enviar(webp)).status).toBe(422);
+    for (const [b, t] of [[jpeg, 'jpeg'], [png, 'png']] as const) {
       const r = await enviar(b);
       expect(r.status).toBe(200);
       expect(await r.json()).toMatchObject({ tipo: t, largura: 1600, tamanho_480: 35000 });

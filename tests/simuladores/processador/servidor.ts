@@ -27,7 +27,8 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador> {
     if (p.req.headers['x-simular-falha'] === '503') return responder(p.res, 503, { erro: 'processador indisponível (simulado)' });
     if (p.metodo !== 'POST' || p.caminho !== '/processar-foto') return responder(p.res, 404, { erro: 'não encontrado' });
     const tipo = tipoPorAssinatura(p.corpo);
-    if (!tipo) return responder(p.res, 422, { erro: 'imagem inválida' });
+    // Só JPEG e PNG (prova R1, 03/12/2026: o WebP estoura a memória da Edge Function; o navegador converte para JPEG).
+    if (!tipo || tipo === 'webp') return responder(p.res, 422, { erro: 'imagem inválida' });
     const sha = createHash('sha256').update(p.corpo).digest('hex');
     return responder(p.res, 200, {
       tipo,

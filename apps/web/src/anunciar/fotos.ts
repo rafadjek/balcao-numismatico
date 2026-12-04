@@ -37,6 +37,7 @@ export function formatarTamanho(bytes: number): string {
 
 export const MSG_HEIC =
   'Esta foto está em HEIC (formato de alta eficiência do iPhone) e o Balcão não lê esse formato. Tire a foto de novo em JPEG (no iPhone: Ajustes, Câmera, Formatos, Mais compatível) ou escolha um JPEG ou PNG.';
+export const MSG_WEBP_ILEGIVEL = 'O aparelho não conseguiu ler esta foto WebP para prepará-la. Escolha a foto em JPEG ou PNG.';
 export const MSG_FORMATO = 'Este arquivo não é uma foto JPEG, PNG ou WebP. Tire a foto de novo ou escolha outro arquivo.';
 
 export type ResultadoArquivo = { ok: true; tipo: TipoImagem } | { ok: false; mensagem: string };

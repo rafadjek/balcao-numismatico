@@ -77,8 +77,10 @@ export function criarAuthSupabase(op: OpcoesAuthSupabase): AuthPort {
       const id = idDe(r.json);
       return typeof acesso === 'string' && id ? { tipo: 'ok', userId: id, acesso } : { tipo: 'indefinido', http: 200 };
     }
-    if (r.status === 429 || r.status >= 500 || r.status < 400) return { tipo: 'indefinido', http: r.status };
-    return { tipo: 'recusada', http: r.status };
+    // Senha errada no GoTrue = 400 (invalid_credentials) ou 422. 401/403 vêm do portão (chave de API inválida): problema
+    // nosso, nunca falha da pessoa — não pode contar no limite de tentativas dela.
+    if (r.status === 400 || r.status === 422) return { tipo: 'recusada', http: r.status };
+    return { tipo: 'indefinido', http: r.status };
   }
 
   return {

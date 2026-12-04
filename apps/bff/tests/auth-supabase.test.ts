@@ -34,9 +34,10 @@ describe('Auth real do Supabase (L2B2, regras da R3)', () => {
     expect(c.corpo).toEqual({ email: 'a@exemplo.com.br', password: 'senha-longa-123' });
   });
 
-  it('login: 400 = recusada; 429, 5xx, rede e 200 malformado = indefinido (não contam nos limites)', async () => {
+  it('login: 400 = recusada; 401 (chave inválida), 429, 5xx, rede e 200 malformado = indefinido (não contam nos limites)', async () => {
     expect(await auth(falso(() => json({ error_code: 'invalid_credentials' }, 400)).f).entrar('a@x.com', 's')).toEqual({ tipo: 'recusada', http: 400 });
     expect(await auth(falso(() => json({}, 429)).f).entrar('a@x.com', 's')).toEqual({ tipo: 'indefinido', http: 429 });
+    expect(await auth(falso(() => json({ message: 'Invalid API key' }, 401)).f).entrar('a@x.com', 's')).toEqual({ tipo: 'indefinido', http: 401 });
     expect(await auth(falso(() => json({}, 502)).f).entrar('a@x.com', 's')).toEqual({ tipo: 'indefinido', http: 502 });
     expect(await auth(falso(() => json({ access_token: 'tk' })).f).entrar('a@x.com', 's')).toEqual({ tipo: 'indefinido', http: 200 });
     expect(await auth((() => Promise.reject(new Error('rede'))) as unknown as typeof fetch).entrar('a@x.com', 's')).toEqual({ tipo: 'indefinido' });
