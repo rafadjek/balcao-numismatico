@@ -5,7 +5,7 @@ import { opcoesReais } from '../src/worker-montar.ts';
 
 const URL_SB = 'https://abcdefghijklmnopqrst.supabase.co';
 const CHAVE = 'sb_secret_de_teste_nao_real';
-const HMAC = 'ab'.repeat(32);
+const HMAC = '0123456789abcdef'.repeat(4);
 const ID = '0b6f7e2c-8a1d-4f5e-9c3b-2d1e0f9a8b7c';
 const T = 1_780_000_000_000;
 type Chamada = { url: string; init: RequestInit };
@@ -67,6 +67,7 @@ describe('processador real (Edge Function processar-foto)', () => {
     expect(opcoesReais({ ...base, PROCESSADOR_HMAC: HMAC }).processador).toBeDefined();
     expect(opcoesReais(base).processador).toBeUndefined();
     expect(opcoesReais({ ...base, PROCESSADOR_HMAC: 'g'.repeat(64) }).processador).toBeUndefined();
+    expect(opcoesReais({ ...base, PROCESSADOR_HMAC: 'ab'.repeat(32) }).processador).toBeUndefined(); // trivial
     expect(opcoesReais({ ...base, PROCESSADOR_HMAC: HMAC, PROCESSADOR_URL: 'http://inseguro.test' }).processador).toBeUndefined();
     expect(opcoesReais({ PROCESSADOR_HMAC: HMAC }).processador).toBeUndefined();
     expect(CABECALHOS.assinatura).toBe('x-foto-assinatura');

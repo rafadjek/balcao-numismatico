@@ -5,7 +5,7 @@
  * 3. A função processa e grava os dois WebP ela mesma; aqui só chegam as medidas (recomendação da prova R4).
  * 200 = ok (arquivos gravados); 422 = imagem inválida; qualquer outra coisa = indisponível (a rota apaga e libera a vaga).
  */
-import { assinarEnvelope } from '@balcao/foto/envelope';
+import { assinarEnvelope, PRAZO_GRAVAR_MS } from '@balcao/foto/envelope';
 import type { ProcessadorPort, ResultadoProcessador } from './portas.ts';
 
 export interface OpcoesProcessador {
@@ -65,7 +65,7 @@ export function criarProcessadorSupabase(op: OpcoesProcessador): ProcessadorPort
       try {
         const r = await f(funcao, {
           method: 'POST', headers: { ...assinatura, 'content-type': 'application/octet-stream' }, body: corpo,
-          duplex: 'half', signal: AbortSignal.timeout(op.timeoutMs ?? 60_000)
+          duplex: 'half', signal: AbortSignal.timeout(op.timeoutMs ?? PRAZO_GRAVAR_MS + 15_000 + 5_000)
         } as RequestInit);
         if (r.status === 422) { await r.body?.cancel().catch(() => undefined); return { tipo: 'invalida' }; }
         if (r.status !== 200) { await r.body?.cancel().catch(() => undefined); return { tipo: 'indisponivel' }; }

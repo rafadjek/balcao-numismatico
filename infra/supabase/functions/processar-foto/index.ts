@@ -10,7 +10,7 @@
  * O magick.wasm (15 MB) não cabe no envio da função: é baixado do CDN fixo na versão e conferido pelo SHA-256.
  */
 import { lerCorpoExato } from 'foto/corpo';
-import { conferirEnvelope } from 'foto/envelope';
+import { conferirEnvelope, dentroDoPrazo } from 'foto/envelope';
 import { iniciarMagick, processarFoto } from 'foto/processar';
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@imagemagick/magick-wasm@0.0.46/dist/x86/magick.wasm';
@@ -65,6 +65,8 @@ Deno.serve(async (req) => {
   if (typeof bytes === 'string') return json(400, { erro: bytes });
   const r = await processarFoto(bytes);
   if (!r.ok) return json(422, { recusa: r.recusa });
+  // Passou do prazo: o BFF pode já ter desistido e apagado a reserva; gravar agora deixaria arquivo sem linha.
+  if (!dentroDoPrazo(env.ts, Date.now())) return json(503, { erro: 'prazo' });
   const [g, p] = await Promise.all([enviar(env.fotoId, '1600', env.destino1600, r.grande), enviar(env.fotoId, '480', env.destino480, r.pequena)]);
   if (!g || !p) return json(503, { gravados: [...(g ? ['1600'] : []), ...(p ? ['480'] : [])] });
   return json(200, {

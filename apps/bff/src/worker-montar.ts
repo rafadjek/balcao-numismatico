@@ -53,7 +53,7 @@ export function opcoesReais(env: Env): Omit<OpcoesApp, 'ipConfiavel'> {
   const ok = url !== null && chave !== null && URL_SUPABASE.test(url);
   const hmac = texto(env.PROCESSADOR_HMAC);
   const procUrl = texto(env.PROCESSADOR_URL);
-  const proc = ok && hmac !== null && /^[0-9a-f]{64,}$/.test(hmac) && hmac.length % 2 === 0 && (procUrl === null || procUrl.startsWith('https://'));
+  const proc = ok && hmac !== null && /^[0-9a-f]{64,}$/.test(hmac) && hmac.length % 2 === 0 && new Set(hmac.match(/../g)).size >= 8 && (procUrl === null || procUrl.startsWith('https://'));
   return {
     // Sem Supabase válido nada funciona: a configuração inteira vale como inválida (503 em tudo, inclusive /api/saude).
     ...(ok ? {} : { lerEnv: () => undefined }),

@@ -115,12 +115,18 @@ async function direto(nome: string, cab: Record<string, string>, corpo: Buffer, 
 }
 const dados = (id: string) => ({ fotoId: id, tamanho: jpeg.length, tipo: 'image/jpeg', destino1600: 'x', destino480: 'y' });
 await direto('sem-assinatura', {}, jpeg, 401);
-await direto('chave-errada', await assinarEnvelope('cd'.repeat(32), dados(crypto.randomUUID()), Date.now()), jpeg, 401);
+await direto('chave-errada', await assinarEnvelope('fedcba9876543210'.repeat(4), dados(crypto.randomUUID()), Date.now()), jpeg, 401);
 await direto('vencido-61s', await assinarEnvelope(HMAC, dados(crypto.randomUUID()), Date.now() - 61_000), jpeg, 401);
 await direto('corpo-maior', await assinarEnvelope(HMAC, { ...dados(crypto.randomUUID()), tamanho: jpeg.length - 10 }, Date.now()), jpeg, 400);
 await direto('corpo-menor', await assinarEnvelope(HMAC, { ...dados(crypto.randomUUID()), tamanho: jpeg.length + 10 }, Date.now()), jpeg, 400);
 // token de envio que não é o do caminho: a função processa, mas o Storage recusa = 503 sem arquivo
 await direto('token-alheio', await assinarEnvelope(HMAC, dados(crypto.randomUUID()), Date.now()), jpeg, 503);
+// assinado há 45 s (dentro da janela de ±60 s, fora do prazo de gravar de 40 s): processa mas NÃO grava
+{
+  const r = await fetch(URL_FN, { method: 'POST', headers: await assinarEnvelope(HMAC, dados(crypto.randomUUID()), Date.now() - 45_000), body: jpeg });
+  const t = await r.text();
+  linhas.push({ nome: 'envelope/fora-do-prazo', esperado: '503 prazo', obtido: `${r.status} ${t}`, ms: 0, certo: r.status === 503 && t.includes('prazo') });
+}
 const r404 = await fetch(URL_FN);
 linhas.push({ nome: 'envelope/GET', esperado: '404', obtido: String(r404.status), ms: 0, certo: r404.status === 404 });
 await r404.body?.cancel();

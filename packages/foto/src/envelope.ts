@@ -8,6 +8,12 @@
  */
 export const VERSAO = '1';
 export const JANELA_MS = 60_000;
+/**
+ * Prazo para a função GRAVAR no Storage, contado do horário assinado. Somado aos 15 s de cada envio, fica abaixo dos 60 s
+ * que o BFF espera: se o BFF desistir (e apagar a reserva), a função já não grava mais (sem arquivo órfão).
+ */
+export const PRAZO_GRAVAR_MS = 40_000;
+export const dentroDoPrazo = (ts: number, agoraMs: number): boolean => agoraMs - ts <= PRAZO_GRAVAR_MS;
 
 export interface Envelope {
   fotoId: string;
@@ -41,7 +47,8 @@ const desHex = (s: string): Uint8Array<ArrayBuffer> => {
 
 /** Chave em hexadecimal, no mínimo 32 bytes. Chave fora do formato = null (quem chama falha fechado). */
 async function chaveHmac(chave: string, uso: 'sign' | 'verify'): Promise<Awaited<ReturnType<typeof crypto.subtle.importKey>> | null> {
-  if (chave.length < 64 || chave.length % 2 !== 0 || !HEX.test(chave)) return null;
+  // Recusa também chave trivial (ex.: só zeros): menos de 8 bytes distintos.
+  if (chave.length < 64 || chave.length % 2 !== 0 || !HEX.test(chave) || new Set(chave.match(/../g)).size < 8) return null;
   return crypto.subtle.importKey('raw', desHex(chave), { name: 'HMAC', hash: 'SHA-256' }, false, [uso]);
 }
 

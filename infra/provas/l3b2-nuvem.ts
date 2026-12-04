@@ -130,7 +130,7 @@ const FN = `${URL_BASE}/functions/v1/processar-foto`;
 const jpeg = fs.readFileSync(path.join(fixtures, 'jpeg-gps.jpg'));
 const dados = () => ({ fotoId: crypto.randomUUID(), tamanho: jpeg.length, tipo: 'image/jpeg', destino1600: 'x', destino480: 'y' });
 for (const [nome, cab, esp] of [
-  ['sem-assinatura', {}, 401], ['chave-errada', await assinarEnvelope('cd'.repeat(32), dados(), Date.now()), 401],
+  ['sem-assinatura', {}, 401], ['chave-errada', await assinarEnvelope('fedcba9876543210'.repeat(4), dados(), Date.now()), 401],
   ['vencido-61s', await assinarEnvelope(HMAC, dados(), Date.now() - 61_000), 401],
   ['corpo-maior', await assinarEnvelope(HMAC, { ...dados(), tamanho: jpeg.length - 10 }, Date.now()), 400],
   ['token-falso', await assinarEnvelope(HMAC, dados(), Date.now()), 503]

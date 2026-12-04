@@ -8,7 +8,7 @@
  * Sem rede, banco ou Storage. Quem chama inicializa o magick-wasm uma vez (`iniciarMagick`).
  */
 import {
-  ColorSpace, FilterType, ImageMagick, initializeImageMagick, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage
+  AlphaAction, ColorSpace, FilterType, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage
 } from '@imagemagick/magick-wasm';
 
 export const TETO_PX = 40_000_000;
@@ -183,6 +183,9 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
       img.autoOrient();
       if (img.colorSpace !== ColorSpace.sRGB) img.colorSpace = ColorSpace.sRGB; // CMYK e cinza viram sRGB
       img.strip();
+      // Transparência vira fundo branco, como o navegador faz ao converter (reduzir.ts): o dHash da mesma foto fica igual
+      // venha ela em PNG transparente ou em JPEG (calibração do A20, 04/12/2026).
+      if (img.hasAlpha) { img.backgroundColor = new MagickColor('white'); img.alpha(AlphaAction.Remove); }
       marcar('preparar', t2);
       const t3 = performance.now();
       reduzir(img, LADO.grande);
