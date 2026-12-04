@@ -229,7 +229,8 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     const fotoId = String(res.foto_id);
     const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
     if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
-    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId);
+    // Erro lançado pelo processador (fluxo cortado etc.) vale como indisponível: libera a vaga na hora, sem esperar vencer.
+    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId).catch(() => ({ tipo: 'indisponivel' as const }));
     const errado = f.falha();
     if (errado) {
       await liberar();

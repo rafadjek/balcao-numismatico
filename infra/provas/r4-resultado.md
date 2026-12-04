@@ -51,3 +51,19 @@ Mesmo script (`r4-pages.ts`), agora com o envio em fluxo (plano B de D1) e a 020
 | Visibilidade (`midia_conferir`) | p95 76 ms | passa |
 
 **Causa provável (hipótese, a medir):** `limitarFluxo` (`apps/bff/src/protecoes.ts:90`) conta os bytes num `TransformStream` em JavaScript; cada pedaço dos 8 MiB passa por JS (e de novo no `pipeTo` do processador para o `FixedLengthStream`). O repasse puro, sem JS no meio, custa 1 ms. **Correção a testar:** no Worker, usar o `FixedLengthStream` nativo (o runtime já não entrega mais que o Content-Length) em vez do TransformStream JS, e entregar ao processador o fluxo nativo sem `pipeTo` em JS; repetir a R4 do envio.
+
+## Correção e 3ª rodada do envio (03/12/2026, ~23h30, PC RAFAEL): fluxo resolvido, picos isolados
+**Correção:** o Worker usa o limitador nativo (`limitarFluxoNativo` em `apps/bff/src/worker-montar.ts`): `request.body.pipeThrough(new FixedLengthStream(tamanho))`, com os dois fluxos internos do runtime (sem JS por pedaço). O limitador em JS (`limitarFluxo`) ficou só para o Node e os testes (injetado por `OpcoesApp.limitarFluxo`). O processador da prova manda o fluxo direto ao destino, sem `pipeTo`. Na rodada 3, o processador da prova devolve WebP de bytes fixos (sortear 220 KB a cada envio era CPU só da prova). Projeto Pages apagado no fim, com os 34 envios de teste.
+
+| Item | Rodada 2 (fluxo em JS) | Rodada 3 (nativo) | |
+|---|---|---|---|
+| Envio de 8 MiB completo (reserva, repasse, 2 gravações, conclusão) | p50 178, p99 220 ms | p50 **5**, p99 **12 ms** (12 envios: 9, 6, 5, 6, 4, 5, 5, 4, 12, 5, 6, 4) | p99 ainda acima de 8 |
+| Repasse nativo puro | 1 ms | 0–1 ms | passa |
+| Envio sem sessão (401) | até 6 ms | 0–1 ms | passa |
+| Busca / detalhe / foto | p99 5 / 6 / 13 | p99 5 / 4 / 4 | passa |
+
+Rodada intermediária (nativo, mas ainda sorteando os WebP): p50 7, p99 12 ms. Resultados brutos: `D:\Temp\balcao-provas\r4\execucao.log` e `execucao2.log`.
+
+**Leitura:** o custo de passar 8 MiB sumiu. O regime é de 4–6 ms. Os 2 valores acima de 8 são picos isolados: o 9 é o 1º envio da instância (como o login, com 23 ms, e a 1ª criação de anúncio, com 10 ms, na mesma rodada) e o 12 apareceu uma vez no meio da sequência, na mesma posição nas duas rodadas (hipótese: coleta de lixo depois de ~70 MiB em fluxo). Todas as respostas tiveram `outcome: ok`.
+
+**Pendente de decisão (Rafael):** aceitar o envio como "aprovado com limitação" (regime ≤ 6 ms; picos como os da partida a frio, achado 4; medir de novo no L9) ou exigir p99 ≤ 8 ms também nos picos. Para o L3B2, há uma recomendação que reduz ainda mais o custo: a função de fotos grava os dois WebP no Storage ela mesma e devolve só os dados (largura, altura, hashes). Assim o BFF não recebe nem grava os 220 KB.
