@@ -98,6 +98,18 @@ describe('recusas antes de decodificar', () => {
     expect(r.ok, JSON.stringify(r.ok ? {} : r)).toBe(true);
     expect((r as FotoProcessada).largura).toBe(1600);
   });
+  it('JPEG quase quadrado entre 1600 e 1830 px (1766x1788, o DCT decodifica a 7/8) sai com 1600 px', async () => {
+    const b = ImageMagick.read(ler('jpeg-2400.jpg'), (img) => {
+      const g = new MagickGeometry(1766, 1788);
+      g.ignoreAspectRatio = true;
+      img.resize(g);
+      return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+    });
+    const r = await processarFoto(b);
+    expect(r.ok, JSON.stringify(r.ok ? {} : r)).toBe(true);
+    expect((r as FotoProcessada).altura).toBe(1600);
+    expect(Math.abs((r as FotoProcessada).largura - 1580)).toBeLessThanOrEqual(1);   // proporção do original, ±1 px do DCT
+  });
   it('a mesma foto dá a mesma assinatura e o mesmo SHA; outra foto dá outro SHA', async () => {
     const a = (await processarFoto(ler('jpeg-gps.jpg'))) as FotoProcessada;
     const b = (await processarFoto(ler('jpeg-gps.jpg'))) as FotoProcessada;

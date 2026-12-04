@@ -121,11 +121,15 @@ export function caber(l: number, a: number, lado: number): [number, number] {
 }
 
 /**
- * Reduz NO LUGAR até caber no lado (nunca amplia). Redução grande: primeiro amostra barata até o dobro do alvo
+ * Leva NO LUGAR ao lado maior pedido, exato. Redução grande: primeiro amostra barata até o dobro do alvo
  * (vizinho mais próximo) e depois filtro triangular, que custa bem menos que o Lanczos padrão em 40 MP.
  */
 function reduzir(img: IMagickImage, lado: number): void {
-  const [l, a] = caber(img.width, img.height, lado);
+  // `lado` já vem limitado pelo original (nunca amplia a foto enviada). A imagem decodificada pode estar MENOR que ele:
+  // o JPEG reduzido pelo DCT (jpeg:size) sai em 7/8 com 1601 a ~1830 px (ex.: 1766x1788 → 1546). Então o alvo é o lado
+  // exato, ampliando esse pouco (até 1/7) em vez de recusar a foto como 'saida' (calibração do A20, 04/12/2026).
+  const f = lado / Math.max(img.width, img.height);
+  const l = Math.max(1, Math.round(img.width * f)), a = Math.max(1, Math.round(img.height * f));
   if (l === img.width && a === img.height) return;
   if (img.width > l * 2) img.sample(l * 2, a * 2);
   // Tamanho exato: `resize(l, a)` mantém a proporção arredondando para baixo e saía 1599 px (ex.: JPEG 1690x845),
@@ -188,14 +192,14 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
       if (img.hasAlpha) { img.backgroundColor = new MagickColor('white'); img.alpha(AlphaAction.Remove); }
       marcar('preparar', t2);
       const t3 = performance.now();
-      reduzir(img, LADO.grande);
+      reduzir(img, Math.min(LADO.grande, Math.max(cab.largura, cab.altura)));
       marcar('reduzir', t3);
       const t4 = performance.now();
       const grande = webpNoTeto(img, TETO_SAIDA.grande);
       const largura = img.width, altura = img.height;
       // A pequena, a assinatura e o SHA saem da grande (já pequena): custo desprezível perto da decodificação.
       const extra = await img.clone(async (c) => {
-        reduzir(c, LADO.pequena);
+        reduzir(c, Math.min(LADO.pequena, Math.max(c.width, c.height)));
         const pequena = webpNoTeto(c, TETO_SAIDA.pequena);
         const sig = assinaturaFoto(c);
         const pxNorm = c.clone((n) => {

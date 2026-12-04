@@ -6,6 +6,7 @@ import {
   DIAS_PARA_DESFAZER_VENDA, ESTADOS, HORAS_MODERADOR_UNICO, LIMITE_ANUNCIOS_PADRAO, TRANSICOES_PERMITIDAS, validarTransicao,
   type Ator, type ContextoTransicao, type Estado, type OrigemPausa, type PapelAtor,
 } from '@balcao/shared/dominio';
+import { LIMITE_FOTO_REPETIDA } from '../../../packages/foto/src/assinatura.ts';
 import { abrirLogins, comoPapel, conectarAdmin, conectarMigrador, descartarBancos, novoBanco, violacoes } from './suporte.ts';
 
 /** L3B1a: banco dos anúncios (0120). Banco real, conexões reais do BFF (service_role), relógio mexido reescrevendo datas. */
@@ -600,6 +601,10 @@ describe('A20: mesma foto do mesmo vendedor em dois anúncios abertos (0210)', (
     return { id: cr.corpo.id as string, r };
   }
   const codigo = async (id: string): Promise<string> => `#NUM-${(await q<{ numero: string }>(`SELECT numero FROM balcao.anuncio WHERE id = $1`, [id]))[0]!.numero}`;
+
+  it('o limite do banco é o mesmo do pacote de fotos', async () => {
+    expect(Number((await q<{ l: number }>(`SELECT interno.a20_limite() AS l`))[0]!.l)).toBe(LIMITE_FOTO_REPETIDA);
+  });
 
   it('bloqueia ao vincular: assinatura até o limite, SHA igual e foto recortada; passa acima do limite e no próprio anúncio', async () => {
     const dono = await mkConta();

@@ -78,7 +78,11 @@ function erroAcao(e: ErroApi): { falha: Falha | null; recarregar: boolean } {
       case 'EDICAO_SENSIVEL_PENDENTE':
         return { falha: { ...base, mensagem: 'O anúncio foi editado depois da aprovação e precisa de nova análise antes de voltar ao ar.' }, recarregar: false };
       case 'FOTO_REPETIDA':
-        return { falha: { ...base, mensagem: 'A mesma foto já está em outro anúncio seu que continua aberto. Encerre aquele anúncio ou troque a foto deste antes de desfazer a venda.' }, recarregar: false };
+      {
+        // A mensagem do servidor traz o #NUM do anúncio que já usa a foto. Anúncio vendido não troca foto: só encerrar o outro.
+        const cod = /#NUM-\d+/.exec(e.mensagem)?.[0];
+        return { falha: { ...base, mensagem: `A mesma foto está ${cod ? `no anúncio ${cod}` : 'em outro anúncio seu'}, que continua aberto. Encerre aquele anúncio e desfaça a venda de novo.` }, recarregar: false };
+      }
       case 'CONTESTACAO_DUPLICADA':
         return { falha: { ...base, mensagem: 'Você já contestou esta decisão. Aguarde a revisão.' }, recarregar: false };
       case 'PRAZO_CONTESTACAO_EXPIRADO':

@@ -18,7 +18,7 @@ export const ASSINATURA_QUADROS = 1 + ASSINATURA_ESCALAS.length * 9;
 /** Caracteres hexadecimais da assinatura (128 por quadro de 512 bits). */
 export const ASSINATURA_HEX = ASSINATURA_QUADROS * 128;
 /** Até este número de bits diferentes (de 512) é a mesma foto. Calibrado em 04/12/2026 (a20-resultado.md). */
-export const LIMITE_FOTO_REPETIDA = 45;
+export const LIMITE_FOTO_REPETIDA = 56;   // o banco usa o mesmo valor (interno.a20_limite, 0210; teste em anuncios.test.ts)
 
 type Ret = readonly [number, number, number, number];
 

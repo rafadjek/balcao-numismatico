@@ -33,4 +33,4 @@ Foram 116 fotos públicas de moedas e cédulas do Wikimedia Commons (em `D:\Temp
 - **Não separa** com recorte, então o plano manda trocar o algoritmo antes de aceitar o A20. Próximo teste: calcular o dHash **da peça**, recortando o fundo liso (trim com tolerância) antes do hash; o experimento está em andamento.
 
 ## Falta
-Terminar a calibração (hash da peça) e escrever a migração do A20 (verificar ao vincular, enviar e restaurar; erro 409 próprio; contrato v8); avisar o moderador quando a mesma foto aparecer em contas diferentes.
+~~Calibração e migração do A20~~: feitas em 04/12/2026 (o hash da peça reprovou; ficou a assinatura pHash + miolo). Ver `infra/provas/a20-resultado.md`.
