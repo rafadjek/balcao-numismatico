@@ -193,7 +193,7 @@ test('análise do anúncio mostra a origem (site, IA ou robô)', async () => {
     'GET /moderacao/anuncios': ok({ itens: [{ id: a.id, codigo: a.codigo, titulo: a.titulo, estado: 'pendente', enviado_em: iso(1), pausas_abertas: [] }], proximo_cursor: null }),
     'GET /moderacao/denuncias': ok({ itens: [], proximo_cursor: null }),
     'GET /moderacao/contestacoes': ok({ itens: [], proximo_cursor: null }),
-    'GET /moderacao/anuncios/:id': ok({ tipo: 'anuncios', anuncio: a, origem: 'robo', dono: { id: U(51), nome: 'Vendedor 1', uf: 'MG', conta_nova: false }, historico: [], historico_preco: [] }),
+    'GET /moderacao/anuncios/:id': ok({ tipo: 'anuncios', anuncio: a, origem: 'robo', dono: { id: U(51), nome: 'Vendedor 1', uf: 'MG', conta_nova: false }, historico: [], historico_preco: [], fotos_em_outras_contas: [] }),
   });
   await ir(s, `/moderacao?aba=anuncios&caso=${a.id}`);
   await expect(s.page.getByText('Robô do WhatsApp')).toBeVisible();

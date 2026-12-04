@@ -5,7 +5,7 @@
  * 3. Grava `{foto_id}/1600.webp` e `{foto_id}/480.webp` no bucket privado `fotos` com os tokens de envio que o BFF criou
  *    (uso único, sem sobrescrever). A função NÃO usa chave do Storage nem do banco (recomendação da prova R4: o BFF não
  *    recebe nem regrava os WebP, e a CPU do Worker fica só no repasse).
- * Respostas: 200 {v,largura,altura,dhash,sha_pixels,bytes_1600,bytes_480}; 422 {recusa}; 400 corpo com tamanho errado;
+ * Respostas: 200 {v:2,largura,altura,assinatura,sha_pixels,bytes_1600,bytes_480} (assinatura do A20, `foto/assinatura`); 422 {recusa}; 400 corpo com tamanho errado;
  * 401 envelope inválido; 503 indisponível (wasm, Storage). 503 com `gravados` diz o que ficou no Storage (o BFF apaga).
  * O magick.wasm (15 MB) não cabe no envio da função: é baixado do CDN fixo na versão e conferido pelo SHA-256.
  */
@@ -70,6 +70,6 @@ Deno.serve(async (req) => {
   const [g, p] = await Promise.all([enviar(env.fotoId, '1600', env.destino1600, r.grande), enviar(env.fotoId, '480', env.destino480, r.pequena)]);
   if (!g || !p) return json(503, { gravados: [...(g ? ['1600'] : []), ...(p ? ['480'] : [])] });
   return json(200, {
-    v: 1, largura: r.largura, altura: r.altura, dhash: r.dhash, sha_pixels: r.shaPixels, bytes_1600: r.grande.length, bytes_480: r.pequena.length
+    v: 2, largura: r.largura, altura: r.altura, assinatura: r.assinatura, sha_pixels: r.shaPixels, bytes_1600: r.grande.length, bytes_480: r.pequena.length
   });
 });

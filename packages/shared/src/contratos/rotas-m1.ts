@@ -188,7 +188,7 @@ export const ROTAS_M1: Rota[] = [
   rota({ m: 'GET', p: '/meus-anuncios/:id', papel: 'D', params: IdParam, saidas: { 200: S.AnuncioDono } }),
   rota({
     m: 'PUT', p: '/meus-anuncios/:id', papel: 'D', params: IdParam, corpo: AnuncioCompleto, saidas: { 200: S.AnuncioDono },
-    erros: ['VERSAO_ALTERADA', 'VALIDACAO_INCOMPLETA', 'TRANSICAO_INVALIDA'], nota: 'Edição sensível volta a pendente'
+    erros: ['VERSAO_ALTERADA', 'VALIDACAO_INCOMPLETA', 'TRANSICAO_INVALIDA', 'FOTO_REPETIDA'], nota: 'Edição sensível volta a pendente; A20 ao vincular fotos'
   }),
   rota({
     m: 'PATCH', p: '/meus-anuncios/:id/preco', papel: 'D', params: IdParam, corpo: z.strictObject({ preco_centavos: Centavos.nullable(), versao: Versao }),
@@ -196,8 +196,8 @@ export const ROTAS_M1: Rota[] = [
   }),
   rota({
     m: 'POST', p: '/meus-anuncios/:id/acoes', papel: 'D', params: IdParam, corpo: CorpoAcao, saidas: { 200: S.ResultadoAcao },
-    erros: ['TRANSICAO_INVALIDA', 'VERSAO_ALTERADA', 'PAUSA_BLOQUEIA_VENDA', 'LIMITE_ANUNCIOS', 'VALIDACAO_INCOMPLETA', 'CONTA_INATIVA', 'PRAZO_DESFAZER_EXPIRADO', 'COMPRADOR_JA_CONFIRMOU', 'DESTINO_DIFERENTE_DO_ANTERIOR', 'EDICAO_SENSIVEL_PENDENTE', 'PAUSA_SO_MODERADOR', 'PAUSA_EXCLUSAO_BLOQUEIA', 'MOTIVO_OBRIGATORIO'],
-    nota: 'Mesmos códigos de dominio/estados.ts'
+    erros: ['TRANSICAO_INVALIDA', 'VERSAO_ALTERADA', 'PAUSA_BLOQUEIA_VENDA', 'LIMITE_ANUNCIOS', 'VALIDACAO_INCOMPLETA', 'CONTA_INATIVA', 'PRAZO_DESFAZER_EXPIRADO', 'COMPRADOR_JA_CONFIRMOU', 'DESTINO_DIFERENTE_DO_ANTERIOR', 'EDICAO_SENSIVEL_PENDENTE', 'PAUSA_SO_MODERADOR', 'PAUSA_EXCLUSAO_BLOQUEIA', 'MOTIVO_OBRIGATORIO', 'FOTO_REPETIDA'],
+    nota: 'Mesmos códigos de dominio/estados.ts; FOTO_REPETIDA ao desfazer a venda (A20)'
   }),
   rota({ m: 'GET', p: '/favoritos', papel: 'U', query: Pag(50), saidas: { 200: S.ListaAnuncios }, nota: 'Sem contador' }),
   rota({ m: 'PUT', p: '/favoritos/:id', papel: 'U', params: IdParam, saidas: { 204: Sucesso } }),
@@ -247,7 +247,7 @@ export const ROTAS_M1: Rota[] = [
   }),
   rota({
     m: 'POST', p: '/moderacao/anuncios/:id/decisao', papel: 'M', params: IdParam, corpo: DecisaoAnuncio, saidas: { 200: S.DecisaoRegistrada },
-    erros: ['CASO_PROPRIO', 'JA_DECIDIDO', 'VERSAO_ALTERADA', 'TRANSICAO_INVALIDA', 'CHECKLIST_PENDENTE', 'MOTIVO_OBRIGATORIO', 'PAUSA_BLOQUEIA_APROVACAO', 'CONFIRMACAO_EXPLICITA_OBRIGATORIA', 'CONTA_INATIVA', 'LIMITE_ANUNCIOS', 'CONTESTACAO_NAO_PROCEDENTE', 'REMOCAO_NAO_CONTESTAVEL', 'MODERADOR_DIFERENTE_OBRIGATORIO', 'ESPERA_24H', 'JUSTIFICATIVA_OBRIGATORIA', 'PAUSA_EXCLUSAO_BLOQUEIA', 'ORIGEM_PAUSA_INVALIDA']
+    erros: ['CASO_PROPRIO', 'JA_DECIDIDO', 'VERSAO_ALTERADA', 'TRANSICAO_INVALIDA', 'CHECKLIST_PENDENTE', 'MOTIVO_OBRIGATORIO', 'PAUSA_BLOQUEIA_APROVACAO', 'CONFIRMACAO_EXPLICITA_OBRIGATORIA', 'CONTA_INATIVA', 'LIMITE_ANUNCIOS', 'CONTESTACAO_NAO_PROCEDENTE', 'REMOCAO_NAO_CONTESTAVEL', 'MODERADOR_DIFERENTE_OBRIGATORIO', 'ESPERA_24H', 'JUSTIFICATIVA_OBRIGATORIA', 'PAUSA_EXCLUSAO_BLOQUEIA', 'ORIGEM_PAUSA_INVALIDA', 'FOTO_REPETIDA']
   }),
   rota({
     m: 'POST', p: '/moderacao/denuncias/:id/decisao', papel: 'M', params: IdParam, saidas: { 200: S.DecisaoRegistrada },
@@ -256,7 +256,7 @@ export const ROTAS_M1: Rota[] = [
   }),
   rota({
     m: 'POST', p: '/moderacao/contestacoes/:id/decisao', papel: 'M', params: IdParam, saidas: { 200: S.DecisaoRegistrada },
-    erros: ['CASO_PROPRIO', 'JA_DECIDIDO', 'VERSAO_ALTERADA', 'MODERADOR_DIFERENTE_OBRIGATORIO', 'ESPERA_24H', 'JUSTIFICATIVA_OBRIGATORIA', 'CONTESTACAO_NAO_PROCEDENTE'],
+    erros: ['CASO_PROPRIO', 'JA_DECIDIDO', 'VERSAO_ALTERADA', 'MODERADOR_DIFERENTE_OBRIGATORIO', 'ESPERA_24H', 'JUSTIFICATIVA_OBRIGATORIA', 'CONTESTACAO_NAO_PROCEDENTE', 'FOTO_REPETIDA'],
     corpo: z.strictObject({ resultado: z.enum(['procedente', 'improcedente']), acao: z.enum(['restaurar', 'manter']).optional(), motivo: Motivo, justificativa: Justificativa, versao: Versao })
   }),
   rota({

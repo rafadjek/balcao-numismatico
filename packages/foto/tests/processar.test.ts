@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ImageMagick, MagickFormat } from '@imagemagick/magick-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ASSINATURA_HEX, distanciaAssinaturas, LIMITE_FOTO_REPETIDA } from '../src/assinatura.ts';
 import { caber, iniciarMagick, lerCabecalho, processarFoto, webpLimpo, type FotoProcessada } from '../src/processar.ts';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -25,12 +26,6 @@ async function cinza(webp: Uint8Array, fx: number, fy: number): Promise<number> 
   });
 }
 
-/** Bits diferentes entre dois dHash hexadecimais. */
-function distancia(a: string, b: string): number {
-  let n = 0;
-  for (let i = 0; i < a.length; i++) { let x = parseInt(a[i] as string, 16) ^ parseInt(b[i] as string, 16); while (x) { n += x & 1; x >>= 1; } }
-  return n;
-}
 
 describe('processarFoto: corpus pequeno', () => {
   for (const [nome, esp] of Object.entries(esperado)) {
@@ -58,7 +53,7 @@ describe('processarFoto: corpus pequeno', () => {
       expect([p.largura, p.altura]).toEqual(caber(f.largura, f.altura, 480));
       expect(f.grande.length).toBeLessThanOrEqual(600 * 1024);
       expect(f.pequena.length).toBeLessThanOrEqual(80 * 1024);
-      expect(f.dhash).toMatch(/^[0-9a-f]{64}$/);
+      expect(f.assinatura).toMatch(new RegExp(`^[0-9a-f]{${ASSINATURA_HEX}}$`));
       expect(f.shaPixels).toMatch(/^[0-9a-f]{64}$/);
     });
   }
@@ -73,11 +68,11 @@ describe('orientação EXIF', () => {
       const f = r as FotoProcessada;
       expect(await cinza(f.grande, 0.065, 0.15)).toBeLessThan(60); // a seta escura
       expect(await cinza(f.grande, 0.935, 0.15)).toBeGreaterThan(120); // o canto oposto é fundo claro
-      hashes.push(f.dhash);
+      hashes.push(f.assinatura);
     }
-    // a recompressão de cada JPEG muda poucos bits; o desenho é o mesmo
-    const dist = hashes.map((h) => distancia(h, hashes[0] as string));
-    expect(Math.max(...dist), dist.join(',')).toBeLessThanOrEqual(12);
+    // a recompressão de cada JPEG muda poucos bits; o desenho é o mesmo (A20: é a mesma foto)
+    const dist = hashes.map((h) => distanciaAssinaturas(h, hashes[0] as string));
+    expect(Math.max(...dist), dist.join(',')).toBeLessThanOrEqual(LIMITE_FOTO_REPETIDA);
   });
 });
 
@@ -91,11 +86,11 @@ describe('recusas antes de decodificar', () => {
   it('WebP é reconhecido no cabeçalho e recusado como formato', () => {
     expect(lerCabecalho(ler('webp.webp'))).toMatchObject({ formato: 'webp' });
   });
-  it('a mesma foto dá o mesmo dHash e o mesmo SHA; outra foto dá outro SHA', async () => {
+  it('a mesma foto dá a mesma assinatura e o mesmo SHA; outra foto dá outro SHA', async () => {
     const a = (await processarFoto(ler('jpeg-gps.jpg'))) as FotoProcessada;
     const b = (await processarFoto(ler('jpeg-gps.jpg'))) as FotoProcessada;
     const c = (await processarFoto(ler('jpeg-pequena.jpg'))) as FotoProcessada;
-    expect(a.dhash).toBe(b.dhash);
+    expect(a.assinatura).toBe(b.assinatura);
     expect(a.shaPixels).toBe(b.shaPixels);
     expect(c.shaPixels).not.toBe(a.shaPixels);
   });

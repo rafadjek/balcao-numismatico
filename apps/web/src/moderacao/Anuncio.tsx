@@ -93,6 +93,11 @@ export function CasoAnuncio({ d, eu, aoDecidir, aoConflito, aoRecarregar }: Prop
           {bloqueada ? 'Suspensão e exclusão sempre bloqueiam a aprovação.' : 'Para aprovar, você confirma o encerramento delas.'}
         </Aviso>
       )}
+      {d.fotos_em_outras_contas.length > 0 && (
+        <Aviso tom="aviso">
+          Foto igual em anúncio de outra conta: {d.fotos_em_outras_contas.join(', ')}. Confira se a foto é do vendedor antes de aprovar.
+        </Aviso>
+      )}
       {a.decisao_recente && (
         <Aviso tom="info">
           Última decisão: {a.decisao_recente.tipo === 'recusa' ? 'recusa' : 'remoção'} em {dataHoraBr(a.decisao_recente.em)}. Motivo: {a.decisao_recente.motivo}

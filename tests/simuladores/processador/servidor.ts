@@ -4,6 +4,7 @@
  * Recusa HTML/SVG/EXE (422); `X-Simular-Falha: 503` simula o processador fora do ar.
  */
 import { createHash } from 'node:crypto';
+import { ASSINATURA_HEX } from '../../../packages/foto/src/assinatura.ts';
 import { executarComoPrograma, responder, subir, type Pedido, type Simulador } from '../auth/base.ts';
 
 export type Tipo = 'jpeg' | 'png' | 'webp';
@@ -22,6 +23,13 @@ export function tipoPorAssinatura(b: Buffer): Tipo | null {
   return null;
 }
 
+/** ASSINATURA_HEX caracteres a partir do SHA do arquivo (o A20 de verdade é testado em packages/foto e no banco). */
+export function assinaturaFicticia(sha: string): string {
+  let s = '';
+  for (let i = 0; s.length < ASSINATURA_HEX; i++) s += createHash('sha256').update(`${sha}:${i}`).digest('hex');
+  return s.slice(0, ASSINATURA_HEX);
+}
+
 export async function iniciarSimulador(porta = 0): Promise<Simulador> {
   return subir((p: Pedido) => {
     if (p.req.headers['x-simular-falha'] === '503') return responder(p.res, 503, { erro: 'processador indisponível (simulado)' });
@@ -36,7 +44,8 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador> {
       altura: 1200,
       tamanho_1600: 200_000,
       tamanho_480: 35_000,
-      dhash: sha.slice(0, 64),
+      // Assinatura do A20 fictícia, derivada do conteúdo: o mesmo arquivo dá a mesma assinatura; outro, uma aleatória.
+      assinatura: assinaturaFicticia(sha),
       sha_pixels: sha,
       webp_1600_b64: webpFicticio(200_000, sha).toString('base64'),
       webp_480_b64: webpFicticio(35_000, sha).toString('base64')

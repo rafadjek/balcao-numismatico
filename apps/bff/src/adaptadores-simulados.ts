@@ -25,11 +25,11 @@ export function criarProcessadorSimulado(base: string, op: { timeoutMs?: number;
         if (r.status !== 200) return { tipo: 'indisponivel' };
         const j = (await r.json()) as Record<string, unknown>;
         const w1600 = desb64(j.webp_1600_b64); const w480 = desb64(j.webp_480_b64);
-        if (!w1600 || !w480 || typeof j.largura !== 'number' || typeof j.altura !== 'number' || typeof j.dhash !== 'string' || typeof j.sha_pixels !== 'string') return { tipo: 'indisponivel' };
+        if (!w1600 || !w480 || typeof j.largura !== 'number' || typeof j.altura !== 'number' || typeof j.assinatura !== 'string' || typeof j.sha_pixels !== 'string') return { tipo: 'indisponivel' };
         if (!op.armazenamento) return { tipo: 'indisponivel' };
         const [a, b] = await Promise.all([op.armazenamento.gravar(`${fotoId}/1600.webp`, w1600), op.armazenamento.gravar(`${fotoId}/480.webp`, w480)]);
         if (!a || !b) return { tipo: 'indisponivel' };
-        return { tipo: 'ok', largura: j.largura, altura: j.altura, dhash: j.dhash, shaPixels: j.sha_pixels, bytes: w1600.length + w480.length };
+        return { tipo: 'ok', largura: j.largura, altura: j.altura, assinatura: j.assinatura, shaPixels: j.sha_pixels, bytes: w1600.length + w480.length };
       } catch {
         return { tipo: 'indisponivel' };
       }

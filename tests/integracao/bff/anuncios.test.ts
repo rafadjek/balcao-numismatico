@@ -396,6 +396,26 @@ describe('upload simulado (A13, lado do BFF)', () => {
   });
 });
 
+describe('A20 pelas rotas (contrato v8)', () => {
+  it('a mesma foto enviada de novo para outro anúncio aberto dá 409 FOTO_REPETIDA com o código do outro em campos.fotos', async () => {
+    const v = await pessoa(A, 'Vendedor Repetido');   // conta própria: não gasta a cota diária de fotos de `dono`
+    const mesma = JPEG();
+    const subirMesma = async (): Promise<string> => { const r = await subir(A, v, mesma); expect(r.status, r.texto).toBe(201); return r.json.id as string; };
+    const primeiro = await http(A.url, 'POST', '/api/meus-anuncios', { ...com(v), corpo: DADOS });
+    const f1 = await subirMesma(); const f2 = await foto(v);
+    const fotos = (a: string, b: string) => [{ id: a, papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: b, papel: 'reverso', ordem: 1, alt: 'reverso' }];
+    const e1 = await http(A.url, 'PUT', `/api/meus-anuncios/${primeiro.json.id}`, { ...com(v), corpo: { ...DADOS, versao: primeiro.json.versao, declaracao_itens_proibidos: true, fotos: fotos(f1, f2) } });
+    expect(e1.status, e1.texto).toBe(200);
+    const segundo = await http(A.url, 'POST', '/api/meus-anuncios', { ...com(v), corpo: DADOS });
+    const g1 = await subirMesma(); const g2 = await foto(v);
+    const e2 = await http(A.url, 'PUT', `/api/meus-anuncios/${segundo.json.id}`, { ...com(v), corpo: { ...DADOS, versao: segundo.json.versao, declaracao_itens_proibidos: true, fotos: fotos(g1, g2) } });
+    expect(e2.status, e2.texto).toBe(409);
+    expect(e2.json.erro.codigo).toBe('FOTO_REPETIDA');
+    expect(e2.json.erro.campos.fotos).toContain(primeiro.json.codigo);
+    expect(e2.json.erro.mensagem).toContain(primeiro.json.codigo);
+  });
+});
+
 describe('A19, A21 e idempotência pelas rotas', () => {
   it('criações em 24 h: a excedente recebe 429 com tentar_em; ativos+pendentes: 409 LIMITE_ANUNCIOS (valores configuráveis)', async () => {
     const p = await pessoa(A, 'Conta Limites');

@@ -126,6 +126,8 @@ export function textoErroDecisao(codigo: string): TextoErro | null {
       return { mensagem: 'Você é o único moderador que pode revisar. A revisão só vale 24 horas depois da decisão e com uma nova justificativa.' };
     case 'JUSTIFICATIVA_OBRIGATORIA':
       return { mensagem: 'Escreva a justificativa (pelo menos 10 letras).' };
+    case 'FOTO_REPETIDA':
+      return { mensagem: 'O vendedor já usa a mesma foto em outro anúncio aberto. O anúncio só volta quando aquele for encerrado.' };
     case 'CONTESTACAO_NAO_PROCEDENTE':
       return { mensagem: 'Só uma contestação procedente passa do limite de anúncios.' };
     case 'CONFLITO':

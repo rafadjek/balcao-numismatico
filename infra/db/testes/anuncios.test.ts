@@ -44,6 +44,20 @@ const DADOS_MOEDA = { tipo: 'moeda', categoria: 'peca_avulsa', titulo: 'Moeda fi
 async function fotoPrivada(c: Conta): Promise<string> {
   return (await q<{ id: string }>(`INSERT INTO balcao.foto (dono_id, estado, bytes, largura, altura, sha256) VALUES ($1, 'privada', 1000, 800, 600, $2) RETURNING id`, [c.id, sha(`f-${uniq()}`)]))[0]!.id;
 }
+/** Assinatura do A20 (37 quadros de 512 bits, em hexadecimal) com bits aleatórios: longe de qualquer outra. */
+const assinaturaAleatoria = (): string => crypto.randomBytes(37 * 64).toString('hex');
+/** A mesma assinatura com `n` bits trocados em TODOS os quadros (simula recompressão). */
+function mexer(sig: string, n: number): string {
+  const b = Buffer.from(sig, 'hex');
+  for (let q = 0; q < 37; q++) for (let i = 0; i < n; i++) b[q * 64 + i]! ^= 1;
+  return b.toString('hex');
+}
+/** Foto privada com assinatura (e SHA) escolhidos. */
+async function fotoCom(c: Conta, sig: string, shaPx = sha(`f-${uniq()}`)): Promise<string> {
+  const arr = Array.from({ length: 37 }, (_, i) => `x${sig.slice(i * 128, i * 128 + 128)}`);
+  return (await q<{ id: string }>(`INSERT INTO balcao.foto (dono_id, estado, bytes, largura, altura, sha256, assinatura, phash)
+    VALUES ($1, 'privada', 1000, 800, 600, $2, $3::text[]::bit(512)[], substring(($3::text[])[1]::bit(512) FROM 1 FOR 256)::bit(256)) RETURNING id`, [c.id, shaPx, arr]))[0]!.id;
+}
 /** Rascunho completo e válido para enviar (2 fotos, declaração). */
 async function rascunho(c: Conta, extra: Record<string, unknown> = {}): Promise<{ id: string; versao: number }> {
   const r = await R('anuncio_criar', c.hash, { ...DADOS_MOEDA, ...extra });
@@ -75,7 +89,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210']);
   const l = await abrirLogins(adm, banco, 'service_role', 40);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -519,7 +533,7 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
     expect([uso.status, uso.corpo.codigo]).toEqual([409, 'FOTO_EM_USO']);
   });
 
-  it('fotos simuladas: reserva com limites por conta, total e por dia; concluir grava pHash de 256 bits; reserva vencida e foto alheia recusadas', async () => {
+  it('fotos simuladas: reserva com limites por conta, total e por dia; concluir grava a assinatura (37 quadros) e o pHash; reserva vencida e foto alheia recusadas', async () => {
     const c1 = await mkConta(); const c2 = await mkConta(); const c3 = await mkConta(); const c4 = await mkConta();
     await adm.query(`UPDATE balcao.foto SET estado = 'apagar' WHERE estado = 'reservada'`);
     const r1 = await R('foto_reservar', c1.hash, {});
@@ -530,12 +544,13 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
     expect((await R('foto_reservar', c3.hash, {})).status).toBe(201);
     expect((await R('foto_reservar', c4.hash, {})).status).toBe(429);          // 3 no total
     const hex = (): string => crypto.randomBytes(32).toString('hex');
-    const ph = hex();
-    const bom = { foto_id: r1.corpo.foto_id, bytes: 150000, largura: 1600, altura: 1200, sha256: hex(), phash: ph };
+    const bom = { foto_id: r1.corpo.foto_id, bytes: 150000, largura: 1600, altura: 1200, sha256: hex(), assinatura: assinaturaAleatoria() };
     expect((await R('foto_concluir', c2.hash, bom)).status).toBe(404);          // foto alheia
-    for (const ruim of [{ ...bom, phash: 'xyz' }, { ...bom, sha256: 'AB' }, { ...bom, bytes: 0 }, { ...bom, largura: 'a' }, { ...bom, extra: 1 }]) expect((await R('foto_concluir', c1.hash, ruim)).status).toBe(400);
+    for (const ruim of [{ ...bom, assinatura: 'xyz' }, { ...bom, assinatura: bom.assinatura.slice(1) }, { ...bom, assinatura: bom.assinatura.toUpperCase() }, { ...bom, phash: hex() }, { ...bom, sha256: 'AB' }, { ...bom, bytes: 0 }, { ...bom, largura: 'a' }, { ...bom, extra: 1 }]) expect((await R('foto_concluir', c1.hash, ruim)).status).toBe(400);
     expect((await R('foto_concluir', c1.hash, bom)).status).toBe(201);
-    expect((await q<{ b: string }>(`SELECT phash::text AS b FROM balcao.foto WHERE id = $1`, [r1.corpo.foto_id]))[0]!.b).toHaveLength(256);
+    const gravada = (await q<{ b: string; n: number; q1: string }>(`SELECT phash::text AS b, cardinality(assinatura) AS n, assinatura[1]::text AS q1 FROM balcao.foto WHERE id = $1`, [r1.corpo.foto_id]))[0]!;
+    expect([gravada.b.length, gravada.n]).toEqual([256, 37]);
+    expect(gravada.q1.slice(0, 256)).toBe(gravada.b);                          // phash = pHash do quadro inteiro
     expect((await R('foto_concluir', c1.hash, bom)).status).toBe(409);          // já concluída
     await adm.query(`UPDATE balcao.foto SET reservado_ate = now() - interval '1 second' WHERE dono_id = $1 AND estado = 'reservada'`, [c2.id]);
     const f2 = (await q<{ id: string }>(`SELECT id FROM balcao.foto WHERE dono_id = $1 AND estado = 'reservada'`, [c2.id]))[0]!.id;
@@ -566,12 +581,109 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
     expect(r0.status).toBe(201);                                                 // vaga da conta de volta
     expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE id = ANY($1::uuid[])`, [ids])).toBe(3);   // linhas ficam (limite diário)
     const hex = (): string => crypto.randomBytes(32).toString('hex');
-    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: ids[0], bytes: 1, largura: 1, altura: 1, sha256: hex(), phash: hex() })).status).toBe(409);
-    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: r0.corpo.foto_id, bytes: 1, largura: 1, altura: 1, sha256: hex(), phash: hex() })).status).toBe(201);
+    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: ids[0], bytes: 1, largura: 1, altura: 1, sha256: hex(), assinatura: assinaturaAleatoria() })).status).toBe(409);
+    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: r0.corpo.foto_id, bytes: 1, largura: 1, altura: 1, sha256: hex(), assinatura: assinaturaAleatoria() })).status).toBe(201);
     expect((await R('foto_recusar', cs[0]!.hash, { id: r0.corpo.foto_id })).status).toBe(409);       // já concluída
     await cfg('foto_limite_dia', 2);
     expect((await R('foto_reservar', cs[0]!.hash, {})).status).toBe(429);       // recusada + concluída = 2 no dia
     await cfg('foto_limite_dia', 60);
+  });
+});
+
+describe('A20: mesma foto do mesmo vendedor em dois anúncios abertos (0210)', () => {
+  /** Rascunho com as 2 fotos dadas (anverso e reverso). Devolve a resposta da edição. */
+  async function comFotos(c: Conta, f1: string, f2: string): Promise<{ id: string; r: Resp }> {
+    const cr = await R('anuncio_criar', c.hash, DADOS_MOEDA);
+    expect(cr.status).toBe(201);
+    const r = await R('anuncio_editar', c.hash, { id: cr.corpo.id, versao: cr.corpo.versao, declaracao_itens_proibidos: true,
+      fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'a' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'r' }] });
+    return { id: cr.corpo.id as string, r };
+  }
+  const codigo = async (id: string): Promise<string> => `#NUM-${(await q<{ numero: string }>(`SELECT numero FROM balcao.anuncio WHERE id = $1`, [id]))[0]!.numero}`;
+
+  it('bloqueia ao vincular: assinatura até o limite, SHA igual e foto recortada; passa acima do limite e no próprio anúncio', async () => {
+    const dono = await mkConta();
+    const sig = assinaturaAleatoria();
+    const a = await comFotos(dono, await fotoCom(dono, sig), await fotoPrivada(dono));
+    expect(a.r.status, JSON.stringify(a.r.corpo)).toBe(200);
+    const cod = await codigo(a.id);
+    // mesma foto recomprimida (56 bits trocados em cada quadro = no limite): 409 com o código do outro anúncio, nada gravado
+    const b = await comFotos(dono, await fotoCom(dono, mexer(sig, 56)), await fotoPrivada(dono));
+    expect([b.r.status, b.r.corpo.codigo, b.r.corpo.anuncio]).toEqual([409, 'FOTO_REPETIDA', cod]);
+    expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE anuncio_id = $1`, [b.id])).toBe(0);
+    // 57 bits: outra foto
+    expect((await comFotos(dono, await fotoCom(dono, mexer(sig, 57)), await fotoPrivada(dono))).r.status).toBe(200);
+    // SHA dos pixels igual (sem assinatura, como as fotos antigas): bloqueia
+    const shaA = (await q<{ s: string }>(`SELECT sha256 AS s FROM balcao.foto WHERE anuncio_id = $1 AND papel = 'reverso'`, [a.id]))[0]!.s;
+    const semSig = (await q<{ id: string }>(`INSERT INTO balcao.foto (dono_id, estado, bytes, largura, altura, sha256) VALUES ($1, 'privada', 1, 1, 1, $2) RETURNING id`, [dono.id, shaA]))[0]!.id;
+    expect((await comFotos(dono, await fotoPrivada(dono), semSig)).r.corpo.codigo).toBe('FOTO_REPETIDA');
+    // recorte: o quadro inteiro da nova é um dos quadros recortados da antiga (e o contrário)
+    const recorte = sig.slice(9 * 128, 10 * 128) + assinaturaAleatoria().slice(128);
+    expect((await comFotos(dono, await fotoCom(dono, recorte), await fotoPrivada(dono))).r.corpo.codigo).toBe('FOTO_REPETIDA');
+    const ampliada = assinaturaAleatoria().slice(0, 128 * 20) + sig.slice(0, 128) + assinaturaAleatoria().slice(128 * 21);
+    expect((await comFotos(dono, await fotoCom(dono, ampliada), await fotoPrivada(dono))).r.corpo.codigo).toBe('FOTO_REPETIDA');
+    // o próprio anúncio: salvar de novo com as mesmas fotos (e trocar a ordem) passa
+    const fotosA = await q<{ id: string; papel: string }>(`SELECT id, papel FROM balcao.foto WHERE anuncio_id = $1 AND estado = 'vinculada' ORDER BY ordem`, [a.id]);
+    const v = (await estadoDe(a.id)).versao;
+    const re = await R('anuncio_editar', dono.hash, { id: a.id, versao: v, fotos: [{ id: fotosA[0]!.id, papel: 'anverso', ordem: 1, alt: 'a' }, { id: fotosA[1]!.id, papel: 'reverso', ordem: 0, alt: 'r' }] });
+    expect(re.status, JSON.stringify(re.corpo)).toBe(200);
+    // a mesma conta com outra foto qualquer: passa
+    expect((await comFotos(dono, await fotoPrivada(dono), await fotoPrivada(dono))).r.status).toBe(200);
+  });
+
+  it('anúncio encerrado não conta; desfazer a venda e restaurar a remoção recusam se a foto voltou a outro anúncio aberto', async () => {
+    const dono = await mkConta(); const mod = await mkConta(); await mkPapel(mod, 'moderador');
+    const sig = assinaturaAleatoria();
+    const a = await comFotos(dono, await fotoCom(dono, sig), await fotoPrivada(dono));
+    await forcar(a.id, 'ativo');
+    expect((await R('anuncio_acao', dono.hash, { id: a.id, acao: 'vender', versao: (await estadoDe(a.id)).versao })).status).toBe(200);
+    // vendido não conta: a mesma foto entra em outro anúncio
+    const b = await comFotos(dono, await fotoCom(dono, sig), await fotoPrivada(dono));
+    expect(b.r.status, JSON.stringify(b.r.corpo)).toBe(200);
+    const des = await R('anuncio_acao', dono.hash, { id: a.id, acao: 'desfazer', versao: (await estadoDe(a.id)).versao });
+    expect([des.status, des.corpo.codigo, des.corpo.anuncio]).toEqual([409, 'FOTO_REPETIDA', await codigo(b.id)]);
+    expect((await estadoDe(a.id)).estado).toBe('vendido');
+    // removido por moderação + restauração (contestação procedente): idem
+    const sigC = assinaturaAleatoria();
+    const c = await comFotos(dono, await fotoCom(dono, sigC), await fotoPrivada(dono));
+    await forcar(c.id, 'removido', { removidoPor: 'moderador' });
+    await adm.query(`INSERT INTO balcao.decisao (alvo_id, afetado_id, moderador_id, acao, alvo_versao, em) VALUES ($1, $2, $3, 'remover', 1, now() - interval '1 hour')`, [c.id, dono.id, mod.id]);
+    const d = await comFotos(dono, await fotoCom(dono, sigC), await fotoPrivada(dono));
+    expect(d.r.status).toBe(200);
+    const mod2 = await mkConta(); await mkPapel(mod2, 'moderador');
+    const rest = await T(c.id, 'ativo', 'moderador', mod2.id, (await estadoDe(c.id)).versao, { contestacao_procedente: true, checklist_ok: true });
+    expect([rest.status, rest.corpo.codigo]).toEqual([409, 'FOTO_REPETIDA']);
+    // a foto sai do outro anúncio (descartado): agora restaura
+    expect((await R('anuncio_acao', dono.hash, { id: d.id, acao: 'descartar', versao: (await estadoDe(d.id)).versao })).status).toBe(200);
+    expect((await T(c.id, 'ativo', 'moderador', mod2.id, (await estadoDe(c.id)).versao, { contestacao_procedente: true, checklist_ok: true })).status).toBe(200);
+  });
+
+  it('outra conta com a mesma foto: não bloqueia; o moderador vê o aviso; a exclusão e a retenção apagam a assinatura', async () => {
+    const d1 = await mkConta(); const d2 = await mkConta(); const mod = await mkConta(); await mkPapel(mod, 'moderador');
+    const sig = assinaturaAleatoria();
+    const a = await comFotos(d1, await fotoCom(d1, sig), await fotoPrivada(d1));
+    await forcar(a.id, 'ativo');
+    const b = await comFotos(d2, await fotoCom(d2, mexer(sig, 30)), await fotoPrivada(d2));
+    expect(b.r.status).toBe(200);
+    await forcar(b.id, 'pendente');
+    const det = await R('moderacao_detalhe', mod.hash, { tipo: 'anuncios', id: b.id });
+    expect(det.corpo.fotos_em_outras_contas).toEqual([await codigo(a.id)]);
+    // rascunho alheio não aparece; anúncio sem foto parecida tem lista vazia
+    await forcar(a.id, 'rascunho');
+    expect((await R('moderacao_detalhe', mod.hash, { tipo: 'anuncios', id: b.id })).corpo.fotos_em_outras_contas).toEqual([]);
+    // foto marcada para apagar perde a assinatura (gatilho)
+    await adm.query(`UPDATE balcao.foto SET estado = 'apagar', anuncio_id = NULL, papel = NULL, ordem = NULL WHERE anuncio_id = $1`, [a.id]);
+    expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE dono_id = $1 AND assinatura IS NOT NULL`, [d1.id])).toBe(0);
+  });
+
+  it('corrida: a mesma foto em dois anúncios ao mesmo tempo, em conexões diferentes: só um vincula', async () => {
+    const dono = await mkConta();
+    const sig = assinaturaAleatoria();
+    const cs = await Promise.all([0, 1].map(async () => (await R('anuncio_criar', dono.hash, DADOS_MOEDA)).corpo));
+    const fs = await Promise.all([0, 1].map(async () => [await fotoCom(dono, sig), await fotoPrivada(dono)]));
+    const rs = await Promise.all(cs.map((c, i) => rpc(bff[i] as pg.Client, 'anuncio_editar', dono.hash, { id: c.id, versao: c.versao,
+      fotos: [{ id: fs[i]![0], papel: 'anverso', ordem: 0, alt: 'a' }, { id: fs[i]![1], papel: 'reverso', ordem: 1, alt: 'r' }] })));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
   });
 });
 

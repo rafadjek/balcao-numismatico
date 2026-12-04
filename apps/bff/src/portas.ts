@@ -77,7 +77,7 @@ export interface AuthPort {
  * 'indisponivel' pode ter deixado um dos dois arquivos: a rota apaga os dois antes de liberar a vaga.
  */
 export type ResultadoProcessador =
-  | { tipo: 'ok'; largura: number; altura: number; dhash: string; shaPixels: string; bytes: number }
+  | { tipo: 'ok'; largura: number; altura: number; assinatura: string; shaPixels: string; bytes: number }
   | { tipo: 'invalida' }
   | { tipo: 'indisponivel' };
 export interface ProcessadorPort {

@@ -1,5 +1,5 @@
 {
- "contrato_versao": 7,
+ "contrato_versao": 8,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2257,7 +2257,10 @@
        "preco_centavos": 15000
       }
      ],
-     "origem": "web"
+     "origem": "web",
+     "fotos_em_outras_contas": [
+      "#NUM-1042"
+     ]
     }
    },
    "invalido": {
@@ -2346,7 +2349,8 @@
         "preco_centavos": 15000
        }
       ],
-      "origem": "ia"
+      "origem": "ia",
+      "fotos_em_outras_contas": []
      }
     },
     {

@@ -77,7 +77,7 @@ function anuncio(n: number, over: Json = {}): Json {
     pausas_abertas: [], decisao_recente: null, versao: 3, criado_em: iso(4), atualizado_em: iso(3), ...over,
   };
 }
-interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[]; origem?: string }
+interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[]; origem?: string; repetidas?: string[] }
 const dono = (n: number, nova = false) => ({ id: U(50 + n), nome: `Vendedor ${n}`, uf: 'MG', conta_nova: nova });
 const HIST = [
   { em: iso(30), tipo: 'anuncio_aprovado', resumo: 'Anúncio #NUM-0990 aprovado (cédula 1 mil réis).' },
@@ -159,7 +159,7 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
       if (tipo === 'anuncios') {
         const x = plano.anuncios.find((y) => y.a.id === id);
         if (!x) return resp(naoAchou);
-        return json(200, { tipo, anuncio: x.a, origem: x.origem ?? 'web', dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }] });
+        return json(200, { tipo, anuncio: x.a, origem: x.origem ?? 'web', dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }], fotos_em_outras_contas: x.repetidas ?? [] });
       }
       if (tipo === 'denuncias') {
         const d = plano.denuncias.find((y) => y.id === id);
@@ -260,6 +260,20 @@ test('fila de anúncios: mais antigo primeiro, idade em destaque; análise com f
   await expect(s.page.getByText('Vendedor 1').first()).toBeVisible();
   await expect(s.page.getByText('Denúncia por foto de terceiros: improcedente.')).toBeVisible();
   expect(new URL(s.page.url()).searchParams.get('caso')).toBe(U(101));
+  // A20: sem foto igual em outra conta, nenhum aviso
+  await expect(s.page.getByText(/Foto igual em anúncio de outra conta/)).toHaveCount(0);
+  await limpo(s.page);
+  await s.page.context().close();
+});
+
+test('A20: foto igual em anúncio de outra conta aparece como aviso na análise, sem bloquear a aprovação', async () => {
+  const plano = planoPadrao();
+  plano.anuncios[0] = { ...plano.anuncios[0]!, repetidas: ['#NUM-2001', '#NUM-2002'] };
+  const s = await abrir(390, 844, 'light', plano);
+  await ir(s, '/moderacao');
+  await abrirCaso(s.page, /\(1\)/);
+  await expect(s.page.getByText('Foto igual em anúncio de outra conta: #NUM-2001, #NUM-2002. Confira se a foto é do vendedor antes de aprovar.')).toBeVisible();
+  await expect(s.page.getByRole('button', { name: 'Aprovar' })).toBeVisible();
   await limpo(s.page);
   await s.page.context().close();
 });

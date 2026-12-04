@@ -11,7 +11,7 @@ import {
 import type { z } from 'zod';
 import type { Env } from './config.ts';
 import { bytes, sha256Hex } from './cripto.ts';
-import { ErroApi } from './erros.ts';
+import { ErroApi, erroFotoRepetida } from './erros.ts';
 import { MODELO_PADRAO, paginaAnuncio, paginaNaoEncontrada } from './html-anuncio.ts';
 import { ipHmac } from './ip.ts';
 import { conferirLink, montarLink } from './midia.ts';
@@ -71,6 +71,7 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
     const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
     if (r.status === 429) return new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, espera);
+    if (cod === 'FOTO_REPETIDA') return erroFotoRepetida(r.corpo);
     if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.'); }
     return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
   };
@@ -249,7 +250,7 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
       if (await apagarArquivos()) await liberar();
       throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string);
     }
-    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.bytes, largura: p.largura, altura: p.altura, sha256: p.shaPixels, phash: p.dhash });
+    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.bytes, largura: p.largura, altura: p.altura, sha256: p.shaPixels, assinatura: p.assinatura });
     if (fim.status !== 201) { await apagarArquivos(); throw erroDe(fim); }
     return c.json(FotoUpload.parse({ id: fotoId, largura: p.largura, altura: p.altura, url_privada: (await montarLink(chave(c), fotoId, '1600', 'd', d.agora(), hash)).url }), 201);
   });

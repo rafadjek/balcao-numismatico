@@ -242,7 +242,9 @@ export const DetalheModeracao = z.discriminatedUnion('tipo', [
     origem: OrigemAnuncio,
     dono: z.strictObject({ id: Id, nome: z.string().max(60), uf: Uf, conta_nova: z.boolean() }),
     historico: z.array(EventoHistorico).max(100),
-    historico_preco: z.array(z.strictObject({ em: Instante, preco_centavos: Centavos.nullable() })).max(100)
+    historico_preco: z.array(z.strictObject({ em: Instante, preco_centavos: Centavos.nullable() })).max(100),
+    /** v8 (A20): anúncios de OUTRAS contas com a mesma foto (até 5). Só avisa o moderador; não bloqueia. */
+    fotos_em_outras_contas: z.array(CodigoAnuncio).max(5)
   }),
   z.strictObject({
     tipo: z.literal('denuncias'), item: ItemDenuncia, texto: z.string().max(1000).nullable(), versao: z.number().int().min(1), historico: z.array(EventoHistorico).max(100)

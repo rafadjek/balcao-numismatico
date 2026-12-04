@@ -4,9 +4,10 @@
  * ('formato'), porque estourava a memória da Edge Function; o navegador converte WebP em JPEG antes de enviar.
  * Assinatura e dimensões são lidas do cabeçalho ANTES de decodificar (teto 40.000.000 px); recusa animação, truncado e
  * formato falso. Depois orienta, converte para sRGB, tira os metadados e gera WebP 1600 e 480 (nunca amplia), relê a saída
- * (WebP, dimensões, sem EXIF/XMP/ICC) e calcula dHash de 256 bits e SHA-256 dos pixels normalizados.
+ * (WebP, dimensões, sem EXIF/XMP/ICC) e calcula a assinatura do A20 (assinatura.ts) e o SHA-256 dos pixels normalizados.
  * Sem rede, banco ou Storage. Quem chama inicializa o magick-wasm uma vez (`iniciarMagick`).
  */
+import { ASSINATURA_LADO, assinaturaDeCinza } from './assinatura.ts';
 import {
   AlphaAction, ColorSpace, FilterType, ImageMagick, initializeImageMagick, MagickColor, MagickFormat, MagickGeometry, MagickReadSettings, type IMagickImage
 } from '@imagemagick/magick-wasm';
@@ -24,7 +25,7 @@ export type Recusa =
   | 'tamanho' | 'assinatura' | 'formato' | 'dimensoes' | 'pixels' | 'animacao' | 'truncado' | 'decodificacao' | 'saida';
 export interface FotoProcessada {
   ok: true; formato: Formato; origem: { largura: number; altura: number }; largura: number; altura: number;
-  grande: Uint8Array<ArrayBuffer>; pequena: Uint8Array<ArrayBuffer>; dhash: string; shaPixels: string; tempos: Record<string, number>;
+  grande: Uint8Array<ArrayBuffer>; pequena: Uint8Array<ArrayBuffer>; assinatura: string; shaPixels: string; tempos: Record<string, number>;
   acimaDaMeta: { grande: boolean; pequena: boolean };
 }
 export type Resultado = FotoProcessada | { ok: false; recusa: Recusa; detalhe?: string };
@@ -140,20 +141,15 @@ function webpNoTeto(img: IMagickImage, teto: number): Uint8Array<ArrayBuffer> | 
   return null;
 }
 
-/** dHash de 256 bits: 17x16 em cinza, cada pixel comparado com o vizinho da direita. 64 caracteres hexadecimais. */
-function dhash256(img: IMagickImage): string {
+/** Assinatura do A20 a partir da foto já pequena: cinza com lado maior de ASSINATURA_LADO px (nunca amplia). */
+function assinaturaFoto(img: IMagickImage): string {
   return img.clone((c) => {
-    const g = new MagickGeometry(17, 16);
-    g.ignoreAspectRatio = true;
-    c.resize(g);
+    const [l, a] = caber(c.width, c.height, ASSINATURA_LADO);
+    if (l !== c.width || a !== c.height) c.resize(l, a);
     c.grayscale();
-    const px = c.getPixels((p) => p.toByteArray(0, 0, 17, 16, 'R'));
+    const px = c.getPixels((p) => p.toByteArray(0, 0, c.width, c.height, 'R'));
     if (!px) throw new Error('sem pixels');
-    const bits: number[] = [];
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) bits.push(px[y * 17 + x]! > px[y * 17 + x + 1]! ? 1 : 0);
-    let s = '';
-    for (let i = 0; i < 256; i += 4) s += ((bits[i]! << 3) | (bits[i + 1]! << 2) | (bits[i + 2]! << 1) | bits[i + 3]!).toString(16);
-    return s;
+    return assinaturaDeCinza(px, c.width, c.height);
   });
 }
 
@@ -174,7 +170,7 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
   // Só para foto maior que o alvo: com foto menor, o libjpeg AMPLIARIA (escala M/8 até 16/8).
   if (cab.formato === 'jpeg' && Math.max(cab.largura, cab.altura) > LADO.grande) leitura.setDefine(MagickFormat.Jpeg, 'size', '1600x1600');
 
-  let saida: { grande: Uint8Array<ArrayBuffer>; pequena: Uint8Array<ArrayBuffer>; dhash: string; shaPixels: string; largura: number; altura: number } | null;
+  let saida: { grande: Uint8Array<ArrayBuffer>; pequena: Uint8Array<ArrayBuffer>; assinatura: string; shaPixels: string; largura: number; altura: number } | null;
   try {
     const t1 = performance.now();
     saida = await ImageMagick.read(bytes, leitura, async (img) => {
@@ -183,7 +179,7 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
       img.autoOrient();
       if (img.colorSpace !== ColorSpace.sRGB) img.colorSpace = ColorSpace.sRGB; // CMYK e cinza viram sRGB
       img.strip();
-      // Transparência vira fundo branco, como o navegador faz ao converter (reduzir.ts): o dHash da mesma foto fica igual
+      // Transparência vira fundo branco, como o navegador faz ao converter (reduzir.ts): a assinatura da mesma foto fica igual
       // venha ela em PNG transparente ou em JPEG (calibração do A20, 04/12/2026).
       if (img.hasAlpha) { img.backgroundColor = new MagickColor('white'); img.alpha(AlphaAction.Remove); }
       marcar('preparar', t2);
@@ -193,23 +189,23 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
       const t4 = performance.now();
       const grande = webpNoTeto(img, TETO_SAIDA.grande);
       const largura = img.width, altura = img.height;
-      // A pequena, o dHash e o SHA saem da grande (já pequena): custo desprezível perto da decodificação.
+      // A pequena, a assinatura e o SHA saem da grande (já pequena): custo desprezível perto da decodificação.
       const extra = await img.clone(async (c) => {
         reduzir(c, LADO.pequena);
         const pequena = webpNoTeto(c, TETO_SAIDA.pequena);
-        const dhash = dhash256(c);
+        const sig = assinaturaFoto(c);
         const pxNorm = c.clone((n) => {
           const g = new MagickGeometry(256, 256);
           g.ignoreAspectRatio = true;
           n.resize(g, FilterType.Triangle);
           return n.getPixels((p) => p.toByteArray(0, 0, 256, 256, 'RGBA'));
         });
-        return { pequena, dhash, pxNorm };
+        return { pequena, sig, pxNorm };
       });
       marcar('codificar', t4);
       if (!grande || !extra.pequena || !extra.pxNorm) return null;
       const shaPixels = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(extra.pxNorm)));
-      return { grande, pequena: extra.pequena, dhash: extra.dhash, shaPixels, largura, altura };
+      return { grande, pequena: extra.pequena, assinatura: extra.sig, shaPixels, largura, altura };
     });
   } catch (e) {
     return { ok: false, recusa: 'decodificacao', detalhe: String(e).slice(0, 120) };
@@ -234,7 +230,7 @@ export async function processarFoto(bytes: Uint8Array<ArrayBuffer>): Promise<Res
   const g = lerCabecalho(saida.grande) as Cabecalho;
   return {
     ok: true, formato: cab.formato, origem: { largura: cab.largura, altura: cab.altura }, largura: g.largura, altura: g.altura,
-    grande: saida.grande, pequena: saida.pequena, dhash: saida.dhash, shaPixels: saida.shaPixels, tempos,
+    grande: saida.grande, pequena: saida.pequena, assinatura: saida.assinatura, shaPixels: saida.shaPixels, tempos,
     acimaDaMeta: { grande: saida.grande.length > META_SAIDA.grande, pequena: saida.pequena.length > META_SAIDA.pequena }
   };
 }

@@ -106,6 +106,9 @@ function falhaAnuncio(e: ErroApi): Falha | null {
         return { tipo: 'geral', codigo: e.codigo, mensagem: 'Este anúncio mudou desde que você o abriu, por exemplo em outra aba. O que você digitou continua aqui. Já pegamos a versão atual: confira e envie de novo.', campos };
       case 'IDEMPOTENCIA_CONFLITO':
         return { tipo: 'geral', codigo: e.codigo, mensagem: 'Este envio já foi feito com outros dados. Recarregue a página e confira Meus anúncios.', campos };
+      case 'FOTO_REPETIDA':
+        // A20: a mensagem do servidor diz qual anúncio já tem a foto; aparece na etapa das fotos.
+        return { tipo: 'campos', codigo: e.codigo, mensagem: e.mensagem, campos: { 'fotos.geral': e.mensagem } };
       case 'VALIDACAO_INCOMPLETA':
       case 'VALIDACAO':
         return { tipo: 'campos', codigo: e.codigo, mensagem: Object.keys(campos).length ? 'Confira os campos destacados.' : 'Faltam campos, fotos ou a declaração. Confira cada etapa.', campos };

@@ -26,3 +26,14 @@ export function respostaErro(
   if (espera?.retryAfter) c.header('Retry-After', String(espera.retryAfter));
   return c.json(corpo, statusDoCodigo(codigo) as 400);
 }
+
+/**
+ * A20 (contrato v8): o banco devolve o código do outro anúncio aberto que já tem a foto. Vai na mensagem e em `campos.fotos`
+ * (a tela de anunciar mostra junto das fotos). Código fora do formato #NUM-n não é repassado.
+ */
+export function erroFotoRepetida(corpo: Record<string, unknown>): ErroApi {
+  const cod = typeof corpo.anuncio === 'string' && /^#NUM-\d{4,9}$/.test(corpo.anuncio) ? corpo.anuncio : null;
+  const msg = cod ? `Esta foto já está no anúncio ${cod}, que continua aberto. Use outra foto ou encerre aquele anúncio.`
+    : 'Esta foto já está em outro anúncio seu que continua aberto. Use outra foto ou encerre aquele anúncio.';
+  return new ErroApi('FOTO_REPETIDA', msg, { fotos: msg });
+}

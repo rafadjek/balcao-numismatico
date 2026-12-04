@@ -77,6 +77,8 @@ function erroAcao(e: ErroApi): { falha: Falha | null; recarregar: boolean } {
         return { falha: { ...base, mensagem: 'Sua conta não pode fazer isso agora. Confira a situação em Conta.' }, recarregar: false };
       case 'EDICAO_SENSIVEL_PENDENTE':
         return { falha: { ...base, mensagem: 'O anúncio foi editado depois da aprovação e precisa de nova análise antes de voltar ao ar.' }, recarregar: false };
+      case 'FOTO_REPETIDA':
+        return { falha: { ...base, mensagem: 'A mesma foto já está em outro anúncio seu que continua aberto. Encerre aquele anúncio ou troque a foto deste antes de desfazer a venda.' }, recarregar: false };
       case 'CONTESTACAO_DUPLICADA':
         return { falha: { ...base, mensagem: 'Você já contestou esta decisão. Aguarde a revisão.' }, recarregar: false };
       case 'PRAZO_CONTESTACAO_EXPIRADO':

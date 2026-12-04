@@ -6,7 +6,8 @@
   "exports": {
     "./envelope": "./src/envelope.ts",
     "./processar": "./src/processar.ts",
-    "./corpo": "./src/corpo.ts"
+    "./corpo": "./src/corpo.ts",
+    "./assinatura": "./src/assinatura.ts"
   },
   "scripts": {
     "test": "vitest run",

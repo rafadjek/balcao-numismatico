@@ -72,7 +72,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210']);
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -148,7 +148,7 @@ describe('fila e detalhe: só os campos do contrato v3', () => {
     await adm.query(`UPDATE balcao.anuncio SET origem = 'ia' WHERE id = $1`, [p.id]);
     const d = await R('moderacao_detalhe', mod.hash, { tipo: 'anuncios', id: p.id });
     expect(d.status, JSON.stringify(d.corpo)).toBe(200);
-    expect(Object.keys(d.corpo).sort()).toEqual(['anuncio', 'dono', 'historico', 'historico_preco', 'origem', 'tipo']);
+    expect(Object.keys(d.corpo).sort()).toEqual(['anuncio', 'dono', 'fotos_em_outras_contas', 'historico', 'historico_preco', 'origem', 'tipo']);
     expect(d.corpo.origem).toBe('ia');
     expect(d.corpo.anuncio.procedencia).toBeUndefined();
     expect(Object.keys(d.corpo.dono).sort()).toEqual(['conta_nova', 'id', 'nome', 'uf']);

@@ -1,3 +1,4 @@
+import { ASSINATURA_HEX } from '@balcao/foto/assinatura';
 import { CABECALHOS, conferirEnvelope } from '@balcao/foto/envelope';
 import { describe, expect, it } from 'vitest';
 import { criarProcessadorSupabase } from '../src/processador-supabase.ts';
@@ -11,7 +12,7 @@ const T = 1_780_000_000_000;
 type Chamada = { url: string; init: RequestInit };
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 const corpo = () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3])).body as ReadableStream<Uint8Array<ArrayBuffer>>;
-const OK = { v: 1, largura: 1600, altura: 1067, dhash: 'a'.repeat(64), sha_pixels: 'b'.repeat(64), bytes_1600: 150_000, bytes_480: 30_000 };
+const OK = { v: 2, largura: 1600, altura: 1067, assinatura: 'a'.repeat(ASSINATURA_HEX), sha_pixels: 'b'.repeat(64), bytes_1600: 150_000, bytes_480: 30_000 };
 
 function montar(resposta: (c: Chamada) => Response | Promise<Response>) {
   const chamadas: Chamada[] = [];
@@ -28,7 +29,7 @@ const tokens = (c: Chamada) => (c.url.includes('/upload/sign/') ? json({ url: `/
 describe('processador real (Edge Function processar-foto)', () => {
   it('cria os 2 tokens, assina o envelope e repassa o corpo em fluxo; 200 vira ok com a soma dos bytes', async () => {
     const { p, chamadas } = montar((c) => tokens(c) ?? json(OK));
-    expect(await p.processar(corpo(), 6, ID, 'image/jpeg')).toEqual({ tipo: 'ok', largura: 1600, altura: 1067, dhash: OK.dhash, shaPixels: OK.sha_pixels, bytes: 180_000 });
+    expect(await p.processar(corpo(), 6, ID, 'image/jpeg')).toEqual({ tipo: 'ok', largura: 1600, altura: 1067, assinatura: OK.assinatura, shaPixels: OK.sha_pixels, bytes: 180_000 });
     const sign = chamadas.filter((c) => c.url.includes('/upload/sign/')).map((c) => c.url).sort();
     expect(sign).toEqual([`${URL_SB}/storage/v1/object/upload/sign/fotos/${ID}/1600.webp`, `${URL_SB}/storage/v1/object/upload/sign/fotos/${ID}/480.webp`]);
     expect(new Headers(chamadas[0]?.init.headers).get('apikey')).toBe(CHAVE);
@@ -42,8 +43,8 @@ describe('processador real (Edge Function processar-foto)', () => {
 
   it('422 = inválida; 401, 503, resposta fora do formato ou rede caída = indisponível', async () => {
     expect(await montar((c) => tokens(c) ?? json({ recusa: 'pixels' }, 422)).p.processar(corpo(), 6, ID)).toEqual({ tipo: 'invalida' });
-    for (const r of [() => json(null, 401), () => json({ gravados: ['1600'] }, 503), () => json({ ...OK, dhash: 'xyz' }), () => json({ ...OK, largura: 4000 }),
-      () => json({ ...OK, v: 2 }), () => { throw new Error('rede'); }]) {
+    for (const r of [() => json(null, 401), () => json({ gravados: ['1600'] }, 503), () => json({ ...OK, assinatura: 'xyz' }), () => json({ ...OK, assinatura: 'a'.repeat(64) }), () => json({ ...OK, assinatura: 'A'.repeat(ASSINATURA_HEX) }), () => json({ ...OK, largura: 4000 }),
+      () => json({ ...OK, v: 1 }), () => { throw new Error('rede'); }]) {
       expect(await montar((c) => tokens(c) ?? r()).p.processar(corpo(), 6, ID)).toEqual({ tipo: 'indisponivel' });
     }
   });

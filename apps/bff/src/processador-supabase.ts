@@ -5,6 +5,7 @@
  * 3. A função processa e grava os dois WebP ela mesma; aqui só chegam as medidas (recomendação da prova R4).
  * 200 = ok (arquivos gravados); 422 = imagem inválida; qualquer outra coisa = indisponível (a rota apaga e libera a vaga).
  */
+import { ASSINATURA_HEX } from '@balcao/foto/assinatura';
 import { assinarEnvelope, PRAZO_GRAVAR_MS } from '@balcao/foto/envelope';
 import type { ProcessadorPort, ResultadoProcessador } from './portas.ts';
 
@@ -23,6 +24,7 @@ export interface OpcoesProcessador {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
+const ASSINATURA = new RegExp(`^[0-9a-f]{${ASSINATURA_HEX}}$`);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const inteiro = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
@@ -70,11 +72,11 @@ export function criarProcessadorSupabase(op: OpcoesProcessador): ProcessadorPort
         if (r.status === 422) { await r.body?.cancel().catch(() => undefined); return { tipo: 'invalida' }; }
         if (r.status !== 200) { await r.body?.cancel().catch(() => undefined); return { tipo: 'indisponivel' }; }
         const j = (await r.json()) as Record<string, unknown>;
-        if (j.v !== 1 || !inteiro(j.largura, 1, 1600) || !inteiro(j.altura, 1, 1600) || typeof j.dhash !== 'string' || !HEX64.test(j.dhash)
+        if (j.v !== 2 || !inteiro(j.largura, 1, 1600) || !inteiro(j.altura, 1, 1600) || typeof j.assinatura !== 'string' || !ASSINATURA.test(j.assinatura)
           || typeof j.sha_pixels !== 'string' || !HEX64.test(j.sha_pixels) || !inteiro(j.bytes_1600, 1, 600 * 1024) || !inteiro(j.bytes_480, 1, 80 * 1024)) {
           return { tipo: 'indisponivel' };
         }
-        return { tipo: 'ok', largura: j.largura, altura: j.altura, dhash: j.dhash, shaPixels: j.sha_pixels, bytes: j.bytes_1600 + j.bytes_480 };
+        return { tipo: 'ok', largura: j.largura, altura: j.altura, assinatura: j.assinatura, shaPixels: j.sha_pixels, bytes: j.bytes_1600 + j.bytes_480 };
       } catch {
         return { tipo: 'indisponivel' };
       }
