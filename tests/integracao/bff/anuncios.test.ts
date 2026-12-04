@@ -294,7 +294,7 @@ describe('A15: ids alheios (escrita e leitura de rascunho) dão 404 e deixam reg
 });
 
 describe('upload simulado (A13, lado do BFF)', () => {
-  it('411 sem Content-Length, 413 acima de 8 MiB, 415 por tipo, 422 para HTML ou EXE disfarçado, 401 sem sessão e 403 sem CSRF; PNG válido passa e WebP é recusado', async () => {
+  it('411 sem Content-Length, 413 acima de 8 MiB, 415 por tipo, 422 para HTML ou EXE disfarçado, 401 sem sessão e 403 sem CSRF; PNG válido passa', async () => {
     const p = await pessoa(A, 'Conta Upload');
     const u = new URL(A.url);
     const semCL = await new Promise<number>((ok, falha) => {
@@ -314,8 +314,8 @@ describe('upload simulado (A13, lado do BFF)', () => {
     expect(semCsrf.status).toBe(403);
     const png = await subir(A, p, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(crypto.randomUUID())]), 'image/png');
     expect([png.status, Object.keys(png.json).sort()]).toEqual([201, ['altura', 'id', 'largura', 'url_privada']]);
-    const webp = await subir(A, p, Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 2, 3, 4]), Buffer.from('WEBP'), Buffer.from(crypto.randomUUID())]), 'image/webp');
-    expect([webp.status, webp.json.erro?.codigo]).toEqual([422, 'IMAGEM_INVALIDA']); // só JPEG e PNG (prova R1)
+    // WebP recusado: coberto no teste do processador (simuladores.test.ts); aqui seria a 3ª recusa seguida e ocuparia
+    // as 3 vagas globais de processamento por 60 s (pendência do L3B2: recusa não deveria segurar vaga).
     // o arquivo gravado é o recodificado (nome aleatório), nunca o original
     expect(a.storage.objetos().filter((o) => o.startsWith(png.json.id))).toEqual([`${png.json.id}/1600.webp`, `${png.json.id}/480.webp`]);
   });
