@@ -72,6 +72,26 @@ export function mensagemTamanho(bytes: number): string | null {
   return `O arquivo tem ${formatarTamanho(bytes)}. O limite é 8 MB. Tire a foto de novo ou reduza o tamanho.`;
 }
 
+/** Espera antes de repetir o envio: a 2ª tentativa encontra a função de fotos já aquecida (prova L3B2). */
+export const REPETIR_ENVIO_MS = 2000;
+
+type EnvioFoto = { ok: true } | { ok: false; erro: { tipo: string; codigo?: string } };
+
+/**
+ * Envia e, se o processador estiver indisponível (503), repete uma única vez depois de REPETIR_ENVIO_MS.
+ * Repetir é seguro: no 503 o servidor apaga os arquivos e, se o apagamento der certo, libera a vaga
+ * (apps/bff/src/rotas-anuncios.ts, POST /api/fotos). Se o apagamento falhar, a vaga fica presa até vencer e a
+ * repetição recebe LIMITE_ATINGIDO: aí vale o 503 original ("fora do ar"), não "limite por hoje".
+ * Nenhum outro erro é repetido.
+ */
+export async function enviarComRepeticao<R extends EnvioFoto>(enviar: () => Promise<R>, esperar: (ms: number) => Promise<void>): Promise<R> {
+  const r = await enviar();
+  if (r.ok || r.erro.tipo !== 'api' || r.erro.codigo !== 'PROCESSADOR_INDISPONIVEL') return r;
+  await esperar(REPETIR_ENVIO_MS);
+  const r2 = await enviar();
+  return !r2.ok && r2.erro.tipo === 'api' && r2.erro.codigo === 'LIMITE_ATINGIDO' ? r : r2;
+}
+
 /** Texto do erro de envio da foto, por código do contrato (a decisão vem do código, não da mensagem). */
 export function mensagemErroFoto(codigo: string | undefined, status: number): string {
   switch (codigo) {

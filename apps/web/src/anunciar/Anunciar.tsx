@@ -12,7 +12,7 @@ import { Link } from '../ui/Link';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, FolhaConta, PedeEntrar, carregarApi, traduzirErro, useSessao, type Falha } from '../conta/comum';
 import { AvisoSemContato } from '../conta/ContatoVenda';
 import { EtapaFotos, EtapaPeca, EtapaPreco, EtapaRevisar, Progresso, MAX_DETALHES } from './etapas';
-import { FOTOS_MAX, mensagemErroFoto } from './fotos';
+import { FOTOS_MAX, enviarComRepeticao, mensagemErroFoto } from './fotos';
 import { prepararFoto } from './reduzir';
 import {
   ETAPAS,
@@ -243,7 +243,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
     const previa = URL.createObjectURL(pronta.blob);
     atualizarFoto(chave, { estado: 'enviando', url: previa });
     const api = await carregarApi();
-    const envio = filaFotos.current.then(() => api.enviarFoto(pronta.blob));
+    const envio = filaFotos.current.then(() => enviarComRepeticao(() => api.enviarFoto(pronta.blob), (ms) => new Promise((ok) => setTimeout(ok, ms))));
     filaFotos.current = envio.catch(() => undefined);
     const r = await envio;
     if (r.ok) {

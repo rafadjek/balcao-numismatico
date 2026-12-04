@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOTO_MAX_BYTES, detectarFormato, dimensoesReduzidas, excedeMegapixels, formatarTamanho, mensagemErroFoto, mensagemTamanho, MSG_HEIC, validarArquivo } from './fotos';
+import { FOTO_MAX_BYTES, detectarFormato, dimensoesReduzidas, enviarComRepeticao, excedeMegapixels, formatarTamanho, mensagemErroFoto, mensagemTamanho, MSG_HEIC, REPETIR_ENVIO_MS, validarArquivo } from './fotos';
 
 const bytes = (...n: number[]) => new Uint8Array([...n, ...new Array(16).fill(0)]);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -81,5 +81,52 @@ describe('tamanho e mensagens', () => {
       expect(mensagemErroFoto(c, 400).length).toBeGreaterThan(20);
     }
     expect(mensagemErroFoto(undefined, 500)).toMatch(/nosso lado/);
+  });
+});
+
+describe('enviarComRepeticao (processador frio, prova L3B2)', () => {
+  type R = { ok: true } | { ok: false; erro: { tipo: string; codigo?: string } };
+  const indisponivel: R = { ok: false, erro: { tipo: 'api', codigo: 'PROCESSADOR_INDISPONIVEL' } };
+  const rodar = async (respostas: R[]) => {
+    let n = 0;
+    const esperas: number[] = [];
+    const r = await enviarComRepeticao(async () => respostas[n++] as R, async (ms) => { esperas.push(ms); });
+    return { r, envios: n, esperas };
+  };
+
+  it('repete uma vez depois de 2 s quando o processador está indisponível', async () => {
+    const { r, envios, esperas } = await rodar([indisponivel, { ok: true }]);
+    expect(r.ok).toBe(true);
+    expect(envios).toBe(2);
+    expect(esperas).toEqual([REPETIR_ENVIO_MS]);
+    expect(REPETIR_ENVIO_MS).toBe(2000);
+  });
+
+  it('não repete mais de uma vez', async () => {
+    const { r, envios } = await rodar([indisponivel, indisponivel, { ok: true }]);
+    expect(r).toEqual(indisponivel);
+    expect(envios).toBe(2);
+  });
+
+  it('vaga presa pelo 1º envio: o LIMITE_ATINGIDO da repetição não troca o aviso de "fora do ar"', async () => {
+    const { r, envios } = await rodar([indisponivel, { ok: false, erro: { tipo: 'api', codigo: 'LIMITE_ATINGIDO' } }]);
+    expect(r).toEqual(indisponivel);
+    expect(envios).toBe(2);
+  });
+
+  it('não repete sucesso, outros erros da API, falha de rede nem cancelamento', async () => {
+    for (const x of [
+      { ok: true },
+      { ok: false, erro: { tipo: 'api', codigo: 'IMAGEM_INVALIDA' } },
+      { ok: false, erro: { tipo: 'api', codigo: 'LIMITE_ATINGIDO' } },
+      { ok: false, erro: { tipo: 'api', codigo: 'INDISPONIVEL' } },
+      { ok: false, erro: { tipo: 'rede' } },
+      { ok: false, erro: { tipo: 'cancelada' } },
+    ] as R[]) {
+      const { r, envios, esperas } = await rodar([x, { ok: true }]);
+      expect(r).toEqual(x);
+      expect(envios).toBe(1);
+      expect(esperas).toEqual([]);
+    }
   });
 });

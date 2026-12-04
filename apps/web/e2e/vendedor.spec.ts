@@ -506,8 +506,19 @@ test('Anunciar: HEIC e arquivos que não são foto são recusados com orientaç�
     await foto(t.page, 'anverso-camera', PNG_PEQUENO);
     await expect(t.page.getByText(texto)).toBeVisible();
     await expect(t.page.locator('.slot__pronta')).toHaveCount(0);
+    if (codigo === 'PROCESSADOR_INDISPONIVEL') expect(t.chamadas.filter((c) => c.chave === 'POST /fotos')).toHaveLength(2); // repetiu uma vez só
     await t.page.context().close();
   }
+
+  // Processador frio (prova L3B2): o 1º envio dá 503 e o site repete sozinho uma vez, ~2 s depois; a foto fica pronta.
+  let envios = 0;
+  const frio = await abrir(390, 844, 'light', { custom: { 'POST /fotos': () => (++envios === 1 ? falha('PROCESSADOR_INDISPONIVEL') : (undefined as unknown as Resp)) } });
+  await ir(frio, '/anunciar');
+  await foto(frio.page, 'anverso-camera', PNG_PEQUENO);
+  await expect(frio.page.locator('.slot__pronta')).toHaveCount(1, { timeout: 10_000 });
+  await expect(frio.page.getByText(/fora do ar/)).toHaveCount(0);
+  expect(envios).toBe(2);
+  await frio.page.context().close();
 });
 
 test('Anunciar: campos por tipo (Moeda, Cédula, Selo, Medalha, Outros) e lote com preço por peça rotulado', async () => {

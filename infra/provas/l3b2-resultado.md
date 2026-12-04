@@ -23,6 +23,8 @@ Data: 03–04/12/2026, noite, PC RAFAEL. Projeto **descartável** `balcao-provas
 
 **Opções para decidir:** (1) **recomendado:** o site repete sozinho, uma vez, depois de cerca de 2 s quando recebe 503 do processador (a 2ª tentativa encontra a instância quente) e aceitamos com limitação; (2) o tick do agendador mantém uma instância quente (não garante); (3) plano B do plano 8: Cloudflare Images.
 
+**Decidido (Rafael, 04/12/2026): opção 1, aceita com limitação.** Feito em `apps/web/src/anunciar/fotos.ts` (`enviarComRepeticao`, ligado na fila de `Anunciar.tsx`): só o 503 `PROCESSADOR_INDISPONIVEL` é repetido, uma única vez, 2 s depois; nenhum outro erro, falha de rede ou cancelamento. Testes: 3 no vitest e 1 no e2e (1º envio 503 → foto pronta; 503 duas vezes → aviso "fora do ar" com 2 envios só). Medir de novo no L9, com a função real.
+
 ## Calibração do A20 (`node infra/provas/l3b2-calibrar.ts <pasta>`)
 Foram 116 fotos públicas de moedas e cédulas do Wikimedia Commons (em `D:\Temp`, fora do Git), com 119 pares da mesma foto e 6.670 pares de fotos diferentes. Distância de Hamming do dHash de 256 bits:
 - Mesma foto **recodificada, reduzida ou clareada**: média de 9 a 13 bits. Os 2 casos de 81 a 98 bits eram PNG transparentes; já corrigido com o fundo branco (falta medir de novo).
@@ -31,4 +33,4 @@ Foram 116 fotos públicas de moedas e cédulas do Wikimedia Commons (em `D:\Temp
 - **Não separa** com recorte, então o plano manda trocar o algoritmo antes de aceitar o A20. Próximo teste: calcular o dHash **da peça**, recortando o fundo liso (trim com tolerância) antes do hash; o experimento está em andamento.
 
 ## Falta
-Decidir a opção dos simultâneos; terminar a calibração (hash da peça) e escrever a migração do A20 (verificar ao vincular, enviar e restaurar; erro 409 próprio; contrato v8); avisar o moderador quando a mesma foto aparecer em contas diferentes.
+Terminar a calibração (hash da peça) e escrever a migração do A20 (verificar ao vincular, enviar e restaurar; erro 409 próprio; contrato v8); avisar o moderador quando a mesma foto aparecer em contas diferentes.
