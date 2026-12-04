@@ -39,7 +39,7 @@ if (modo === 'implantar') {
   // O magick.wasm (15 MB) não vai no pacote: o envio pela API recusa (413). A função baixa na partida a frio (CDN fixo na versão).
   fs.rmSync(path.join(fn, 'magick.wasm'), { force: true });
   fs.writeFileSync(path.join(DEPLOY, 'supabase', 'config.toml'),
-    `project_id = "balcao-provas"\n\n[functions.r1-foto]\nverify_jwt = false\nstatic_files = ["./functions/r1-foto/magick.wasm"]\n`);
+    `project_id = "balcao-provas"\n\n[functions.r1-foto]\nverify_jwt = false\n`);
   const segredo = fs.existsSync(ARQ_SEGREDO) ? fs.readFileSync(ARQ_SEGREDO, 'utf8').trim() : crypto.randomBytes(24).toString('hex');
   fs.writeFileSync(ARQ_SEGREDO, segredo);
   const env = path.join(DIR, 'segredo.env');
