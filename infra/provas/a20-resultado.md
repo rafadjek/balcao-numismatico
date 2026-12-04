@@ -3,7 +3,7 @@
 Data: 04/12/2026, manhã, PC PMM131859. Spec A20: "Mesma foto (pHash) do mesmo vendedor em dois anúncios não encerrados é avisada e bloqueada". Plano 8: calibrar com pares da mesma foto (recodificada ou recortada) e pares de peças diferentes; exige zero bloqueio falso e todas as mesmas fotos detectadas; se não separar, trocar o algoritmo.
 
 ## Corpus
-91 fotos públicas de moedas e cédulas do Wikimedia Commons (12 categorias; em `D:\Temp\balcao-a20\corpus`, fora do Git; 106 baixadas, 15 eram a mesma imagem em duas categorias ou falharam). O corpus tem o caso difícil: **moedas diferentes fotografadas no mesmo fundo** (série do Museu de Barcelona, 024 a 031) e a mesma moeda fotografada duas vezes (094/095, 063/064).
+106 fotos públicas de moedas e cédulas do Wikimedia Commons (12 categorias; em `D:\Temp\balcao-a20\corpus`, fora do Git). Antes das duas correções do processamento (abaixo), 15 delas (14%) eram recusadas. O corpus tem o caso difícil: **moedas diferentes fotografadas no mesmo fundo** (série do Museu de Barcelona, 024 a 031) e a mesma moeda fotografada duas vezes (094/095, 063/064).
 
 ## Experimentos (`node infra/provas/a20-calibrar.ts <pasta>`; versões anteriores do script no histórico)
 | Estratégia | Mesma foto (pior caso) | Diferentes (menor) | Resultado |
@@ -17,19 +17,20 @@ Data: 04/12/2026, manhã, PC PMM131859. Spec A20: "Mesma foto (pHash) do mesmo v
 ## Resultado final (processamento real `processarFoto`, limite 56 bits de 512)
 | Variante da mesma foto | Detectadas | Máx. | p95 |
 |---|---|---|---|
-| Recodificada (JPEG q55) | 91/91 | 14 | 8 |
-| Reduzida 50% | 91/91 | 30 | 18 |
-| Clareada +12% | 91/91 | 36 | 26 |
-| "WhatsApp" (50% + q55 + 5%) | 91/91 | 38 | 26 |
-| Recorte central 6% | 91/91 | 28 | 20 |
-| Recorte central 12% | 91/91 | 32 | 26 |
-| Recorte de 8% em dois lados / recorte livre (0–8% por lado) | 0–1 de ~77 | 150+ | — |
+| Recodificada (JPEG q55) | 106/106 | 14 | 8 |
+| Reduzida 50% | 106/106 | 30 | 16 |
+| Clareada +12% | 106/106 | 36 | 26 |
+| "WhatsApp" (50% + q55 + 5%) | 106/106 | 38 | 26 |
+| Recorte central 6% | 106/106 | 28 | 20 |
+| Recorte central 12% | 106/106 | 32 | 24 |
+| Recorte de 8% em dois lados | 0/106 | 156 | 140 |
+| Recorte livre (0–8% por lado, 3 sorteios) | 20/318 | 182 | 156 |
 
-**Pares diferentes: 4.095, zero bloqueio falso.** Os mais próximos: 090~091 (84; é a mesma foto com margens diferentes, publicada duas vezes), 094~095 (92; a mesma moeda fotografada duas vezes), 073~075 (112). Moedas diferentes no mesmo fundo: 104 ou mais. Custo: a assinatura sai da foto de 480 px (cinza de 256 px), parte pequena dos ~0,3 s de codificação.
+**Pares diferentes: 5.565, zero bloqueio falso.** Os mais próximos: 090~091 (84; é a mesma foto com margens diferentes, publicada duas vezes), 094~095 (92; a mesma moeda fotografada duas vezes), 026~027 (100; moedas diferentes no mesmo fundo). Folga: mesma foto até 38, diferentes a partir de 84; limite 56. Custo: a assinatura sai da foto de 480 px (cinza de 256 px); a etapa de codificação inteira teve mediana de 0,36 s no PC.
 
 **Limitação aceita:** recorte fora do centro (feito num editor, de propósito) não é detectado. O site não tem ferramenta de recorte; a moderação continua sendo a barreira. Igual entre contas diferentes só avisa o moderador e usa só o quadro inteiro e o SHA (pega reenvio, recompressão e redução; não pega recorte).
 
-**Defeito achado e corrigido:** JPEG com lado maior um pouco acima de 1600 px (ex.: 1690x845) saía com 1599 px e era recusado como `saida` (o `resize` mantinha a proporção arredondando para baixo). `reduzir` agora força o tamanho exato; teste novo em `packages/foto/tests/processar.test.ts`.
+**Dois defeitos antigos achados e corrigidos (recusavam foto boa como `saida`):** (1) JPEG com lado maior um pouco acima de 1600 px (ex.: 1690x845) saía com 1599 px, porque o `resize` mantinha a proporção arredondando para baixo; (2) JPEG quase quadrado entre 1600 e ~1830 px (ex.: 1766x1788) era decodificado pelo DCT em 7/8 (1546 px) e ficava abaixo de 1600. `reduzir` agora leva ao lado exato calculado pelo original. Testes novos em `packages/foto/tests/processar.test.ts`.
 
 ## Implementação
 - `packages/foto/src/assinatura.ts` (código puro) e `processar.ts`; a função `processar-foto` responde `v: 2` com `assinatura` (4.736 hexadecimais); o BFF confere versão e tamanho.
