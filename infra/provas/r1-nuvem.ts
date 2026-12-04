@@ -10,13 +10,14 @@ import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const DIR = 'D:\\Temp\\balcao-provas\\r1';
 const CORPUS = path.join(DIR, 'corpus');
 const SAIDA = path.join(DIR, 'nuvem');
 const DEPLOY = path.join(DIR, 'deploy');
 const ARQ_SEGREDO = path.join(DIR, 'segredo.txt');
-const AQUI = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
 
 const ref = process.argv[2] ?? '';
 const modo = process.argv[3] ?? 'prova';
@@ -35,7 +36,8 @@ if (modo === 'implantar') {
   fs.mkdirSync(fn, { recursive: true });
   for (const a of ['index.ts', 'deno.json']) fs.copyFileSync(path.join(AQUI, 'r1-funcao', a), path.join(fn, a));
   fs.copyFileSync(path.join(AQUI, 'r1-processar.ts'), path.join(fn, 'r1-processar.ts'));
-  fs.copyFileSync(path.join(DIR, 'node_modules', '@imagemagick', 'magick-wasm', 'dist', 'x86', 'magick.wasm'), path.join(fn, 'magick.wasm'));
+  // O magick.wasm (15 MB) não vai no pacote: o envio pela API recusa (413). A função baixa na partida a frio (CDN fixo na versão).
+  fs.rmSync(path.join(fn, 'magick.wasm'), { force: true });
   fs.writeFileSync(path.join(DEPLOY, 'supabase', 'config.toml'),
     `project_id = "balcao-provas"\n\n[functions.r1-foto]\nverify_jwt = false\nstatic_files = ["./functions/r1-foto/magick.wasm"]\n`);
   const segredo = fs.existsSync(ARQ_SEGREDO) ? fs.readFileSync(ARQ_SEGREDO, 'utf8').trim() : crypto.randomBytes(24).toString('hex');
