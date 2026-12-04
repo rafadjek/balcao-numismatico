@@ -510,6 +510,19 @@ test('Anunciar: HEIC e arquivos que não são foto são recusados com orientaç�
     await t.page.context().close();
   }
 
+  // LIMITE_ATINGIDO: vaga de envio simultâneo (espera curta) x limite de 24 h (mostra quando volta).
+  const iso = (ms: number) => new Date(Date.now() + ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  for (const [espera, texto, proibido] of [[45_000, /sendo preparadas agora\. Tente de novo em 1 minuto/, /Limite/], [10 * 3_600_000, /Limite de fotos atingido\. Volte a enviar a partir de \d{2}\/\d{2} às \d{2}:\d{2}\./, /preparadas agora/]] as const) {
+    const t = await abrir(390, 844, 'light', { custom: { 'POST /fotos': falha('LIMITE_ATINGIDO', { tentar_em: iso(espera) }) } });
+    await ir(t, '/anunciar');
+    await foto(t.page, 'anverso-camera', PNG_PEQUENO);
+    await expect(t.page.getByText(texto)).toBeVisible();
+    await expect(t.page.getByText(proibido)).toHaveCount(0);
+    expect(t.chamadas.filter((c) => c.chave === 'POST /fotos')).toHaveLength(1); // limite não é repetido
+    await t.page.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-limite-${espera < 60_000 ? 'simultaneo' : 'dia'}-390.png`, fullPage: true });
+    await t.page.context().close();
+  }
+
   // Processador frio (prova L3B2): o 1º envio dá 503 e o site repete sozinho uma vez, ~2 s depois; a foto fica pronta.
   let envios = 0;
   const frio = await abrir(390, 844, 'light', { custom: { 'POST /fotos': () => (++envios === 1 ? falha('PROCESSADOR_INDISPONIVEL') : (undefined as unknown as Resp)) } });

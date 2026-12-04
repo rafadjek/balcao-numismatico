@@ -255,7 +255,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
     }
     const e = r.erro;
     if (e.tipo === 'cancelada') return;
-    atualizarFoto(chave, { estado: 'erro', url: undefined, erro: e.tipo === 'api' ? mensagemErroFoto(e.codigo, e.status) : e.mensagem });
+    atualizarFoto(chave, { estado: 'erro', url: undefined, erro: e.tipo === 'api' ? mensagemErroFoto(e.codigo, e.status, e.tentarEm) : e.mensagem });
   }
 
   /* ---------- Navegação ---------- */

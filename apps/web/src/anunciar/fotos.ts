@@ -3,6 +3,7 @@
  * e confere tudo de novo (tipo pelo conteúdo, tamanho, megapixels, metadados).
  * Este arquivo só tem lógica pura (testada no vitest); o desenho no canvas fica em reduzir.ts.
  */
+import { formatarDataHora } from '@balcao/shared/formatos';
 
 export const FOTO_MAX_BYTES = 8 * 1024 * 1024;
 export const LADO_MAX = 1600;
@@ -92,8 +93,14 @@ export async function enviarComRepeticao<R extends EnvioFoto>(enviar: () => Prom
   return !r2.ok && r2.erro.tipo === 'api' && r2.erro.codigo === 'LIMITE_ATINGIDO' ? r : r2;
 }
 
-/** Texto do erro de envio da foto, por código do contrato (a decisão vem do código, não da mensagem). */
-export function mensagemErroFoto(codigo: string | undefined, status: number): string {
+/** Espera curta: só pode ser a vaga de envio simultâneo (reserva de 60 s), não o limite de 24 h. */
+export const ESPERA_CURTA_MS = 120_000;
+
+/**
+ * Texto do erro de envio da foto, por código do contrato (a decisão vem do código, não da mensagem).
+ * LIMITE_ATINGIDO cobre o limite de 24 h e o de envios simultâneos; o `tentarEm` separa os dois.
+ */
+export function mensagemErroFoto(codigo: string | undefined, status: number, tentarEm?: string, agora: number = Date.now()): string {
   switch (codigo) {
     case 'CORPO_GRANDE':
       return 'O servidor recusou a foto por ser grande demais (limite de 8 MB). Tire a foto de novo ou reduza o tamanho.';
@@ -105,8 +112,13 @@ export function mensagemErroFoto(codigo: string | undefined, status: number): st
       return 'O espaço para fotos do Balcão está cheio por agora. Seus campos continuam aqui; tente de novo mais tarde.';
     case 'PROCESSADOR_INDISPONIVEL':
       return 'O serviço que prepara as fotos está fora do ar agora. Seus campos continuam aqui; tente de novo em alguns minutos.';
-    case 'LIMITE_ATINGIDO':
-      return 'Você chegou ao limite de fotos por hoje. Volta amanhã.';
+    case 'LIMITE_ATINGIDO': {
+      const quando = tentarEm ? new Date(tentarEm).getTime() : Number.NaN;
+      if (Number.isNaN(quando)) return 'Limite de envio de fotos atingido. Tente de novo mais tarde.';
+      if (quando - agora <= ESPERA_CURTA_MS) return 'Muitas fotos sendo preparadas agora. Tente de novo em 1 minuto.';
+      const [dia, hora] = formatarDataHora(quando).split(' ');
+      return `Limite de fotos atingido. Volte a enviar a partir de ${dia?.slice(0, 5)} às ${hora}.`;
+    }
     case 'CONTENT_LENGTH_OBRIGATORIO':
       return 'Não deu para enviar esta foto. Tire a foto de novo.';
     default:
