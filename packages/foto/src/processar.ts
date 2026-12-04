@@ -128,7 +128,11 @@ function reduzir(img: IMagickImage, lado: number): void {
   const [l, a] = caber(img.width, img.height, lado);
   if (l === img.width && a === img.height) return;
   if (img.width > l * 2) img.sample(l * 2, a * 2);
-  img.resize(l, a, FilterType.Triangle);
+  // Tamanho exato: `resize(l, a)` mantém a proporção arredondando para baixo e saía 1599 px (ex.: JPEG 1690x845),
+  // o que a conferência da saída recusava como 'saida' (achado na calibração do A20, 04/12/2026).
+  const g = new MagickGeometry(l, a);
+  g.ignoreAspectRatio = true;
+  img.resize(g, FilterType.Triangle);
 }
 
 /** Codifica em WebP reduzindo a qualidade até caber no teto (a meta é só medida). */

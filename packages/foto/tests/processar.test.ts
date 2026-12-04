@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ImageMagick, MagickFormat } from '@imagemagick/magick-wasm';
+import { ImageMagick, MagickFormat, MagickGeometry } from '@imagemagick/magick-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ASSINATURA_HEX, distanciaAssinaturas, LIMITE_FOTO_REPETIDA } from '../src/assinatura.ts';
 import { caber, iniciarMagick, lerCabecalho, processarFoto, webpLimpo, type FotoProcessada } from '../src/processar.ts';
@@ -85,6 +85,18 @@ describe('recusas antes de decodificar', () => {
   });
   it('WebP é reconhecido no cabeçalho e recusado como formato', () => {
     expect(lerCabecalho(ler('webp.webp'))).toMatchObject({ formato: 'webp' });
+  });
+  it('JPEG um pouco maior que 1600 px (1690x845) sai com 1600 px, sem recusa por arredondamento', async () => {
+    const b = ImageMagick.read(ler('jpeg-2400.jpg'), (img) => {
+      const g = new MagickGeometry(1690, 845);
+      g.ignoreAspectRatio = true;
+      img.resize(g);
+      return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+    });
+    expect(lerCabecalho(b)).toMatchObject({ largura: 1690 });
+    const r = await processarFoto(b);
+    expect(r.ok, JSON.stringify(r.ok ? {} : r)).toBe(true);
+    expect((r as FotoProcessada).largura).toBe(1600);
   });
   it('a mesma foto dá a mesma assinatura e o mesmo SHA; outra foto dá outro SHA', async () => {
     const a = (await processarFoto(ler('jpeg-gps.jpg'))) as FotoProcessada;
