@@ -44,7 +44,7 @@ let A: Conta; let B: Conta; let S: Conta;
 beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco); m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200']);
   const l = await abrirLogins(adm, banco, 'service_role', 12); bff = l.clientes; fecharBff = l.fechar;
   A = await mkConta('ativa', 'SP', 'Vendedora A'); B = await mkConta('ativa', 'RJ', 'Vendedor B'); S = await mkConta('suspensa', 'MG', 'Conta Suspensa');
 });
@@ -203,7 +203,7 @@ describe('mídia, DELETE de foto, limpeza e idempotência', () => {
     expect((await R('fotos_apagar_concluir', null, { id: v })).corpo.removida).toBe(false);           // em uso: nunca
     expect((await R('fotos_apagar_concluir', null, { id: p })).corpo.removida).toBe(true);
     expect(await q(`SELECT 1 FROM balcao.foto WHERE id = $1`, [p])).toHaveLength(0);
-    // vencidas: órfã de 25 h, substituída de 8 dias, reserva de 2 h
+    // vencidas: órfã de 25 h, substituída de 8 dias, reserva vencida há 2 h e criada há 25 h (antes de 24 h ela conta no limite diário: 0200)
     const [o, s] = await FOTOS(dono) as [string, string];
     await adm.query(`UPDATE balcao.foto SET criada_em = now() - interval '25 hours' WHERE id = $1`, [o]);
     await adm.query(`UPDATE balcao.foto SET estado = 'substituida', anuncio_id = $2 WHERE id = $1`, [s, a.id]);
@@ -213,6 +213,9 @@ describe('mídia, DELETE de foto, limpeza e idempotência', () => {
     expect(await q(`SELECT anuncio_id FROM balcao.foto WHERE id = $1`, [s])).toEqual([{ anuncio_id: null }]);
     const r2 = (await R('foto_reservar', outro.hash)).corpo.foto_id as string;
     await adm.query(`UPDATE balcao.foto SET reservado_ate = now() - interval '2 hours' WHERE id = $1`, [r2]);
+    expect((await R('fotos_apagar_listar', null, {})).corpo.ids).not.toContain(r2);
+    expect((await R('fotos_apagar_concluir', null, { id: r2 })).corpo.removida).toBe(false);
+    await adm.query(`UPDATE balcao.foto SET criada_em = now() - interval '25 hours' WHERE id = $1`, [r2]);
     expect((await R('fotos_apagar_listar', null, {})).corpo.ids).toContain(r2);
     expect((await R('fotos_apagar_listar', null, { limite: 0 })).status).toBe(400);
   });

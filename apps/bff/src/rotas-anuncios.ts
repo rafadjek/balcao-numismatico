@@ -236,7 +236,11 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
       if (errado === 'grande') throw new ErroApi('CORPO_GRANDE', 'Corpo acima do limite permitido.');
       throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
     }
-    if (p.tipo === 'invalida') throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string); // a reserva fica (conta no limite diário)
+    if (p.tipo === 'invalida') {
+      // a vaga de processamento sai na hora; a linha fica e conta no limite diário (0200)
+      try { await d.banco.chamar('foto_recusar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ }
+      throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
+    }
     if (p.tipo === 'indisponivel') { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
     const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
     const gravou = (await d.armazenamento.gravar(chaves[0] as string, p.w1600)) && (await d.armazenamento.gravar(chaves[1] as string, p.w480));

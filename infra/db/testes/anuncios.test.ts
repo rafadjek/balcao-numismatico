@@ -75,7 +75,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200']);
   const l = await abrirLogins(adm, banco, 'service_role', 40);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -545,6 +545,32 @@ describe('limites (A19), conta, campos de domínio e fotos', () => {
     expect((await R('foto_reservar', c3.hash, {})).status).toBe(429);          // limite por dia
     await adm.query(`UPDATE balcao.foto SET criada_em = now() - interval '25 hours' WHERE dono_id = $1`, [c3.id]);
     expect((await R('foto_reservar', c3.hash, {})).status).toBe(201);
+    await cfg('foto_limite_dia', 60);
+  });
+
+  it('foto recusada (0200): libera na hora a vaga da conta e a global, segue no limite diário; alheia 404 com registro; concluída 409', async () => {
+    const cs = await Promise.all([mkConta(), mkConta(), mkConta(), mkConta()]);
+    await adm.query(`UPDATE balcao.foto SET reservado_ate = now() - interval '1 second' WHERE estado = 'reservada'`);
+    const ids: string[] = [];
+    for (const c of cs.slice(0, 3)) { const r = await R('foto_reservar', c.hash, {}); expect(r.status).toBe(201); ids.push(r.corpo.foto_id as string); }
+    expect((await R('foto_reservar', cs[3]!.hash, {})).status).toBe(429);       // 3 vagas globais ocupadas
+    const neg = await n(`SELECT count(*) AS n FROM balcao.evento_seguranca WHERE acao = 'foto_recusar'`);
+    expect((await R('foto_recusar', cs[3]!.hash, { id: ids[0] })).status).toBe(404);                // alheia
+    expect(await n(`SELECT count(*) AS n FROM balcao.evento_seguranca WHERE acao = 'foto_recusar'`)).toBe(neg + 1);
+    expect((await R('foto_recusar', null, { id: ids[0] })).status).toBe(401);
+    expect((await R('foto_recusar', cs[0]!.hash, { id: ids[0], x: 1 })).status).toBe(400);
+    for (let i = 0; i < 3; i++) expect((await R('foto_recusar', cs[i]!.hash, { id: ids[i] })).corpo).toMatchObject({ estado: 'recusada' });
+    expect((await R('foto_recusar', cs[0]!.hash, { id: ids[0] })).status).toBe(200);                 // repetir: mesmo resultado
+    expect((await R('foto_reservar', cs[3]!.hash, {})).status).toBe(201);       // vaga global de volta
+    const r0 = await R('foto_reservar', cs[0]!.hash, {});
+    expect(r0.status).toBe(201);                                                 // vaga da conta de volta
+    expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE id = ANY($1::uuid[])`, [ids])).toBe(3);   // linhas ficam (limite diário)
+    const hex = (): string => crypto.randomBytes(32).toString('hex');
+    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: ids[0], bytes: 1, largura: 1, altura: 1, sha256: hex(), phash: hex() })).status).toBe(409);
+    expect((await R('foto_concluir', cs[0]!.hash, { foto_id: r0.corpo.foto_id, bytes: 1, largura: 1, altura: 1, sha256: hex(), phash: hex() })).status).toBe(201);
+    expect((await R('foto_recusar', cs[0]!.hash, { id: r0.corpo.foto_id })).status).toBe(409);       // já concluída
+    await cfg('foto_limite_dia', 2);
+    expect((await R('foto_reservar', cs[0]!.hash, {})).status).toBe(429);       // recusada + concluída = 2 no dia
     await cfg('foto_limite_dia', 60);
   });
 });
