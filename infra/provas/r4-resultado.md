@@ -38,3 +38,16 @@ Todas as respostas tiveram `outcome: ok`, inclusive as de 81 ms: o Cloudflare n�
 
 ## Resultado
 **R4 REPROVADA no envio de 8 MiB (CPU); aprovada em busca, detalhe, foto, visibilidade, falha fechada, 404 real, link vencido/adulterado e foto removida; cache parcial (por instância).** Próximo passo: arquiteto ajusta o envio para o repasse em fluxo (plano B de D1) e a prova do envio é repetida junto com a R1 (função de fotos real).
+
+## Repetição do envio (03/12/2026, ~23h30, PC RAFAEL): REPROVADA de novo
+Mesmo script (`r4-pages.ts`), agora com o envio em fluxo (plano B de D1) e a 0200 aplicada no `balcao-provas`. Projeto Pages apagado no fim, com os 17 envios de teste. Resultado bruto: `D:\Temp\balcao-provas\r4\r4-resultado-5fdcfcd3.json` (137 eventos do tail, todos com CPU).
+
+| Item | Medido (CPU) | |
+|---|---|---|
+| Envio de 8 MiB pelo BFF (fluxo) | p50 **178**, p99 **220 ms** (12) | **reprova** (pior que os 55–81 ms de antes) |
+| Repasse nativo sem ler (`request.body` direto ao destino) | p50 1, p99 1 ms (5) | passa |
+| Envio sem sessão (401, sem ler o corpo) | p99 6 ms (4) | passa |
+| Busca / detalhe / foto (`/midia`) | p99 5 / 6 / 13 ms | busca e detalhe passam; foto com 1 pico de 13 ms (partida a frio) |
+| Visibilidade (`midia_conferir`) | p95 76 ms | passa |
+
+**Causa provável (hipótese, a medir):** `limitarFluxo` (`apps/bff/src/protecoes.ts:90`) conta os bytes num `TransformStream` em JavaScript; cada pedaço dos 8 MiB passa por JS (e de novo no `pipeTo` do processador para o `FixedLengthStream`). O repasse puro, sem JS no meio, custa 1 ms. **Correção a testar:** no Worker, usar o `FixedLengthStream` nativo (o runtime já não entrega mais que o Content-Length) em vez do TransformStream JS, e entregar ao processador o fluxo nativo sem `pipeTo` em JS; repetir a R4 do envio.
