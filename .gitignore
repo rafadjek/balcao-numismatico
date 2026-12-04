@@ -23,3 +23,21 @@ supabase-ca.crt
 
 # cache do Supabase CLI (guarda a ref do projeto)
 supabase/.temp/
+
+# Arquivos pesados (ficam no Google Drive, nao no Git)
+*.stl
+*.3mf
+*.gcode
+*.obj
+*.step
+*.stp
+*.skp
+*.skb
+*.f3d
+*.blend
+*.npz
+*.rnx
+*.obs
+*.pdf
+*.zip
+*.7z
