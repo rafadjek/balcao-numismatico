@@ -377,6 +377,22 @@ test('VERSAO_ALTERADA: recarrega o caso e a nova decisão usa a versão nova', a
   await s.page.context().close();
 });
 
+test('releitura sem mudar a versão: o aviso aparece uma vez só, também depois de recarregar', async () => {
+  const s = await abrir(1280, 900, 'light', { erros: { [DECISAO_ANUNCIO]: 'TRANSICAO_INVALIDA' } });
+  await ir(s, '/moderacao');
+  await abrirCaso(s.page, /\(1\)/);
+  await marcarTudo(s.page);
+  const leiturasAntes = s.chamadas.length;
+  await s.page.getByRole('button', { name: 'Aprovar' }).click();
+  const texto = s.page.getByText('O estado do anúncio mudou e esta ação não vale mais.');
+  await expect(texto).toHaveCount(1);
+  await expect.poll(() => s.chamadas.slice(leiturasAntes).some((c) => c.chave === 'GET /moderacao/anuncios/:id')).toBe(true); // recarregou o caso
+  await s.page.waitForLoadState('networkidle');
+  await expect(texto).toHaveCount(1);
+  await expect(s.page.getByRole('region', { name: 'Caso aberto' }).getByText('O estado do anúncio mudou')).toHaveCount(0);
+  await s.page.context().close();
+});
+
 test('caso próprio: o moderador não aprova nem recusa o próprio anúncio', async () => {
   const s = await abrir(1280, 900, 'light');
   await ir(s, '/moderacao');

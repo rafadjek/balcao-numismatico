@@ -78,6 +78,16 @@ describe('apiClient', () => {
     expect(!r.ok && r.erro.tipo === 'api' && r.erro.status === 429 && r.erro.tentarEm === quando).toBe(true);
   });
 
+  it('429 com Retry-After em segundos vira retryAfterS; valor estranho é ignorado', async () => {
+    const com = (v: string) => { const resp = erro('LIMITE_ATINGIDO', 429, { tentar_em: '2026-12-01T15:00:00Z' }); resp.headers.set('retry-after', v); return resp; };
+    fetchSim.mockResolvedValueOnce(com('45'));
+    const r = await chamar('POST /auth/recuperar', { corpo: { email: 'a@b.com' } });
+    expect(!r.ok && r.erro.tipo === 'api' ? r.erro.retryAfterS : 'x').toBe(45);
+    fetchSim.mockResolvedValueOnce(com('Wed, 21 Oct 2026 07:28:00 GMT'));
+    const r2 = await chamar('POST /auth/recuperar', { corpo: { email: 'a@b.com' } });
+    expect(!r2.ok && r2.erro.tipo === 'api' ? r2.erro.retryAfterS : 'x').toBeUndefined();
+  });
+
   it('503 mantém o código para a tela decidir', async () => {
     fetchSim.mockResolvedValueOnce(erro('EMAIL_INDISPONIVEL', 503));
     const r = await chamar('POST /auth/cadastro', {

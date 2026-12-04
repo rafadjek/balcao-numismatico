@@ -93,14 +93,19 @@ export async function enviarComRepeticao<R extends EnvioFoto>(enviar: () => Prom
   return !r2.ok && r2.erro.tipo === 'api' && r2.erro.codigo === 'LIMITE_ATINGIDO' ? r : r2;
 }
 
-/** Espera curta: só pode ser a vaga de envio simultâneo (reserva de 60 s), não o limite de 24 h. */
+/**
+ * Espera curta = vaga de envio simultâneo (`foto_reserva_s`, 60 s por padrão), não o limite de 24 h.
+ * Presume a reserva padrão: com `foto_reserva_s` acima de 120 s, o simultâneo aparece como limite com horário
+ * (correção definitiva: o banco dizer o motivo no 429).
+ */
 export const ESPERA_CURTA_MS = 120_000;
 
 /**
  * Texto do erro de envio da foto, por código do contrato (a decisão vem do código, não da mensagem).
- * LIMITE_ATINGIDO cobre o limite de 24 h e o de envios simultâneos; o `tentarEm` separa os dois.
+ * LIMITE_ATINGIDO cobre o limite de 24 h e o de envios simultâneos: a espera separa os dois. Ela vem do
+ * `Retry-After` (relógio do servidor) e, sem ele, de `tentarEm` menos o relógio do aparelho.
  */
-export function mensagemErroFoto(codigo: string | undefined, status: number, tentarEm?: string, agora: number = Date.now()): string {
+export function mensagemErroFoto(codigo: string | undefined, status: number, limite: { tentarEm?: string; retryAfterS?: number } = {}, agora: number = Date.now()): string {
   switch (codigo) {
     case 'CORPO_GRANDE':
       return 'O servidor recusou a foto por ser grande demais (limite de 8 MB). Tire a foto de novo ou reduza o tamanho.';
@@ -113,9 +118,10 @@ export function mensagemErroFoto(codigo: string | undefined, status: number, ten
     case 'PROCESSADOR_INDISPONIVEL':
       return 'O serviço que prepara as fotos está fora do ar agora. Seus campos continuam aqui; tente de novo em alguns minutos.';
     case 'LIMITE_ATINGIDO': {
-      const quando = tentarEm ? new Date(tentarEm).getTime() : Number.NaN;
-      if (Number.isNaN(quando)) return 'Limite de envio de fotos atingido. Tente de novo mais tarde.';
-      if (quando - agora <= ESPERA_CURTA_MS) return 'Muitas fotos sendo preparadas agora. Tente de novo em 1 minuto.';
+      const quando = limite.tentarEm ? new Date(limite.tentarEm).getTime() : Number.NaN;
+      const espera = limite.retryAfterS !== undefined ? limite.retryAfterS * 1000 : quando - agora;
+      if (Number.isNaN(quando)) return espera <= ESPERA_CURTA_MS ? 'Muitas fotos sendo preparadas agora. Tente de novo em 1 minuto.' : 'Limite de envio de fotos atingido. Tente de novo mais tarde.';
+      if (espera <= ESPERA_CURTA_MS) return 'Muitas fotos sendo preparadas agora. Tente de novo em 1 minuto.';
       const [dia, hora] = formatarDataHora(quando).split(' ');
       return `Limite de fotos atingido. Volte a enviar a partir de ${dia?.slice(0, 5)} às ${hora}.`;
     }

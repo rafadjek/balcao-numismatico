@@ -84,13 +84,17 @@ describe('tamanho e mensagens', () => {
   });
   it('limite: envio simultâneo (espera curta) não fala em "por hoje"; limite de 24 h mostra quando volta', () => {
     const agora = Date.parse('2026-12-04T13:00:00Z');
-    const curta = mensagemErroFoto('LIMITE_ATINGIDO', 429, '2026-12-04T13:00:45Z', agora);
+    const curta = mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: '2026-12-04T13:00:45Z' }, agora);
     expect(curta).toMatch(/sendo preparadas agora/);
     expect(curta).not.toMatch(/hoje|[Ll]imite/);
-    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, '2026-12-04T13:02:00Z', agora)).toMatch(/sendo preparadas agora/);
-    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, '2026-12-05T09:30:00Z', agora)).toBe('Limite de fotos atingido. Volte a enviar a partir de 05/12 às 06:30.');
-    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, undefined, agora)).toBe('Limite de envio de fotos atingido. Tente de novo mais tarde.');
-    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, 'lixo', agora)).toBe('Limite de envio de fotos atingido. Tente de novo mais tarde.');
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: '2026-12-04T13:02:00Z' }, agora)).toMatch(/sendo preparadas agora/);
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: '2026-12-05T09:30:00Z' }, agora)).toBe('Limite de fotos atingido. Volte a enviar a partir de 05/12 às 06:30.');
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, {}, agora)).toBe('Limite de envio de fotos atingido. Tente de novo mais tarde.');
+    // Retry-After manda (relógio do servidor): aparelho atrasado ou adiantado não troca o caso
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: '2026-12-04T13:00:45Z', retryAfterS: 45 }, agora + 3_600_000)).toMatch(/sendo preparadas agora/);
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: '2026-12-05T09:30:00Z', retryAfterS: 73_800 }, Date.parse('2026-12-05T09:29:00Z'))).toMatch(/a partir de 05\/12 às 06:30/);
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { retryAfterS: 30 }, agora)).toMatch(/sendo preparadas agora/);
+    expect(mensagemErroFoto('LIMITE_ATINGIDO', 429, { tentarEm: 'lixo' }, agora)).toBe('Limite de envio de fotos atingido. Tente de novo mais tarde.');
   });
 });
 

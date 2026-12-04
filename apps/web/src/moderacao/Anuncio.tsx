@@ -54,9 +54,11 @@ export function CasoAnuncio({ d, eu, aoDecidir, aoConflito, aoRecarregar }: Prop
     if (!r.ok) {
       if (r.erro.tipo === 'cancelada') return;
       const res = resultadoDe(r.erro);
+      // Releitura: o aviso fica só no topo da página (a falha local duplicava o texto até o caso remontar,
+      // e para sempre quando a versão não mudava).
+      if (res.texto?.recarregar) return aoRecarregar(res.texto.mensagem);
       setFalha(res.falha);
       if (res.texto?.fila) aoConflito(true);
-      else if (res.texto?.recarregar) aoRecarregar(res.texto.mensagem);
       return;
     }
     aoDecidir(ok);

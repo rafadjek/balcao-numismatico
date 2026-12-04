@@ -17,9 +17,15 @@ import type { z } from 'zod';
 
 export type DadosSessao = z.infer<typeof Sessao>;
 
+/** `Retry-After` em segundos (o BFF manda junto do 429/503 com espera): conta no relógio do servidor, não no do aparelho. */
+function retryAfter(resp: Response): { retryAfterS?: number } {
+  const v = resp.headers.get('retry-after');
+  return v && /^\d+$/.test(v.trim()) ? { retryAfterS: Number(v.trim()) } : {};
+}
+
 export type ErroApi =
   /** A API respondeu com o envelope de erro da seção 10. O texto a mostrar vem de `erro.mensagem`; a decisão, de `erro.codigo`. */
-  | { tipo: 'api'; status: number; codigo: CodigoErro; mensagem: string; campos?: Record<string, string>; tentarEm?: string; requisicaoId: string }
+  | { tipo: 'api'; status: number; codigo: CodigoErro; mensagem: string; campos?: Record<string, string>; tentarEm?: string; retryAfterS?: number; requisicaoId: string }
   /** Falha antes de enviar: o que foi digitado não passa no contrato. Nada saiu do navegador. */
   | { tipo: 'validacao'; mensagem: string; campos: Record<string, string> }
   | { tipo: 'rede'; mensagem: string }
@@ -142,7 +148,7 @@ async function tratar<T>(rota: Rota, opc: Interno, resp: Response): Promise<Resp
   const env = EnvelopeErro.safeParse(await lerJson(resp));
   if (!env.success) return { ok: false, erro: { tipo: 'resposta_invalida', status: resp.status, mensagem: 'O servidor não conseguiu responder agora. Tente de novo em instantes.' } };
   const e: EnvelopeErroT = env.data;
-  const erro: ErroApi = { tipo: 'api', status: resp.status, codigo: e.erro.codigo, mensagem: e.erro.mensagem, campos: e.erro.campos, tentarEm: e.erro.tentar_em, requisicaoId: e.requisicao_id };
+  const erro: ErroApi = { tipo: 'api', status: resp.status, codigo: e.erro.codigo, mensagem: e.erro.mensagem, campos: e.erro.campos, tentarEm: e.erro.tentar_em, ...retryAfter(resp), requisicaoId: e.requisicao_id };
 
   /* 401: atualiza a sessão uma vez. Só GET é repetido; POST/PUT/PATCH/DELETE nunca (podem ter tido efeito). */
   if (resp.status === 401 && !opc.jaAtualizouSessao && rota.id !== 'GET /sessao') {
