@@ -17,7 +17,7 @@ export const politicaDe = (caminho: string) =>
   ehFoto(caminho) ? { limite: LIMITE_FOTO, tipo: IMAGEM_OK, json: false } : { limite: LIMITE_PADRAO, tipo: JSON_OK, json: true };
 
 /** Ordem: Origin exata, Content-Length (411), tamanho (413), tipo (415), leitura limitada (413), JSON (400). */
-export async function protecoesDeEscrita(c: Contexto): Promise<void> {
+export async function protecoesDeEscrita(c: Contexto, limitar: LimitadorFluxo = limitarFluxo): Promise<void> {
   const metodo = c.req.method.toUpperCase();
   if (METODOS_SEGUROS.has(metodo)) return;
   const caminho = c.req.path;
@@ -49,7 +49,7 @@ export async function protecoesDeEscrita(c: Contexto): Promise<void> {
   if (ehFoto(caminho)) {
     const corpo = c.req.raw.body;
     if (!corpo) throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
-    c.set('corpoFluxo', limitarFluxo(corpo, declarado));
+    c.set('corpoFluxo', limitar(corpo, declarado));
     return;
   }
 
@@ -86,7 +86,13 @@ export async function protecoesDeEscrita(c: Contexto): Promise<void> {
   }
 }
 
-/** Fixa o tamanho do fluxo: corta (erro) ao passar do declarado e acusa se terminar antes. Sem copiar bytes. */
+export type LimitadorFluxo = (origem: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number) => CorpoFluxo;
+
+/**
+ * Fixa o tamanho do fluxo em JS: corta (erro) ao passar do declarado e acusa se terminar antes. Sem copiar bytes, mas cada
+ * pedaço passa por JS: no Worker isso custou 178–220 ms de CPU com 8 MiB (R4, 03/12). Lá entra o limitador nativo
+ * (worker-montar.ts); este fica para o Node e os testes.
+ */
 export function limitarFluxo(origem: ReadableStream<Uint8Array<ArrayBuffer>>, tamanho: number): CorpoFluxo {
   let total = 0;
   let falha: 'grande' | 'curto' | null = null;

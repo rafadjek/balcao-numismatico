@@ -41,29 +41,23 @@ const aleatorio = (n: number): Uint8Array<ArrayBuffer> => {
   for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536)));
   return b;
 };
+// Bytes fixos: o processador real devolve os WebP prontos; sortear 220 KB aqui era CPU só da prova (repetição de 04/12).
 const webp = (n: number): Uint8Array<ArrayBuffer> => {
-  const b = aleatorio(n);
+  const b = new Uint8Array(n);
   b.set([0x52, 0x49, 0x46, 0x46], 0); b.set([0x57, 0x45, 0x42, 0x50], 8);
   return b;
 };
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
-/** Só existe no runtime dos Workers: fluxo com tamanho fixo (manda Content-Length e erra se vier diferente). */
-declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
-  constructor(tamanho: number);
-}
-
 function processadorProva(url: string, chave: string): ProcessadorPort {
   return {
     async processar(corpo, tamanho, fotoId) {
-      // Plano B de D1: o corpo segue em fluxo, com tamanho fixo (FixedLengthStream), sem ser lido em JS.
+      // Plano B de D1: o corpo já chega com tamanho fixo nativo (limitarFluxoNativo, worker-montar.ts) e vai direto, sem JS no meio.
       const inicio = Date.now();
       try {
-        const fixo = new FixedLengthStream(tamanho);
-        corpo.pipeTo(fixo.writable).catch(() => undefined);
         const r = await fetch(`${url}/storage/v1/object/fotos/r4-entrada/${fotoId}.bin`, {
           method: 'POST', headers: { apikey: chave, authorization: `Bearer ${chave}`, 'content-type': 'application/octet-stream', 'x-upsert': 'true' },
-          body: fixo.readable, signal: AbortSignal.timeout(20000)
+          body: corpo, signal: AbortSignal.timeout(20000)
         });
         await r.body?.cancel().catch(() => undefined);
         log({ proc: 'envio', ms: Date.now() - inicio, http: r.status, bytes: tamanho });

@@ -10,10 +10,25 @@ import { criarAuthSupabase } from './auth-supabase.ts';
 import { criarBancoRest } from './banco-rest.ts';
 import type { Env } from './config.ts';
 import type { Banco } from './portas.ts';
+import type { LimitadorFluxo } from './protecoes.ts';
 
 type Ativos = { fetch: (r: Request) => Promise<Response> };
 const texto = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 const URL_SUPABASE = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
+
+/** Só existe no runtime dos Workers: fluxo nativo de tamanho fixo (dá Content-Length ao fetch e erra se o tamanho diferir). */
+declare const FixedLengthStream: (new (tamanho: number) => TransformStream<Uint8Array, Uint8Array>) | undefined;
+
+/**
+ * Limitador nativo da foto (prova R4): o corpo do pedido e o FixedLengthStream são fluxos internos do runtime, então o
+ * pipeThrough corre fora do JS (o limitador em JS custou 178–220 ms de CPU com 8 MiB; o repasse nativo, 1 ms). O runtime
+ * já não entrega mais bytes que o Content-Length; se vierem menos, o fluxo erra, o repasse falha e a rota devolve 503
+ * liberando a reserva. Por isso `falha` é sempre null aqui: o processador confere o tamanho real de qualquer forma.
+ */
+export const limitarFluxoNativo: LimitadorFluxo | undefined =
+  typeof FixedLengthStream === 'function'
+    ? (origem, tamanho) => ({ fluxo: origem.pipeThrough(new FixedLengthStream(tamanho)) as ReadableStream<Uint8Array<ArrayBuffer>>, tamanho, falha: () => null })
+    : undefined;
 
 const bancoFechado: Banco = { chamar: () => Promise.reject(new Error('banco não configurado')) };
 
@@ -40,7 +55,8 @@ export function opcoesReais(env: Env): Omit<OpcoesApp, 'ipConfiavel'> {
     banco: ok ? criarBancoRest({ url, chaveSecreta: chave }) : bancoFechado,
     ...(ok ? { armazenamento: criarArmazenamentoSupabase({ url, chaveSecreta: chave }) } : {}),
     ...(ok ? { auth: criarAuthSupabase({ url, chaveSecreta: chave, ...(texto(env.SITE_ORIGIN) ? { site: texto(env.SITE_ORIGIN) as string } : {}) }) } : {}),
-    modeloHtml: modeloDe(env)
+    modeloHtml: modeloDe(env),
+    ...(limitarFluxoNativo ? { limitarFluxo: limitarFluxoNativo } : {})
   };
 }
 

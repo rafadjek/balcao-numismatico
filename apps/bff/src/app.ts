@@ -9,7 +9,7 @@ import { lerConfig, type Config, type Env } from './config.ts';
 import { ErroApi, respostaErro } from './erros.ts';
 import { criarNoncesNoBanco, verificarAssinatura } from './interno.ts';
 import { executarTick } from './tick.ts';
-import { protecoesDeEscrita } from './protecoes.ts';
+import { protecoesDeEscrita, type LimitadorFluxo } from './protecoes.ts';
 import { corpoValidado } from './validar.ts';
 import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
 import { ipHmac } from './ip.ts';
@@ -34,6 +34,8 @@ export interface OpcoesApp {
   /** Anúncios (L3B1b): processador e Storage entram por portas (simulados até o L3B2). */
   processador?: ProcessadorPort;
   armazenamento?: ArmazenamentoPort;
+  /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
+  limitarFluxo?: LimitadorFluxo;
   /** index.html da SPA (para o HTML de /anuncio/:codigo). */
   modeloHtml?: () => Promise<string | null>;
   buscaPorMinuto?: number;
@@ -83,7 +85,7 @@ export function criarApp(op: OpcoesApp) {
         c.res = respostaErro(c, 'INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
       } else {
         c.set('config', cfg.config as Config);
-        await protecoesDeEscrita(c);
+        await protecoesDeEscrita(c, op.limitarFluxo);
         recusarTelefoneNaConsulta(c);
         await next();
       }

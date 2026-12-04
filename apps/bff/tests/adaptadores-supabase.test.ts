@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { criarBancoRest } from '../src/banco-rest.ts';
 import { criarArmazenamentoSupabase } from '../src/armazenamento-supabase.ts';
 import worker from '../src/worker.ts';
@@ -128,5 +128,34 @@ describe('Worker do Pages: modelo do HTML (index.html pelo ASSETS)', () => {
     expect(await pedir()).toContain('/assets/a.js');
     expect(await pedir()).toContain('/assets/a.js');
     expect(n).toBe(2);
+  });
+});
+
+describe('limitador nativo da foto no Worker (prova R4)', () => {
+  it('fora do runtime dos Workers não existe: o app usa o limitador em JS', () => {
+    expect(opcoesReais(envValido({ SUPABASE_URL: URL_SB, SUPABASE_SECRET_KEY: CHAVE })).limitarFluxo).toBeUndefined();
+  });
+  it('com FixedLengthStream no runtime, o corpo passa por ele (pipeThrough nativo) com o tamanho declarado', async () => {
+    const tamanhos: number[] = [];
+    class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+      constructor(n: number) { super(); tamanhos.push(n); }
+    }
+    const g = globalThis as Record<string, unknown>;
+    g.FixedLengthStream = FixedLengthStream;
+    try {
+      vi.resetModules();
+      const m = await import('../src/worker-montar.ts');
+      const lim = m.opcoesReais(envValido({ SUPABASE_URL: URL_SB, SUPABASE_SECRET_KEY: CHAVE })).limitarFluxo;
+      expect(lim).toBe(m.limitarFluxoNativo);
+      const origem = new Response(new Uint8Array(1000)).body as ReadableStream<Uint8Array<ArrayBuffer>>;
+      const f = (lim as NonNullable<typeof lim>)(origem, 1000);
+      expect(tamanhos).toEqual([1000]);
+      expect((await new Response(f.fluxo).arrayBuffer()).byteLength).toBe(1000);
+      expect(f.tamanho).toBe(1000);
+      expect(f.falha()).toBeNull();
+    } finally {
+      delete g.FixedLengthStream;
+      vi.resetModules();
+    }
   });
 });
