@@ -456,7 +456,7 @@ CI: só `verificar.yml` e `backup.yml`, com `workflow_dispatch`; nenhum `push`, 
 
 | Local | Nomes |
 |---|---|
-| Pages (produção) | `AMBIENTE`, `SITE_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONTATO_CHAVES`, `TELEFONE_HMAC_CHAVES`, `LIMITE_HMAC_CHAVE`, `EMAIL_HMAC_CHAVES` (refeito pela lista do Auth se a chave se perder), `MIDIA_HMAC_CHAVE`, `BACKUP_NOMES_HMAC`, `PROCESSADOR_URL`, `PROCESSADOR_HMAC`, `TICK_HMAC`, `BACKUP_HMAC`; M2 `IA_FOTO_URL`, `IA_FOTO_HMAC`; M3 `ROBO_HMAC`, `QR_CHAVE`; M4 `META_PAGE_ID`, `META_ACCESS_TOKEN`. `MODO_DEMO` **não pode** existir aqui |
+| Pages (produção) | `AMBIENTE`, `SITE_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONTATO_CHAVES`, `TELEFONE_HMAC_CHAVES`, `LIMITE_HMAC_CHAVE`, `EMAIL_HMAC_CHAVES` (refeito pela lista do Auth se a chave se perder), `MIDIA_HMAC_CHAVE`, `BACKUP_NOMES_HMAC`, `PROCESSADOR_URL`, `PROCESSADOR_HMAC`, `TICK_HMAC`, `BACKUP_HMAC`; M2 `GOOGLE_GEMINI_API_KEY`, `GEMINI_MODELOS` (a IA é chamada direto pelo BFF com a foto 480 WebP já recodificada; 05/12/2026); M3 `ROBO_HMAC`, `QR_CHAVE`; M4 `META_PAGE_ID`, `META_ACCESS_TOKEN`. `MODO_DEMO` **não pode** existir aqui |
 | Worker agendador | `BFF_URL`, `TICK_HMAC`, `GITHUB_DISPATCH_TOKEN` (só Actions neste repositório; validade até 1 ano; avisos e renovação na seção 12) |
 | Edge Functions | `PROCESSADOR_HMAC`; M2 `IA_FOTO_HMAC`, `GOOGLE_GEMINI_API_KEY`, `GEMINI_MODELOS` |
 | Supabase Auth | Usuário e senha SMTP, apenas no painel |
