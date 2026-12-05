@@ -43,6 +43,9 @@ jobs:
       - name: Dependências (lockfile, sem scripts de instalação)
         shell: pwsh
         run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Pacote compartilhado (dist não vai ao Git)
+        shell: pwsh
+        run: npm --workspace=packages/shared run build
       - name: rclone (versão fixa, hash conferido)
         shell: pwsh
         run: |
@@ -83,6 +86,9 @@ jobs:
       - name: Dependências (lockfile, sem scripts de instalação)
         shell: pwsh
         run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Pacote compartilhado (dist não vai ao Git)
+        shell: pwsh
+        run: npm --workspace=packages/shared run build
       - name: Prazos das credenciais
         shell: pwsh
         env:
