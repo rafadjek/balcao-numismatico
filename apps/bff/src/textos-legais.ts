@@ -138,13 +138,13 @@ Além disso, dados podem ser entregues a autoridades quando houver ordem judicia
 
 ## 7. Por quanto tempo
 - Conta e conteúdo: enquanto a conta existir.
-- Anúncio retirado: sai do site na hora; o conteúdo fica guardado, sem aparecer, até a exclusão da conta.
+- Anúncio retirado: sai do site na hora; o texto, os dados e as fotos são apagados 90 dias depois (antes, se a conta for excluída). Se houver denúncia ou contestação aberta sobre ele, a limpeza espera o caso terminar.
 - Registros de pedido de contato: 6 meses.
 - Avisos do site: 90 dias.
 - Registros de segurança: 30 dias.
 - Registros de limite de uso (com o IP embaralhado): 2 dias.
 - Arquivo de exportação dos seus dados: 24 horas.
-- Denúncias, contestações e decisões da moderação: guardadas enquanto o Balcão existir, para tratar casos repetidos; se a conta for excluída, ficam sem o nome e sem o e-mail, e o texto escrito por você sai.
+- Denúncias, contestações, sanções e decisões da moderação: 12 meses depois de encerradas. A última decisão sobre um anúncio ou uma conta que ainda existe fica enquanto ele existir, assim como a de um banimento em vigor. Se a conta for excluída, ficam sem o nome e sem o e-mail, e o texto escrito por você sai.
 - Registros de auditoria (quem fez o quê na moderação e na administração): 12 meses.
 - Registros do serviço de login (Supabase): guardam o e-mail e o IP de cada entrada, cadastro ou troca de senha por cerca de 1 dia e são apagados automaticamente pelo próprio serviço. O Balcão não consegue apagá-los antes.
 - Cópias de segurança: cifradas, uma por dia, apagadas em até 30 dias.

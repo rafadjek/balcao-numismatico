@@ -47,7 +47,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230']);
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -385,6 +385,95 @@ describe('retenções e acesso (spec 9)', () => {
     await tick();
     expect(await n(`SELECT count(*) AS n FROM balcao.exportacao WHERE conta_id = $1`, [exp.id])).toBe(0);
     // tudo idempotente: repetir não apaga mais nada
+    const t2 = await tick();
+    expect(Object.values(t2.corpo.retencao as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it('0230: anúncio removido sai em 90 dias (só o conteúdo, se tem histórico; espera caso aberto) e a moderação em 12 meses', async () => {
+    const dono = await mkConta({ reauth: true });
+    const mod = await mkConta();
+    const dia = (intervalo: string, delta: number): string => `now() - interval '${intervalo}' ${delta > 0 ? '-' : '+'} interval '${Math.abs(delta)} seconds'`;
+    const anuncio = async (titulo: string, removido: string): Promise<string> => {
+      const id = crypto.randomUUID();
+      await adm.query(`INSERT INTO balcao.anuncio (id, dono_id, estado, tipo, categoria, titulo, descricao, removido_em, removido_por_tipo)
+                       VALUES ($1, $2, 'removido', 'moeda', 'peca_avulsa', $3, 'Descricao de teste', ${removido}, 'dono')`, [id, dono.id, titulo]);
+      await adm.query(`INSERT INTO balcao.foto (dono_id, anuncio_id, papel, ordem, estado, bytes, largura, altura, sha256)
+                       VALUES ($1, $2, 'anverso', 0, 'vinculada', 10, 10, 10, $3)`, [dono.id, id, sha(`f-${id}`)]);
+      return id;
+    };
+    const decisao = async (alvoTipo: string, alvo: string, em: string): Promise<string> =>
+      (await q<{ id: string }>(`INSERT INTO balcao.decisao (alvo_tipo, alvo_id, afetado_id, moderador_id, acao, alvo_versao, em)
+                                VALUES ($1, $2, $3, $4, $5, 1, ${em}) RETURNING id`, [alvoTipo, alvo, dono.id, mod.id, alvoTipo === 'conta' ? 'suspender' : 'remover']))[0]!.id;
+    const semHist = await anuncio('Sem historico velho', dia('90 days', 2));
+    const novo = await anuncio('Removido recente', dia('90 days', -2));
+    const comHist = await anuncio('Com historico velho', dia('90 days', 2));
+    await decisao('anuncio', comHist, 'now()');
+    const caso = await anuncio('Com denuncia aberta', dia('90 days', 2));
+    await adm.query(`INSERT INTO balcao.denuncia (denunciante_id, alvo_tipo, alvo_id, motivo) VALUES ($1, 'anuncio', $2, 'outro')`, [mod.id, caso]);
+    // os outros testes deste arquivo não deixam anúncio; o ativo de outro dono nunca entra
+    const ativo = crypto.randomUUID();
+    await adm.query(`INSERT INTO balcao.anuncio (id, dono_id, estado, tipo, categoria, titulo, descricao) VALUES ($1, $2, 'ativo', 'moeda', 'peca_avulsa', 'Ativo', 'Ativo')`, [ativo, dono.id]);
+
+    // moderação: denúncias encerradas há 12 meses ± 2 s e uma aberta antiga
+    const den = async (estado: string, em: string, encerrada: string | null): Promise<string> =>
+      (await q<{ id: string }>(`INSERT INTO balcao.denuncia (denunciante_id, alvo_tipo, alvo_id, motivo, estado, em, encerrada_em) VALUES ($1, 'anuncio', gen_random_uuid(), 'outro', $2, ${em}, ${encerrada ?? 'NULL'}) RETURNING id`, [mod.id, estado]))[0]!.id;
+    const denVelha = await den('improcedente', `now() - interval '2 years'`, dia('12 months', 2));
+    const denRecente = await den('procedente', `now() - interval '2 years'`, dia('12 months', -2));
+    const denAberta = await den('aberta', `now() - interval '2 years'`, null);
+    // decisões: substituída por outra (sai), última de alvo que não existe mais (sai), última de anúncio com conteúdo (fica), recente (fica)
+    const alvoX = crypto.randomUUID();
+    const dSubst = await decisao('anuncio', alvoX, dia('12 months', 2));
+    const dAtual = await decisao('anuncio', alvoX, 'now()');
+    const dSumiu = await decisao('anuncio', crypto.randomUUID(), dia('12 months', 2));
+    const dVive = await decisao('anuncio', ativo, dia('12 months', 2));
+    const dRecente = await decisao('anuncio', crypto.randomUUID(), dia('12 months', -2));
+    // contestação: decidida há 12 meses + 2 s (sai com a decisão dela) e decidida há pouco (as duas ficam)
+    const contest = async (alvo: string, decidida: string): Promise<{ d: string; c: string }> => {
+      const d = await decisao('anuncio', alvo, `now() - interval '2 years'`);
+      const c = (await q<{ id: string }>(`INSERT INTO balcao.contestacao (decisao_id, autor_id, estado, criada_em, prazo_ate, revisor_id, decidida_em)
+                                          VALUES ($1, $2, 'improcedente', now() - interval '2 years', now() - interval '2 years', $3, ${decidida}) RETURNING id`, [d, dono.id, mod.id]))[0]!.id;
+      return { d, c };
+    };
+    const cVelha = await contest(crypto.randomUUID(), dia('12 months', 2));
+    const cRecente = await contest(crypto.randomUUID(), dia('12 months', -2));
+    // sanção encerrada há 12 meses + 2 s sai; a decisão dela (última sobre conta ativa) fica
+    const dSanc = await decisao('conta', dono.id, `now() - interval '2 years'`);
+    const sVelha = (await q<{ id: string }>(`INSERT INTO balcao.sancao (conta_id, tipo, motivo, inicio, fim, decisao_id, encerrada_em, encerrada_motivo)
+                                             VALUES ($1, 'suspensao', 'Teste', now() - interval '2 years', ${dia('12 months', 2)}, $2, ${dia('12 months', 2)}, 'prazo') RETURNING id`, [dono.id, dSanc]))[0]!.id;
+
+    const t = await tick();
+    expect(t.status).toBe(200);
+    expect(t.corpo.erros).toEqual([]);
+    const ret = t.corpo.retencao as Record<string, number>;
+    expect({ l: ret.anuncio_linha, c: ret.anuncio_conteudo, f: ret.anuncio_falha }).toEqual({ l: 1, c: 1, f: 0 });
+
+    const est = async (id: string): Promise<{ titulo: string | null; apagado: boolean } | undefined> =>
+      (await q<{ titulo: string | null; apagado: boolean }>(`SELECT titulo, conteudo_apagado_em IS NOT NULL AS apagado FROM balcao.anuncio WHERE id = $1`, [id]))[0];
+    expect(await est(semHist)).toBeUndefined();
+    expect(await est(novo)).toEqual({ titulo: 'Removido recente', apagado: false });
+    expect(await est(comHist)).toEqual({ titulo: null, apagado: true });
+    expect(await est(caso)).toEqual({ titulo: 'Com denuncia aberta', apagado: false });
+    expect(await est(ativo)).toEqual({ titulo: 'Ativo', apagado: false });
+    // fotos dos limpos vão para a fila do Storage; as dos outros continuam vinculadas
+    expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE sha256 IN ($1, $2) AND estado = 'apagar' AND anuncio_id IS NULL`, [sha(`f-${semHist}`), sha(`f-${comHist}`)])).toBe(2);
+    expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE anuncio_id IN ($1, $2) AND estado = 'vinculada'`, [novo, caso])).toBe(2);
+    // o dono não vê a casca vazia em "Meus anúncios"; o removido recente continua lá
+    const meus = await R('anuncios_dono', dono.hash, { estado: 'removido' });
+    expect(meus.status).toBe(200);
+    expect((meus.corpo.itens as { id: string }[]).map((i) => i.id).sort()).toEqual([novo, caso].sort());
+
+    const existe = async (tabela: string, id: string): Promise<boolean> => (await n(`SELECT count(*) AS n FROM balcao.${tabela} WHERE id = $1`, [id])) === 1;
+    expect([await existe('denuncia', denVelha), await existe('denuncia', denRecente), await existe('denuncia', denAberta)]).toEqual([false, true, true]);
+    expect([await existe('decisao', dSubst), await existe('decisao', dAtual), await existe('decisao', dSumiu), await existe('decisao', dVive), await existe('decisao', dRecente)])
+      .toEqual([false, true, false, true, true]);
+    expect([await existe('contestacao', cVelha.c), await existe('decisao', cVelha.d), await existe('contestacao', cRecente.c), await existe('decisao', cRecente.d)])
+      .toEqual([false, false, true, true]);
+    expect([await existe('sancao', sVelha), await existe('decisao', dSanc)]).toEqual([false, true]);
+
+    // a denúncia aberta é decidida: o anúncio dela sai no tick seguinte (só o conteúdo: agora tem histórico)
+    await adm.query(`UPDATE balcao.denuncia SET estado = 'improcedente', encerrada_em = now() WHERE alvo_id = $1`, [caso]);
+    await tick();
+    expect(await est(caso)).toEqual({ titulo: null, apagado: true });
     const t2 = await tick();
     expect(Object.values(t2.corpo.retencao as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(0);
   });
