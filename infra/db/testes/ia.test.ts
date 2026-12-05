@@ -5,7 +5,7 @@ import { executar } from '../../../scripts/migrar-nucleo.ts';
 import { abrirLogins, conectarAdmin, conectarMigrador, descartarBancos, novoBanco } from './suporte.ts';
 
 /**
- * M2 (0240): IA por foto no banco. Reserva (consentimento, foto própria, canal, limites com corrida), conclusão (falha não conta),
+ * M2 (0240 + 0241): IA por foto no banco. Reserva (consentimento, foto própria, canal, limites com corrida), conclusão (sucesso, falha e não enviado),
  * conferência e bloqueio do envio (A55), moderação vê `ia` (A62), retenção de 30 dias e exclusão da conta.
  * Banco real; o relógio "anda" reescrevendo datas.
  */
@@ -70,7 +70,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toContain('0240');
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toContain('0241');
   const l = await abrirLogins(adm, banco, 'service_role', 8);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -90,7 +90,8 @@ describe('0240: estrutura', () => {
       expect(x).toEqual({ r: true, f: true, sr: false });
     }
     expect(await n(`SELECT count(*) AS n FROM information_schema.columns WHERE table_schema = 'balcao' AND table_name IN ('uso_ia','sugestao_ia','conferencia_ia') AND data_type = 'bytea'`)).toBe(0);
-    expect((await q(`SELECT chave, valor FROM balcao.config WHERE chave LIKE 'ia_%' ORDER BY 1`))).toEqual([{ chave: 'ia_limite_dia_conta', valor: 10 }, { chave: 'ia_teto_dia', valor: 200 }]);
+    expect((await q(`SELECT chave, valor FROM balcao.config WHERE chave LIKE 'ia_%' ORDER BY 1`))).toEqual([{ chave: 'ia_falhas_dia_conta', valor: 20 }, { chave: 'ia_limite_dia_conta', valor: 10 }, { chave: 'ia_teto_dia', valor: 200 }]);
+    expect((await q<{ v: boolean }>(`SELECT interno.config_valida('ia_falhas_dia_conta', '0') AS v`))[0]!.v).toBe(false);
     expect((await q<{ v: boolean }>(`SELECT interno.config_valida('ia_limite_dia_conta', '0') AS v`))[0]!.v).toBe(false);
     expect((await q<{ v: boolean }>(`SELECT interno.config_valida('ia_teto_dia', '0') AS v`))[0]!.v).toBe(true);
     expect((await q<{ v: boolean }>(`SELECT interno.config_valida('ia_teto_dia', '100001') AS v`))[0]!.v).toBe(false);
@@ -177,6 +178,44 @@ describe('reserva (A52, A58, A59)', () => {
     expect((await q<{ e: string }>(`SELECT interno.cota_estado('ia') AS e`))[0]!.e).toBe('bloqueio');
     await config('ia_teto_dia', 200);
   });
+  it('0241: 20 falhas por conta (21ª = 429); falhas contam no teto global; "nao_enviado" não conta em nada', async () => {
+    await adm.query(`UPDATE balcao.uso_ia SET dia = dia - 1`);
+    const usado = async (): Promise<number> => Number((await q(`SELECT usado FROM balcao.cota WHERE recurso = 'ia'`))[0]!.usado);
+    const A = await mkConta(); await aceitar(A); const f = await foto(A.id);
+    // não chegou à IA (sem chave, foto com metadados): nem limite da conta, nem teto global, nem circuito
+    for (let i = 0; i < 25; i++) {
+      const r = await reservar(A, f);
+      expect(r.status).toBe(200);
+      expect((await R('ia_concluir', A.hash, { reserva_id: r.corpo.reserva_id, resultado: 'nao_enviado' })).corpo).toEqual({ estado: 'nao_enviado', usos_restantes: 10 });
+    }
+    expect(await usado()).toBe(0);
+    expect((await q(`SELECT falhas FROM balcao.canal WHERE nome = 'ia'`))[0]!.falhas).toBe(0);
+    const x = await reservar(A, f);
+    expect((await R('ia_concluir', A.hash, { reserva_id: x.corpo.reserva_id, resultado: 'nao_enviado', falha_tecnica: true })).status).toBe(400);
+    await R('ia_concluir', A.hash, { reserva_id: x.corpo.reserva_id, resultado: 'nao_enviado' });
+    // chegou à IA e falhou (ex.: foto lisa, resposta inválida): conta no teto global e no limite de falhas da conta
+    for (let i = 0; i < 20; i++) {
+      const r = await reservar(A, f, i % 2 ? 'busca' : 'anuncio');
+      expect(r.status, `falha ${i + 1}`).toBe(200);
+      expect((await R('ia_concluir', A.hash, { reserva_id: r.corpo.reserva_id, resultado: 'falhou', falha_tecnica: false })).corpo.usos_restantes).toBe(10);
+    }
+    expect(await usado()).toBe(20);
+    expect((await q(`SELECT falhas, estado FROM balcao.canal WHERE nome = 'ia'`))[0]).toEqual({ falhas: 0, estado: 'ok' });   // resposta inválida não abre o circuito
+    const r21 = await reservar(A, f);
+    expect([r21.status, r21.corpo.codigo, r21.corpo.limite, r21.corpo.tentar_em]).toEqual([429, 'LIMITE_ATINGIDO', 'conta', await meiaNoite()]);
+    expect((await reservar(A, f, 'busca')).status).toBe(429);
+    // teto global: 20 falhas de A + 1 reserva de B = 21
+    await config('ia_teto_dia', 21);
+    const B = await mkConta(); await aceitar(B);
+    expect((await reservar(B, await foto(B.id))).status).toBe(200);
+    const C = await mkConta(); await aceitar(C);
+    const rc = await reservar(C, await foto(C.id));
+    expect([rc.status, rc.corpo.limite]).toEqual([429, 'global']);
+    await config('ia_teto_dia', 200);
+    await config('ia_falhas_dia_conta', 25);   // configurável
+    expect((await reservar(A, f)).status).toBe(200);
+    await config('ia_falhas_dia_conta', 20);
+  });
 });
 
 describe('conclusão, conferência e envio (A55, A62)', () => {
@@ -216,7 +255,8 @@ describe('conclusão, conferência e envio (A55, A62)', () => {
     expect((await R('ia_conferir', A.hash, { id: a.id, campos: ['preco'], conferido: true, versao: a.versao })).status).toBe(400);
     expect((await R('ia_conferir', A.hash, { id: a.id, campos: ['titulo'], conferido: false, versao: a.versao })).status).toBe(400);
     expect((await R('ia_conferir', A.hash, { id: a.id, campos: ['titulo'], conferido: true, versao: a.versao + 1 })).corpo.codigo).toBe('VERSAO_ALTERADA');
-    const c = await R('ia_conferir', A.hash, { id: a.id, campos: ['titulo', 'pais', 'denominacao', 'ano', 'conservacao'], conferido: true, versao: a.versao });
+    // 0241: a lista vem da sugestão guardada; a da tela não escolhe (campos [] registra todos os campos não vazios da sugestão)
+    const c = await R('ia_conferir', A.hash, { id: a.id, campos: [], conferido: true, versao: a.versao });
     expect([c.status, c.corpo]).toEqual([200, { aceito: true }]);
     expect((await q(`SELECT origem, versao FROM balcao.anuncio WHERE id = $1`, [a.id]))[0]).toEqual({ origem: 'ia', versao: a.versao });
     const ok = await R('anuncio_acao', A.hash, { id: a.id, acao: 'enviar', versao: a.versao });
@@ -224,6 +264,7 @@ describe('conclusão, conferência e envio (A55, A62)', () => {
     const d = await R('moderacao_detalhe', mod.hash, { tipo: 'anuncios', id: a.id });
     expect(d.status).toBe(200);
     expect(d.corpo.ia.campos).toEqual([
+      { campo: 'tipo', sugerido: 'moeda', alterado: false },
       { campo: 'titulo', sugerido: '1 Real 1994 Brasil', alterado: true },
       { campo: 'pais', sugerido: 'Brasil', alterado: false },
       { campo: 'denominacao', sugerido: '1 Real', alterado: false },

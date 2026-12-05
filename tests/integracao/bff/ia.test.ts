@@ -111,6 +111,7 @@ describe('M2: IA por foto', () => {
     const antes = req();
     expect((await ia(p, f2)).json).toEqual({ disponivel: false, motivo: IA_MSG_INDISPONIVEL });
     expect(req()).toBe(antes);
+    expect((await a.q<{ estado: string }>(`SELECT estado FROM balcao.uso_ia WHERE foto_id = $1`, [f2])).map((x) => x.estado)).toEqual(['nao_enviado']);
     // nenhum log com a imagem, a resposta da IA ou a chave
     const log = JSON.stringify(A.log);
     for (const x of [CHAVE, '1 Real 1994 Brasil', (corpo.contents[0]!.parts[0]!.inline_data.data as string).slice(0, 40)]) expect(log).not.toContain(x);
@@ -161,7 +162,8 @@ describe('M2: IA por foto', () => {
     expect((sim.detalhe().ultimo as iaSim.PedidoIa).caminho).toContain('gemini-flash-lite-latest');
     expect(ok.json.usos_restantes).toBe(9);   // as falhas não contaram
     sim.cenario('sucesso');
-    expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.uso_ia WHERE conta_id = $1 AND estado = 'falhou'`, [p.id]))[0]!.n)).toBe(4);
+    const estados = await a.q<{ estado: string; n: string }>(`SELECT estado, count(*) AS n FROM balcao.uso_ia WHERE conta_id = $1 GROUP BY 1 ORDER BY 1`, [p.id]);
+    expect(estados.map((x) => [x.estado, Number(x.n)])).toEqual([['falhou', 3], ['nao_enviado', 1], ['ok', 1]]);   // sem chave = não enviado
   }, 60_000);
 
   it('A58: 11º uso do dia = 429 "limite do dia" até a meia-noite de Brasília; contador no admin', async () => {
@@ -182,6 +184,35 @@ describe('M2: IA por foto', () => {
     expect(Number(cota?.percentual)).toBeGreaterThan(0);
   });
 
+  it('0241 (A58): falha que chegou à IA conta no teto global e no limite de 20 falhas da conta (21ª = 429); "não enviado" não conta', async () => {
+    const p = await pessoa('Pessoa Foto Lisa'); const f = await foto(p);
+    await aceitar(p); await ligarIa(); sim.cenario('sucesso');
+    await a.adm.query(`UPDATE balcao.uso_ia SET dia = dia - 1`);   // zera o dia para medir a cota global
+    const usado = async (): Promise<number> => Number((await a.q<{ usado: string }>(`SELECT usado FROM balcao.cota WHERE recurso = 'ia'`))[0]!.usado);
+    const IND = { disponivel: false, motivo: IA_MSG_INDISPONIVEL };
+    // sem chave (não chega à IA): 12 vezes, nada contado
+    for (let i = 0; i < 12; i++) expect((await ia(p, f, 'anuncio', semChave)).json).toEqual(IND);
+    expect(await usado()).toBe(0);
+    // foto lisa: a IA responde lixo; cada pedido é 1 reserva (2 chamadas ao simulador) e conta
+    sim.cenario('json_invalido'); sim.zerar();
+    for (let i = 0; i < 20; i++) expect((await ia(p, f, i % 2 ? 'busca' : 'anuncio')).json, `falha ${i + 1}`).toEqual(IND);
+    expect(req()).toBe(40);
+    expect(await usado()).toBe(20);
+    const r = await ia(p, f);
+    expect([r.status, r.json.erro?.codigo, r.json.erro?.mensagem]).toEqual([429, 'LIMITE_ATINGIDO', IA_MSG_LIMITE]);
+    expect(req()).toBe(40);   // o 21º nem sai para a IA
+    // o teto global já tem as 20 falhas: com teto 21, a 1ª reserva de outra conta passa e a seguinte para
+    sim.cenario('sucesso');
+    await a.config('ia_teto_dia', 21);
+    const q = await pessoa('Pessoa Teto'); const fq = await foto(q); await aceitar(q); await ligarIa();
+    expect((await ia(q, fq)).json.disponivel).toBe(true);
+    const g = await ia(q, fq);
+    expect([g.status, g.json.erro?.codigo]).toEqual([429, 'LIMITE_ATINGIDO']);
+    await a.config('ia_teto_dia', 200);
+    // o canal segue fechado: resposta inválida é provocável pela pessoa e não derruba a IA de todos
+    expect((await a.q<{ estado: string; falhas: number }>(`SELECT estado, falhas FROM balcao.canal WHERE nome = 'ia'`))[0]).toEqual({ estado: 'ok', falhas: 0 });
+  }, 120_000);
+
   it('A55/A62: enviar sem conferir = 422 (campos.conferencia_ia); conferir libera; moderador vê o que veio da IA e o que mudou', async () => {
     const p = await pessoa('Vendedora IA'); const mod = await pessoa('Moderador IA');
     await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, 'moderador')`, [mod.id]);
@@ -199,7 +230,8 @@ describe('M2: IA por foto', () => {
     const outro = await pessoa('Outro IA');
     expect([403, 404]).toContain((await h('PUT', `/api/meus-anuncios/${c.json.id}/conferencia-ia`, outro, { campos: ['titulo'], conferido: true, versao: e.json.versao })).status);
     expect((await h('PUT', `/api/meus-anuncios/${c.json.id}/conferencia-ia`, p, { campos: ['preco'], conferido: true, versao: e.json.versao })).status).toBe(400);
-    const conf = await h('PUT', `/api/meus-anuncios/${c.json.id}/conferencia-ia`, p, { campos: ['titulo', 'pais', 'denominacao', 'ano'], conferido: true, versao: e.json.versao });
+    // 0241: a lista vem da sugestão guardada; a tela mandar [] não apaga a origem dos campos
+    const conf = await h('PUT', `/api/meus-anuncios/${c.json.id}/conferencia-ia`, p, { campos: [], conferido: true, versao: e.json.versao });
     expect([conf.status, conf.json]).toEqual([200, { aceito: true }]);
     const ok = await h('POST', `/api/meus-anuncios/${c.json.id}/acoes`, p, { acao: 'enviar', versao: e.json.versao });
     expect(ok.status, ok.texto).toBe(200);
@@ -207,10 +239,14 @@ describe('M2: IA por foto', () => {
     expect(d.status, d.texto).toBe(200);
     expect(d.json.origem).toBe('ia');
     expect(d.json.ia.campos).toEqual([
+      { campo: 'tipo', sugerido: 'moeda', alterado: false },
       { campo: 'titulo', sugerido: '1 Real 1994 Brasil', alterado: true },
       { campo: 'pais', sugerido: 'Brasil', alterado: false },
+      { campo: 'periodo', sugerido: 'República', alterado: true },
       { campo: 'denominacao', sugerido: '1 Real', alterado: false },
-      { campo: 'ano', sugerido: '1994', alterado: true }
+      { campo: 'ano', sugerido: '1994', alterado: true },
+      { campo: 'material', sugerido: 'aço inoxidável', alterado: true },
+      { campo: 'conservacao', sugerido: 'MBC', alterado: false }
     ]);
   });
 

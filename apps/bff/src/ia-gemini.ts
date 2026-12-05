@@ -59,7 +59,7 @@ export function criarIaGemini(op: OpcoesGemini): IaPort {
   const base = (op.base ?? BASE_GEMINI).replace(/\/+$/, '');
   return {
     async identificar(imagem, pedido, sinal): Promise<ResultadoIa> {
-      if (!webpSemMetadados(imagem)) return { tipo: 'indisponivel', tecnica: false };
+      if (!webpSemMetadados(imagem)) return { tipo: 'nao_enviado' };   // A53: sem garantia de imagem limpa, nada sai
       const corpo = JSON.stringify({
         contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/webp', data: base64(imagem) } }, { text: pedido === 'busca' ? INSTRUCAO_IA_BUSCA : INSTRUCAO_IA_ANUNCIO }] }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: pedido === 'busca' ? ESQUEMA_GEMINI_BUSCA : ESQUEMA_GEMINI_ANUNCIO, temperature: 0 }

@@ -2,7 +2,7 @@
  * Rotas da IA por foto (M2, F7, A51 a A63): POST /api/ia/anuncio, POST /api/ia/busca e PUT /api/meus-anuncios/:id/conferencia-ia.
  * Ordem: contrato → reserva no banco (consentimento, foto própria, canal, limites) → foto 480 do bucket (sem metadados, A53) →
  * IA com 10 s NO TOTAL e até 2 respostas inválidas (A54) → lista branca (A56/A60) → conclusão da reserva.
- * Qualquer falha da IA = 200 {disponivel:false} (A51), nunca 500; a reserva vira "falhou" e não conta no limite.
+ * Qualquer falha da IA = 200 {disponivel:false} (A51), nunca 500; a reserva vira "falhou" (chegou à IA: conta no teto global e nas 20 falhas da conta) ou "nao_enviado" (não conta).
  * Nada aqui registra a imagem, a resposta da IA ou a chave: o log só leva o evento e o tipo.
  */
 import type { Hono } from 'hono';
@@ -76,19 +76,25 @@ export function registrarRotasIa(app: App, d: DepsIa): void {
     return { hash: await sha256Hex(bytes(token)), ctx: { req_id: c.get('reqId'), ip_hmac: await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave) } };
   }
 
-  /** Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS. */
-  async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean }> {
+  /**
+   * Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS.
+   * `enviado` = alguma tentativa chegou a sair para a IA (0241: só isso conta no teto global e no limite de falhas da conta).
+   */
+  async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
     const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
+    let enviado = false;
     for (let i = 0; i < IA_TENTATIVAS; i++) {
-      if (sinal.aborted) return { tecnica: true };
+      if (sinal.aborted) return { tecnica: true, enviado };
       const x = await ia.identificar(imagem, tipo, sinal).catch((): { tipo: 'indisponivel'; tecnica: boolean } => ({ tipo: 'indisponivel', tecnica: true }));
-      if (x.tipo === 'indisponivel') return { tecnica: x.tecnica };
+      if (x.tipo === 'nao_enviado') return { tecnica: false, enviado };
+      enviado = true;
+      if (x.tipo === 'indisponivel') return { tecnica: x.tecnica, enviado };
       if (x.tipo === 'ok') {
         const v = tipo === 'anuncio' ? filtrarSugestaoIa(x.dados) : filtrarTermosIa(x.dados);
         if (v) return { valor: v };
       }
     }
-    return { tecnica: false };
+    return { tecnica: false, enviado };
   }
 
   for (const tipo of ['anuncio', 'busca'] as const) {
@@ -104,19 +110,21 @@ export function registrarRotasIa(app: App, d: DepsIa): void {
       if (r.status !== 200) throw erroDe(r);
       if (r.corpo.disponivel !== true || typeof r.corpo.reserva_id !== 'string') return indisponivel();
       const reserva = r.corpo.reserva_id;
-      const falhou = async (tecnica: boolean, motivo: string): Promise<Response> => {
+      // 0241: 'nao_enviado' (nada saiu para a IA) não conta em limite nenhum; 'falhou' (chegou à IA) conta no teto global e nas falhas da conta.
+      const falhou = async (tecnica: boolean, motivo: string, enviado = true): Promise<Response> => {
         d.log({ evento: 'ia_indisponivel', tipo, motivo });
-        try { await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'falhou', falha_tecnica: tecnica }); } catch { /* a reserva vence em 2 min */ }
+        const fim = enviado ? { resultado: 'falhou', falha_tecnica: tecnica } : { resultado: 'nao_enviado' };
+        try { await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, ...fim }); } catch { /* a reserva aberta segue contando no teto global */ }
         return indisponivel();
       };
       try {
         const ia = portaIa(c.get('config'));
-        if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave');
+        if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave', false);
         const img = await d.armazenamento.ler(`${b.foto_id.toLowerCase()}/480.webp`);
         // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia.
-        if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem');
+        if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem', false);
         const p = await perguntar(ia, img, tipo);
-        if (!('valor' in p)) return await falhou(p.tecnica, p.tecnica ? 'tecnica' : 'resposta_invalida');
+        if (!('valor' in p)) return await falhou(p.tecnica, !p.enviado ? 'imagem' : p.tecnica ? 'tecnica' : 'resposta_invalida', p.enviado);
         const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });
         if (fim.status !== 200) return indisponivel();
         const restantes = typeof fim.corpo.usos_restantes === 'number' ? fim.corpo.usos_restantes : 0;

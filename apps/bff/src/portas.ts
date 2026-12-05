@@ -100,8 +100,9 @@ export interface ArmazenamentoPort {
  * fixa (packages/shared/src/dominio/ia.ts). Nenhum id, nome, e-mail, telefone ou localização entra aqui (A53).
  * 'ok' = JSON já interpretado (ainda NÃO filtrado: quem filtra é a rota, pela lista branca); 'invalida' = resposta fora do JSON;
  * 'indisponivel' = sem resposta útil (tecnica: timeout, 429, 5xx, rede; conta para o circuito do canal).
+ * 'nao_enviado' = nada saiu para a IA (imagem com metadados): não conta em limite nenhum (0241).
  */
-export type ResultadoIa = { tipo: 'ok'; dados: unknown } | { tipo: 'invalida' } | { tipo: 'indisponivel'; tecnica: boolean };
+export type ResultadoIa = { tipo: 'ok'; dados: unknown } | { tipo: 'invalida' } | { tipo: 'indisponivel'; tecnica: boolean } | { tipo: 'nao_enviado' };
 export interface IaPort {
   identificar(imagem: Uint8Array, pedido: 'anuncio' | 'busca', sinal: AbortSignal): Promise<ResultadoIa>;
 }
