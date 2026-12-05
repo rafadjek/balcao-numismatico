@@ -407,7 +407,14 @@ describe('retenções e acesso (spec 9)', () => {
     const semHist = await anuncio('Sem historico velho', dia('90 days', 2));
     const novo = await anuncio('Removido recente', dia('90 days', -2));
     const comHist = await anuncio('Com historico velho', dia('90 days', 2));
-    await decisao('anuncio', comHist, 'now()');
+    await decisao('anuncio', comHist, `now() - interval '40 days'`);   // fora do prazo de contestação (30 dias)
+    // decisão de remover ainda contestável (10 dias): a limpeza espera
+    const contestavel = await anuncio('Ainda contestavel', dia('90 days', 2));
+    await decisao('anuncio', contestavel, `now() - interval '10 days'`);
+    // casca vazia (conteúdo já limpo) que não tem mais histórico: a linha sai
+    const casca = crypto.randomUUID();
+    await adm.query(`INSERT INTO balcao.anuncio (id, dono_id, estado, tipo, categoria, removido_em, removido_por_tipo, conteudo_apagado_em)
+                     VALUES ($1, $2, 'removido', 'moeda', 'peca_avulsa', ${dia('90 days', 2)}, 'dono', now() - interval '1 day')`, [casca, dono.id]);
     const caso = await anuncio('Com denuncia aberta', dia('90 days', 2));
     await adm.query(`INSERT INTO balcao.denuncia (denunciante_id, alvo_tipo, alvo_id, motivo) VALUES ($1, 'anuncio', $2, 'outro')`, [mod.id, caso]);
     // os outros testes deste arquivo não deixam anúncio; o ativo de outro dono nunca entra
@@ -445,7 +452,7 @@ describe('retenções e acesso (spec 9)', () => {
     expect(t.status).toBe(200);
     expect(t.corpo.erros).toEqual([]);
     const ret = t.corpo.retencao as Record<string, number>;
-    expect({ l: ret.anuncio_linha, c: ret.anuncio_conteudo, f: ret.anuncio_falha }).toEqual({ l: 1, c: 1, f: 0 });
+    expect({ l: ret.anuncio_linha, c: ret.anuncio_conteudo, f: ret.anuncio_falha }).toEqual({ l: 2, c: 1, f: 0 });
 
     const est = async (id: string): Promise<{ titulo: string | null; apagado: boolean } | undefined> =>
       (await q<{ titulo: string | null; apagado: boolean }>(`SELECT titulo, conteudo_apagado_em IS NOT NULL AS apagado FROM balcao.anuncio WHERE id = $1`, [id]))[0];
@@ -453,6 +460,8 @@ describe('retenções e acesso (spec 9)', () => {
     expect(await est(novo)).toEqual({ titulo: 'Removido recente', apagado: false });
     expect(await est(comHist)).toEqual({ titulo: null, apagado: true });
     expect(await est(caso)).toEqual({ titulo: 'Com denuncia aberta', apagado: false });
+    expect(await est(contestavel)).toEqual({ titulo: 'Ainda contestavel', apagado: false });
+    expect(await est(casca)).toBeUndefined();
     expect(await est(ativo)).toEqual({ titulo: 'Ativo', apagado: false });
     // fotos dos limpos vão para a fila do Storage; as dos outros continuam vinculadas
     expect(await n(`SELECT count(*) AS n FROM balcao.foto WHERE sha256 IN ($1, $2) AND estado = 'apagar' AND anuncio_id IS NULL`, [sha(`f-${semHist}`), sha(`f-${comHist}`)])).toBe(2);
@@ -460,7 +469,7 @@ describe('retenções e acesso (spec 9)', () => {
     // o dono não vê a casca vazia em "Meus anúncios"; o removido recente continua lá
     const meus = await R('anuncios_dono', dono.hash, { estado: 'removido' });
     expect(meus.status).toBe(200);
-    expect((meus.corpo.itens as { id: string }[]).map((i) => i.id).sort()).toEqual([novo, caso].sort());
+    expect((meus.corpo.itens as { id: string }[]).map((i) => i.id).sort()).toEqual([novo, caso, contestavel].sort());
 
     const existe = async (tabela: string, id: string): Promise<boolean> => (await n(`SELECT count(*) AS n FROM balcao.${tabela} WHERE id = $1`, [id])) === 1;
     expect([await existe('denuncia', denVelha), await existe('denuncia', denRecente), await existe('denuncia', denAberta)]).toEqual([false, true, true]);
