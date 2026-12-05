@@ -514,7 +514,7 @@ test('Privacidade: aceite de versão antiga mostra a versão nova e aceita em um
     await ir(s, '/privacidade');
     await expect(s.page.getByText('Aceito em 01/12/2026, versão rascunho-1')).toBeVisible();
     await expect(s.page.getByText(/Há uma versão nova, de 05\/12\/2026/)).toHaveCount(1);   // só nos termos: a Política já está em dia
-    await expect(s.page.getByRole('link', { name: 'Leia o que mudou' })).toHaveAttribute('href', '/termos');
+    await expect(s.page.getByRole('link', { name: 'Leia a versão nova' })).toHaveAttribute('href', '/termos');
     await s.page.screenshot({ path: `${CAPTURAS}/privacidade-versao-nova-${w}-${tema}.png`, fullPage: true });
     await s.page.getByRole('button', { name: 'Aceitar a versão nova dos termos de uso' }).click();
     await expect(s.page.getByText('Aceito em 05/12/2026, versão 05/12/2026')).toHaveCount(2);

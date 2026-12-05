@@ -61,6 +61,7 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
   const desatualizado = ativo && a && vigente !== undefined && a.versao !== vigente;
 
   async function aceitarNova() {
+    if (enviando || nova.enviando) return;   // um envio por vez nesta linha (aceitar a nova × revogar)
     setFalha(null);
     const r = await nova.executar((api) =>
       api.chamar<{ itens: Item[] }>('POST /conta/consentimentos', { corpo: { tipo, versao: vigente, acao: 'aceitou' }, idempotencyKey: crypto.randomUUID() }));
@@ -73,6 +74,7 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
   }
 
   async function trocar() {
+    if (enviando || nova.enviando) return;
     setFalha(null);
     const r = await executar(async (api) => {
       // A versão vem sempre do texto vigente (o consentimento de contato segue a Política de privacidade).
@@ -103,7 +105,7 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
             Há uma versão nova, de {versaoBr(vigente)}.{' '}
             {pagina ? (
               <>
-                <Link href={pagina}>Leia o que mudou</Link> e aceite a versão nova.
+                <Link href={pagina}>Leia a versão nova</Link> e aceite a versão nova.
               </>
             ) : (
               'Aceite a versão nova.'

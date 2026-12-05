@@ -5,7 +5,8 @@
 -- O que entra:
 --   1. Anúncio removido há 90 dias: interno.limpar_anuncio (0121), a mesma da exclusão da conta. Sem histórico de moderação a linha
 --      sai inteira; com histórico só o conteúdo (texto, itens, versões, preços, fotos para a fila do Storage), e a linha fica para a
---      decisão/denúncia não apontar para o nada. Caso aberto (denúncia ou contestação) espera: nem entra no lote.
+--      decisão/denúncia não apontar para o nada; quando o histórico sai (item 2), a casca vazia sai também. Caso aberto (denúncia ou
+--      contestação) e decisão ainda no prazo de contestação esperam: nem entram no lote.
 --   2. Denúncias, contestações, sanções e decisões: 12 meses depois de encerradas. Fica a última decisão sobre um anúncio com conteúdo
 --      ou uma conta não excluída (é a base do estado atual dele), e a decisão de sanção ainda guardada (FK) ou contestada.
 --   3. api.anuncios_dono (GET /meus-anuncios): igual à 0120, sem os anúncios já limpos (o dono não vê uma casca vazia).
@@ -65,8 +66,14 @@ BEGIN
 
   -- 0230: anúncio removido há 90 dias. Lote pequeno: cada um trava a conta do dono. Caso aberto fica de fora (não trava a fila).
   FOR a IN SELECT x.id FROM balcao.anuncio x
-            WHERE x.estado = 'removido' AND x.removido_em <= v_agora - interval '90 days' AND x.conteudo_apagado_em IS NULL
+            WHERE x.estado = 'removido' AND x.removido_em <= v_agora - interval '90 days'
+              -- ainda com conteúdo, ou casca vazia que perdeu o histórico (as decisões e denúncias dela já saíram em 12 meses)
+              AND (x.conteudo_apagado_em IS NULL OR NOT interno.anuncio_tem_historico(x.id))
               AND NOT interno.anuncio_caso_aberto(x.id)
+              -- decisão que ainda pode ser contestada segura a limpeza (prazo configurável até 365 dias: restaurar uma casca vazia falharia)
+              AND NOT EXISTS (SELECT 1 FROM balcao.decisao d WHERE d.alvo_tipo = 'anuncio' AND d.alvo_id = x.id AND d.acao IN ('recusar','remover')
+                                AND d.em + interno.cfg('contestacao_prazo_dias') * interval '1 day' >= v_agora
+                                AND NOT EXISTS (SELECT 1 FROM balcao.contestacao c WHERE c.decisao_id = d.id))
             ORDER BY x.removido_em, x.id LIMIT 100 LOOP
     -- Cada anúncio no seu próprio ponto de retorno: um que falhe não desfaz as outras regras desta retenção.
     BEGIN
