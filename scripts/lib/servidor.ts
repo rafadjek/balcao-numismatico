@@ -25,6 +25,12 @@ function dentroDaBase(c: Caminhos, alvo: string): void {
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('caminho fora da pasta do banco local.');
 }
 
+/** Windows: o processo atual tem privilégio de administrador? (`net session` só funciona elevado.) */
+function processoElevado(): boolean {
+  if (process.platform !== 'win32') return false;
+  return spawnSync('net.exe', ['session'], { stdio: 'ignore', windowsHide: true, timeout: 15_000 }).status === 0;
+}
+
 /** Ambiente mínimo para os binários do Postgres: nada de PG*, DATABASE_URL etc. */
 function ambienteMinimo(bin: Binarios): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -124,12 +130,23 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
     const argsPg = `-D "${c.dados}" -p ${porta} -c listen_addresses=${HOST_LOCAL} -c password_encryption=scram-sha-256 -c log_min_messages=log -c logging_collector=on -c log_directory="${c.base}" -c log_filename=postgres.log -c log_rotation_age=0 -c log_rotation_size=0`;
     const pidArq = path.join(c.dados, 'postmaster.pid');
     fs.rmSync(pidArq, { force: true });
-    const filho = spawn(
-      process.env.ComSpec ?? 'cmd.exe',
-      ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}.stderr" 2>&1"`],
-      { env: ambienteMinimo(bin), detached: !efemero, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
-    );
-    filho.unref();
+    let filho: { pid?: number | undefined };
+    if (processoElevado()) {
+      // Processo com privilégio de administrador (ex.: runner Windows do GitHub Actions): o postgres.exe se recusa a rodar
+      // assim. O pg_ctl cria um token restrito e inicia o postmaster sem os privilégios (caminho oficial no Windows).
+      const r = spawnSync(bin.pgCtl, ['start', '-D', c.dados, '-w', '-t', '60', '-l', `${c.log}.stderr`, '-o', argsPg],
+        { env: ambienteMinimo(bin), windowsHide: true, encoding: 'utf8', timeout: 90_000 });
+      if (r.status !== 0) throw new Error(`pg_ctl start falhou (código ${String(r.status)}).`);
+      filho = { pid: 0 };
+    } else {
+      const f = spawn(
+        process.env.ComSpec ?? 'cmd.exe',
+        ['/d', '/s', '/c', `""${bin.postgres}" ${argsPg} >> "${c.log}.stderr" 2>&1"`],
+        { env: ambienteMinimo(bin), detached: !efemero, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true },
+      );
+      f.unref();
+      filho = f;
+    }
     if (filho.pid === undefined) throw new Error('não foi possível iniciar o Postgres.');
     // o PID do postmaster é a 1ª linha do postmaster.pid (o PID do filho direto é o do cmd.exe)
     let pid: number | undefined;
@@ -141,7 +158,7 @@ export async function iniciar(c: Caminhos = caminhos(), log: Log = () => {}, bin
       if (pid === undefined) await esperar(100);
     }
     if (pid === undefined) {
-      spawnSync('taskkill.exe', ['/PID', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      if (filho.pid) spawnSync('taskkill.exe', ['/PID', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
       throw new Error('não foi possível iniciar o Postgres.');
     }
 
