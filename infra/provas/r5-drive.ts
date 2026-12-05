@@ -78,9 +78,9 @@ try {
 
   // Três tamanhos: texto pequeno, 5 MiB e 40 MiB aleatórios (o dump cifrado do M1 é bem menor que isso).
   const amostras: [string, Uint8Array][] = [
-    [`r5-${crypto.randomBytes(4).toString('hex')}.txt`, new TextEncoder().encode('prova R5 do Balcão: arquivo fictício\n')],
-    [`r5-${crypto.randomBytes(4).toString('hex')}.bin`, new Uint8Array(crypto.randomBytes(5 * 2 ** 20))],
-    [`r5-${crypto.randomBytes(4).toString('hex')}.age`, new Uint8Array(crypto.randomBytes(40 * 2 ** 20))]
+    [`prova-${crypto.randomBytes(4).toString('hex')}.txt`, new TextEncoder().encode('prova R5 do Balcão: arquivo fictício\n')],
+    [`prova-${crypto.randomBytes(4).toString('hex')}.bin`, new Uint8Array(crypto.randomBytes(5 * 2 ** 20))],
+    [`prova-${crypto.randomBytes(4).toString('hex')}.age`, new Uint8Array(crypto.randomBytes(40 * 2 ** 20))]
   ];
   for (const [nome, dados] of amostras) {
     nomes.push(nome);
@@ -93,7 +93,7 @@ try {
   conferir('ler de volta = mesmos bytes', !!lidos && sha256(lidos) === sha256(amostras[1]?.[1] as Uint8Array));
   const lista = await destino.listar();
   conferir('listar mostra os 3 arquivos com data', nomes.every((n) => lista.some((a) => a.nome === n && !Number.isNaN(a.modificado.getTime()))), { listados: lista.length });
-  conferir('arquivo inexistente: hash = null', (await destino.hash('r5-naoexiste.txt')) === null);
+  conferir('arquivo inexistente: hash = null', (await destino.hash('prova-naoexiste.txt')) === null);
 
   for (const n of nomes) await destino.apagar(n);
   conferir('apagar: some da pasta', (await destino.listar()).length === 0);
