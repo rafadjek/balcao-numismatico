@@ -30,6 +30,7 @@ export const TELAS: DefTela[] = [
   { padrao: '/moderacao', titulo: 'Moderação' },
   { padrao: '/admin', titulo: 'Administração' },
   { padrao: '/termos', titulo: 'Termos de uso' },
+  { padrao: '/politica-de-privacidade', titulo: 'Política de privacidade' },
   { padrao: '/regras', titulo: 'Regras de anúncio' },
   { padrao: '/como-funciona', titulo: 'Como funciona' },
   { padrao: '/manutencao', titulo: 'Manutenção' },

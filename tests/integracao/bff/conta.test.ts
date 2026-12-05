@@ -40,13 +40,13 @@ const envia = (s: Sessao | null, metodo: string, caminho: string, corpo?: unknow
 const TEL = '+5511987654321';
 
 describe('textos legais (público)', () => {
-  it('GET /textos/:tipo devolve a versão vigente, em rascunho marcado "a validar juridicamente"; tipo sem texto = 404; sem login', async () => {
-    for (const tipo of ['termos', 'privacidade']) {
+  it('GET /textos/:tipo devolve a versão vigente (2026-12-05, a da 0220), com o texto completo; tipo sem texto = 404; sem login', async () => {
+    for (const [tipo, titulo] of [['termos', 'Termos de uso'], ['privacidade', 'Política de privacidade']]) {
       const r = await get(null, `/api/textos/${tipo}`);
       expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ tipo, versao: 'rascunho-1', vigente_desde: '2026-01-01' });
-      expect(r.json.titulo).toMatch(/a validar juridicamente/);
-      expect(r.json.conteudo).toMatch(/A VALIDAR JURIDICAMENTE/);
+      expect(r.json).toMatchObject({ tipo, versao: '2026-12-05', vigente_desde: '2026-12-05', titulo });
+      expect(r.json.conteudo).toMatch(/^## 1\. /m);
+      expect(r.json.conteudo).not.toMatch(/RASCUNHO/);
       expect(r.headers.get('cache-control')).toBe('no-store');
     }
     expect((await get(null, '/api/textos/regras')).status).toBe(404);
@@ -103,17 +103,17 @@ describe('consentimentos', () => {
     const s = await pessoa();
     const h = await get(s, '/api/conta/consentimentos');
     expect(h.status).toBe(200);
-    expect(h.json.itens.map((x: { tipo: string; versao: string; acao: string }) => `${x.tipo}:${x.versao}:${x.acao}`).sort()).toEqual(['privacidade:rascunho-1:aceitou', 'termos:rascunho-1:aceitou']);
+    expect(h.json.itens.map((x: { tipo: string; versao: string; acao: string }) => `${x.tipo}:${x.versao}:${x.acao}`).sort()).toEqual(['privacidade:2026-12-05:aceitou', 'termos:2026-12-05:aceitou']);
     expect(h.json.itens[0].em).toMatch(/^\d{4}-\d\d-\d\dT/);
-    const rev = await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: 'rascunho-1', acao: 'revogou' });
+    const rev = await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: '2026-12-05', acao: 'revogou' });
     expect(rev.status).toBe(201);
     expect(rev.json.itens[0]).toMatchObject({ tipo: 'privacidade', acao: 'revogou' });
     expect(rev.json.itens).toHaveLength(3);
-    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: 'rascunho-1', acao: 'revogou' })).json.itens).toHaveLength(3);
-    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: 'rascunho-1', acao: 'aceitou' })).json.itens).toHaveLength(4);
+    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: '2026-12-05', acao: 'revogou' })).json.itens).toHaveLength(3);
+    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: '2026-12-05', acao: 'aceitou' })).json.itens).toHaveLength(4);
     expect((await get(s, '/api/conta')).json.estado).toBe('ativa'); // revogar não apaga a conta
     expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'termos', versao: 'velha', acao: 'aceitou' })).status).toBe(400);
-    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'x', versao: 'rascunho-1', acao: 'aceitou' })).status).toBe(400);
+    expect((await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'x', versao: '2026-12-05', acao: 'aceitou' })).status).toBe(400);
     expect((await get(null, '/api/conta/consentimentos')).status).toBe(401);
     expect((await get(s, '/api/conta/consentimentos?telefone=1')).status).toBe(400);
   });
@@ -122,12 +122,12 @@ describe('consentimentos', () => {
 describe('contato (telefone cifrado)', () => {
   it('exige reautenticação; grava cifrado; contato mascarado em ContaPropria; nenhum telefone em claro no banco nem nas respostas', async () => {
     const s = await pessoa();
-    const sem = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
+    const sem = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
     expect(sem.status).toBe(403);
     expect(sem.json.erro.codigo).toBe('REAUTENTICACAO_NECESSARIA');
     expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.contato WHERE conta_id = $1`, [s.id]))[0]?.n)).toBe(0);
     await reaut(s);
-    const ok = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
+    const ok = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
     expect(ok.status).toBe(200);
     expect(ok.json).toEqual({ tipo: 'telefone', mascarado: '+55 ******* 4321' });
     expect(mascararTelefone(TEL)).toBe('+55 ******* 4321');
@@ -152,7 +152,7 @@ describe('contato (telefone cifrado)', () => {
     const s = await pessoa();
     await reaut(s);
     const EM = 'Vendas.Moedas@Exemplo.com.br';
-    const ok = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'email', email: EM, consentimento_versao: 'rascunho-1' });
+    const ok = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'email', email: EM, consentimento_versao: '2026-12-05' });
     expect(ok.status).toBe(200);
     expect(ok.json).toEqual({ tipo: 'email', mascarado: 've***@exemplo.com.br' });
     expect(mascararEmail('a@b.com')).toBe('a***@b.com');
@@ -166,7 +166,7 @@ describe('contato (telefone cifrado)', () => {
       expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.${t} x WHERE lower(x::text) LIKE '%vendas.moedas%'`))[0]?.n), t).toBe(0);
     }
     expect(registro.some((r) => r.texto.toLowerCase().includes('vendas.moedas'))).toBe(false);
-    const tel = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
+    const tel = await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
     expect(tel.json).toEqual({ tipo: 'telefone', mascarado: '+55 ******* 4321' });
     expect(Number((await a.q<{ n: string }>(`SELECT count(*) AS n FROM balcao.contato WHERE conta_id = $1`, [s.id]))[0]?.n)).toBe(1);
   });
@@ -174,14 +174,14 @@ describe('contato (telefone cifrado)', () => {
     const s = await pessoa();
     await reaut(s);
     const T = 'telefone' as const;
-    for (const corpo of [{ tipo: T, telefone: '11987654321', consentimento_versao: 'rascunho-1' }, { tipo: T, telefone: '+0123', consentimento_versao: 'rascunho-1' }, { tipo: T, telefone: TEL },
-      { tipo: T, telefone: TEL, consentimento_versao: 'rascunho-1', extra: 1 }, { tipo: T, telefone: '+55 11 98765-4321', consentimento_versao: 'rascunho-1' },
-      { telefone: TEL, consentimento_versao: 'rascunho-1' }, { tipo: 'whatsapp', telefone: TEL, consentimento_versao: 'rascunho-1' }, { tipo: 'email', telefone: TEL, consentimento_versao: 'rascunho-1' },
-      { tipo: 'email', email: 'sem-arroba', consentimento_versao: 'rascunho-1' }, { tipo: 'email', email: `${'a'.repeat(250)}@x.com`, consentimento_versao: 'rascunho-1' },
-      { tipo: 'telefone', email: 'vendas@exemplo.com.br', consentimento_versao: 'rascunho-1' }]) {
+    for (const corpo of [{ tipo: T, telefone: '11987654321', consentimento_versao: '2026-12-05' }, { tipo: T, telefone: '+0123', consentimento_versao: '2026-12-05' }, { tipo: T, telefone: TEL },
+      { tipo: T, telefone: TEL, consentimento_versao: '2026-12-05', extra: 1 }, { tipo: T, telefone: '+55 11 98765-4321', consentimento_versao: '2026-12-05' },
+      { telefone: TEL, consentimento_versao: '2026-12-05' }, { tipo: 'whatsapp', telefone: TEL, consentimento_versao: '2026-12-05' }, { tipo: 'email', telefone: TEL, consentimento_versao: '2026-12-05' },
+      { tipo: 'email', email: 'sem-arroba', consentimento_versao: '2026-12-05' }, { tipo: 'email', email: `${'a'.repeat(250)}@x.com`, consentimento_versao: '2026-12-05' },
+      { tipo: 'telefone', email: 'vendas@exemplo.com.br', consentimento_versao: '2026-12-05' }]) {
       expect((await envia(s, 'PUT', '/api/conta/contato', corpo)).status, JSON.stringify(corpo)).toBe(400);
     }
-    expect((await http(A.url, 'PUT', '/api/conta/contato', { cookie: s.cookie, corpo: { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' } })).status).toBe(403);
+    expect((await http(A.url, 'PUT', '/api/conta/contato', { cookie: s.cookie, corpo: { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' } })).status).toBe(403);
     const o = await pessoa();
     expect((await envia(o, 'DELETE', '/api/conta/contato')).json.erro.codigo).toBe('REAUTENTICACAO_NECESSARIA');
   });
@@ -192,7 +192,7 @@ describe('contato (telefone cifrado)', () => {
     const s = { email: '', id: '', cookie: e.cookie, csrf: e.csrf };
     expect((await get(s, '/api/conta', C)).status).toBe(200);
     await reaut(s, C);
-    expect((await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' }, C)).status).toBe(503);
+    expect((await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' }, C)).status).toBe(503);
   });
   it('chave de contato igual à do e-mail deixa a configuração inválida (503 em tudo)', async () => {
     const env = { ...a.env, CONTATO_CHAVES: a.env.EMAIL_CIFRA_CHAVES } as Record<string, unknown>;
@@ -354,7 +354,7 @@ describe('canal de e-mail degradado', () => {
     flags.canalReal = true;
     try {
       const falho = await a.criarBff({ auth: { ...criarAuthSimulado(a.auth.url), convidar: async () => null } });
-      const corpo = () => ({ email: novoEmail(), nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true });
+      const corpo = () => ({ email: novoEmail(), nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true });
       const r1 = await http(falho.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: corpo() });
       expect(r1.status).toBe(503);
       expect(r1.json.erro.codigo).toBe('EMAIL_INDISPONIVEL');
@@ -397,7 +397,7 @@ describe('recuperar x canal degradado: a resposta nunca depende do tipo da conta
   async function tipos(): Promise<Array<{ tipo: string; email: string }>> {
     const conc = await criarConta(a, A);
     const pend = novoEmail();
-    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true } });
+    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } });
     return [{ tipo: 'desconhecida', email: novoEmail() }, { tipo: 'pendente', email: pend }, { tipo: 'concluida', email: conc.email }];
   }
   const rec = (bff: Bff, email: string): Promise<Resp> => http(bff.url, 'POST', '/api/auth/recuperar', { ip: novoIp(), corpo: { email } });
@@ -473,6 +473,6 @@ describe('negativo geral dos testes HTTP', () => {
     const s = await pessoa();
     const r = await http(A.url, 'POST', '/api/auth/reautenticar', { cookie: s.cookie, csrf: s.csrf, corpo: { senha: ERRADA } });
     expect(r.status).toBe(401);
-    expect((await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' })).status).toBe(403);
+    expect((await envia(s, 'PUT', '/api/conta/contato', { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' })).status).toBe(403);
   });
 });

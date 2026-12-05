@@ -19,6 +19,12 @@ import path from 'node:path';
 import pg from 'pg';
 import { executar } from '../../scripts/migrar-nucleo.ts';
 import type { RemotoConferido } from '../../scripts/lib/remoto.ts';
+import { CONTATO_PENDENTE } from '../../apps/bff/src/textos-legais.ts';
+
+/** Termos e Política citam o canal de contato da LGPD: sem ele preenchido, nem site nem banco sobem. */
+function exigirContatoLegal(): void {
+  if (CONTATO_PENDENTE) throw new Error('preencha CONTATO_PRIVACIDADE em apps/bff/src/textos-legais.ts (e o SHA-256 na 0220) antes de publicar.');
+}
 
 const RAIZ = path.resolve(import.meta.dirname, '..', '..');
 const DIR = 'D:/Backups/balcao/producao';
@@ -102,6 +108,7 @@ const etapas: Record<string, () => Promise<void>> = {
 
   /** Migrações pelo executor real (o mesmo código do db:migrar), duas vezes: a 2ª não pode aplicar nada. */
   async banco() {
+    exigirContatoLegal();
     exigirGitLimpo();
     const m = clientePostgres();
     await m.connect();
@@ -216,6 +223,7 @@ const etapas: Record<string, () => Promise<void>> = {
 
   /** Projeto Pages, variáveis (todas como segredo) e publicação do build atual (web + _worker.js real). */
   async site() {
+    exigirContatoLegal();
     const seg = segredos();
     const ch = ler<{ publishable: string; secret: string }>('chaves.json');
     exigirGitLimpo();

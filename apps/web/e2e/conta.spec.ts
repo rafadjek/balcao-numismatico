@@ -237,7 +237,7 @@ test('Cadastrar: 429 e 503 avisam sem apagar o formulário', async () => {
 });
 
 test('Cadastrar: envia as versões vigentes de GET /textos; sem elas, bloqueia e oferece tentar de novo', async () => {
-  const txt = (tipo: string) => ({ status: 200, body: { tipo, versao: 'rascunho-1', vigente_desde: '2026-12-01', titulo: 'Texto', conteudo: 'Conteúdo do texto.' } });
+  const txt = (tipo: string) => ({ status: 200, body: { tipo, versao: '2026-12-05', vigente_desde: '2026-12-01', titulo: 'Texto', conteudo: 'Conteúdo do texto.' } });
   const s = await abrir(390, 844, 'light', { custom: { 'GET /textos/termos': txt('termos'), 'GET /textos/privacidade': txt('privacidade') } });
   let corpo = '';
   s.page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/auth/cadastro')) corpo = r.postData() ?? ''; });
@@ -249,7 +249,7 @@ test('Cadastrar: envia as versões vigentes de GET /textos; sem elas, bloqueia e
   await s.page.getByLabel(/18 anos/).check();
   await botao(s, 'Criar conta').click();
   await expect(s.page.getByRole('heading', { name: 'Veja o seu e-mail' })).toBeVisible();
-  expect(JSON.parse(corpo).aceites).toEqual({ termos: 'rascunho-1', privacidade: 'rascunho-1' });
+  expect(JSON.parse(corpo).aceites).toEqual({ termos: '2026-12-05', privacidade: '2026-12-05' });
   await s.page.context().close();
 
   const t = await abrir(390, 844, 'light', { custom: { 'GET /textos/termos': 'abortar' } });

@@ -69,7 +69,7 @@ beforeAll(async () => {
   const re = await http(A.url, 'POST', '/api/auth/reautenticar', { cookie: vend.cookie, csrf: vend.csrf, corpo: { senha: SENHA } });
   expect(re.status).toBe(200);
   vend.cookie = cookieDe(re) as string; vend.csrf = re.json.csrf as string;
-  const ct = await http(A.url, 'PUT', '/api/conta/contato', { cookie: vend.cookie, csrf: vend.csrf, corpo: { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' } });
+  const ct = await http(A.url, 'PUT', '/api/conta/contato', { cookie: vend.cookie, csrf: vend.csrf, corpo: { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' } });
   expect(ct.status, ct.texto).toBe(200);
   anuncio = await ativo(vend);
   anuncioSemContato = await ativo(semc);
@@ -145,7 +145,7 @@ describe('contato do anúncio', () => {
     const re = await http(A.url, 'POST', '/api/auth/reautenticar', { cookie: ve.cookie, csrf: ve.csrf, corpo: { senha: SENHA } });
     ve.cookie = cookieDe(re) as string; ve.csrf = re.json.csrf as string;
     const EM = 'contato.vendedor@exemplo.com.br';
-    expect((await http(A.url, 'PUT', '/api/conta/contato', { cookie: ve.cookie, csrf: ve.csrf, corpo: { tipo: 'email', email: EM, consentimento_versao: 'rascunho-1' } })).status).toBe(200);
+    expect((await http(A.url, 'PUT', '/api/conta/contato', { cookie: ve.cookie, csrf: ve.csrf, corpo: { tipo: 'email', email: EM, consentimento_versao: '2026-12-05' } })).status).toBe(200);
     const an = await ativo(ve);
     const det = await h(B, 'GET', `/api/anuncios/${await numDe(an.id)}`, null);
     expect(det.texto).not.toContain('contato.vendedor');

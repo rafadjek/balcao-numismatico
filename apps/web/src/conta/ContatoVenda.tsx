@@ -14,8 +14,8 @@ import { ModalReautenticar } from './Reautenticar';
 type Proprio = z.infer<typeof ContatoProprio>;
 type Tipo = Proprio['tipo'];
 
-/** Versão do consentimento de contato. Ainda sem texto legal próprio (dúvida registrada no L2B1c): vale o rascunho. */
-export const CONSENTIMENTO_CONTATO = 'rascunho-1';
+/** Versão do consentimento de contato: o da Política de privacidade que o descreve (item 4). Nova Política = trocar aqui também. */
+export const CONSENTIMENTO_CONTATO = '2026-12-05';
 
 const ROTULO: Record<Tipo, string> = { telefone: 'Telefone (WhatsApp)', email: 'E-mail' };
 

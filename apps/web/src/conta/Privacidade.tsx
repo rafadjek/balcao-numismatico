@@ -270,6 +270,9 @@ export default function Privacidade() {
       {susp && <FaixaSuspensa motivo={susp.motivo} fim={susp.fim} />}
       <CartelaConta icone="escudo" titulo="O que você aceitou" nivel={2} id="consentimentos">
         <p>Revogar é tão simples quanto aceitar: um toque, sem confirmação extra.</p>
+        <p>
+          Leia a <Link href="/politica-de-privacidade">Política de privacidade</Link> e os <Link href="/termos">Termos de uso</Link>.
+        </p>
         <ul className="consentimentos">
           {TIPOS.map((t) => (
             <LinhaConsentimento key={t.tipo} {...t} itens={itens} aoMudar={(n) => cons.definir({ itens: n })} />

@@ -458,13 +458,13 @@ describe('reautenticação (seção 4, item 6)', () => {
 describe('respostas idênticas, CSRF, Origin, papel forjado, A28, revogação nas duas instâncias, cookie', () => {
   it('conta inexistente, senha errada e cadastro pendente: mesmo status, corpo e cabeçalhos relevantes', async () => {
     const pend = novoEmail();
-    expect((await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Pendente', uf: 'RJ', aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true } })).status).toBe(202);
+    expect((await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Pendente', uf: 'RJ', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } })).status).toBe(202);
     await cenarioIdentico(A, pend);
     await cenarioIdentico(B, pend);
   });
   it('negativo: uma variante que trata o pendente de forma diferente é detectada', async () => {
     const pend = novoEmail();
-    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Pendente', uf: 'RJ', aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true } });
+    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Pendente', uf: 'RJ', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } });
     const base = criarAuthSimulado(a.auth.url);
     const m = await a.criarBff({ auth: comAuth(base, { entrar: async (e, s) => (e === pend ? { tipo: 'indefinido' } : base.entrar(e, s)) }) });
     await expect(cenarioIdentico(m, pend)).rejects.toThrow();
@@ -583,7 +583,7 @@ describe('respostas idênticas, CSRF, Origin, papel forjado, A28, revogação na
 
 /* ---------------------------------------------------------------- cadastro, recuperação, confirmação, conclusão */
 describe('cadastro, confirmação, conclusão e recuperação', () => {
-  const corpoCad = (email: string) => ({ email, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true });
+  const corpoCad = (email: string) => ({ email, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true });
 
   it('cadastro: 202 idêntico para conta nova, pendente e concluída; cada caso faz o que deve no Auth; o e-mail some do banco e dos logs', async () => {
     const novo = novoEmail(); const pend = novoEmail();
@@ -605,7 +605,7 @@ describe('cadastro, confirmação, conclusão e recuperação', () => {
     expect((await a.detalhe()).recuperacoes).toContain(conc.email);
     expect(await a.q(`SELECT 1 FROM balcao.cadastro_pendente WHERE estado = 'pendente' AND auth_user_id IS NOT NULL AND email_hmac = $1`, [await hmacHex(CHAVE_EMAIL, `email-v1:${novo}`)])).toHaveLength(1);
     // aceite desatualizado, honeypot, campo extra
-    expect((await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { ...corpoCad(novoEmail()), aceites: { termos: 'v-velha', privacidade: 'rascunho-1' } } })).status).toBe(400);
+    expect((await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { ...corpoCad(novoEmail()), aceites: { termos: 'v-velha', privacidade: '2026-12-05' } } })).status).toBe(400);
     const antes = (await a.caixa()).length;
     const isca = await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { ...corpoCad(novoEmail()), site: 'http://spam' } });
     expect(isca.status).toBe(202);
@@ -697,13 +697,13 @@ describe('cadastro, confirmação, conclusão e recuperação', () => {
     expect((await http(B.url, 'POST', '/api/auth/confirmar', { ip, corpo: { token_hash: 'curto', tipo: 'convite' } })).status).toBe(400);
     const conf = await http(B.url, 'POST', '/api/auth/confirmar', { ip, corpo: { token_hash: th, tipo: 'recuperacao' } }); // o TIPO do link não decide: o banco escolhe
     expect(conf.status).toBe(200);
-    expect(conf.json).toMatchObject({ escopo: 'cadastro', revisao: { nome: 'Pessoa Ficticia', uf: 'SP' }, versoes_vigentes: { termos: 'rascunho-1', privacidade: 'rascunho-1' } });
+    expect(conf.json).toMatchObject({ escopo: 'cadastro', revisao: { nome: 'Pessoa Ficticia', uf: 'SP' }, versoes_vigentes: { termos: '2026-12-05', privacidade: '2026-12-05' } });
     expect(conf.headers.get('set-cookie')).toMatch(/^__Host-balcao_sessao=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     const restrito = cookieDe(conf) as string;
     expect((await sess(A, restrito)).json).toEqual({ visitante: true });
     expect((await http(A.url, 'POST', '/api/auth/nova-senha', { cookie: restrito, corpo: { senha: 'senha-nova-abcdef123' } })).status).toBe(401); // escopo cadastro não troca senha
-    expect((await http(A.url, 'POST', '/api/auth/concluir', { ip, corpo: { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true } })).status).toBe(401);
-    const corpoFim = { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: 'rascunho-1', privacidade: 'rascunho-1' }, maioridade: true };
+    expect((await http(A.url, 'POST', '/api/auth/concluir', { ip, corpo: { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } })).status).toBe(401);
+    const corpoFim = { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true };
     expect((await http(A.url, 'POST', '/api/auth/concluir', { ip, cookie: restrito, corpo: { ...corpoFim, maioridade: false } })).status).toBe(400);
     expect((await http(A.url, 'POST', '/api/auth/concluir', { ip, cookie: restrito, corpo: { ...corpoFim, senha: 'curta' } })).status).toBe(400);
     const fim = await http(A.url, 'POST', '/api/auth/concluir', { ip, cookie: restrito, corpo: corpoFim });

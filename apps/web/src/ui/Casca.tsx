@@ -178,7 +178,7 @@ export function Rodape() {
       <div className="pagina">
         <ul className="rodape__links">
           <li><Link href="/termos">Termos</Link></li>
-          <li><Link href="/privacidade">Privacidade</Link></li>
+          <li><Link href="/politica-de-privacidade">Privacidade</Link></li>
           <li><Link href="/regras">Regras de anúncio</Link></li>
           <li><Link href="/como-funciona">Como funciona</Link></li>
         </ul>

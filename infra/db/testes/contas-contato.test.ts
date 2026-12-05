@@ -46,11 +46,11 @@ function decifrar(e: { cifrado: string; nonce: string; versao: number }, conta: 
   return Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]).toString('utf8');
 }
 const fone = (): string => `+55119${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-function dadosContato(conta: string, telefone = fone(), cons = 'rascunho-1'): Record<string, unknown> {
+function dadosContato(conta: string, telefone = fone(), cons = '2026-12-05'): Record<string, unknown> {
   const c = cifrar(telefone, conta, 'telefone');
   return { tipo: 'telefone', cifra: c.cifrado, nonce: c.nonce, chave_versao: 1, hmac: sha(`tel-${telefone}`), hmac_versao: 1, consentimento_versao: cons };
 }
-function dadosEmail(conta: string, email: string, cons = 'rascunho-1'): Record<string, unknown> {
+function dadosEmail(conta: string, email: string, cons = '2026-12-05'): Record<string, unknown> {
   const c = cifrar(email, conta, 'email');
   return { tipo: 'email', cifra: c.cifrado, nonce: c.nonce, chave_versao: 1, hmac: sha(`email-${email}`), hmac_versao: 1, consentimento_versao: cons };
 }
@@ -58,7 +58,7 @@ function dadosEmail(conta: string, email: string, cons = 'rascunho-1'): Record<s
 async function contaCompleta(estado = 'ativa', versoes?: { termos: string; privacidade: string }): Promise<Conta> {
   const email = `pessoa-${uniq()}@exemplo.invalid`;
   const emailHmac = sha(email);
-  const r = await R('iniciar_cadastro', null, { email_hmac: emailHmac, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: 'rascunho-1', versao_privacidade: 'rascunho-1', aceite: true, maioridade: true }, ctxDe(ipK()));
+  const r = await R('iniciar_cadastro', null, { email_hmac: emailHmac, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
   expect(r.status).toBe(200);
   const id = crypto.randomUUID();
   expect((await R('vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id })).status).toBe(200);
@@ -95,7 +95,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220']);
   const l = await abrirLogins(adm, banco, 'service_role', 24);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -161,10 +161,10 @@ describe('0112: estrutura e acesso', () => {
 describe('textos legais', () => {
   it('texto_vigente: termos e privacidade em vigor; versão futura não vale; tipo desconhecido 404; entrada inválida 400', async () => {
     const t = await R('texto_vigente', null, { tipo: 'termos' });
-    expect(t).toEqual({ status: 200, corpo: { tipo: 'termos', versao: 'rascunho-1', vigente_desde: '2026-01-01', a_validar: true } });
-    expect((await R('texto_vigente', null, { tipo: 'privacidade' })).corpo.versao).toBe('rascunho-1');
+    expect(t).toEqual({ status: 200, corpo: { tipo: 'termos', versao: '2026-12-05', vigente_desde: '2026-01-01', a_validar: true } });
+    expect((await R('texto_vigente', null, { tipo: 'privacidade' })).corpo.versao).toBe('2026-12-05');
     await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-futura-t', now() + interval '1 day', $1)`, [sha('f')]);
-    expect((await R('texto_vigente', null, { tipo: 'termos' })).corpo.versao).toBe('rascunho-1');
+    expect((await R('texto_vigente', null, { tipo: 'termos' })).corpo.versao).toBe('2026-12-05');
     await adm.query(`DELETE FROM balcao.texto_legal WHERE versao = 'v-futura-t'`);
     expect((await R('texto_vigente', null, { tipo: 'regras' })).status).toBe(404);
     expect((await R('texto_vigente', null, { tipo: 5 })).status).toBe(400);
@@ -184,12 +184,12 @@ describe('consentimentos', () => {
   it('a conclusão do cadastro grava os dois aceites com versão e data, em tabela própria, e o histórico os lista', async () => {
     const c = await contaCompleta();
     const linhas = await q<{ tipo: string; versao: string; acao: string; criado_em: Date }>(`SELECT * FROM balcao.consentimento WHERE conta_id = $1 ORDER BY tipo`, [c.id]);
-    expect(linhas.map((x) => [x.tipo, x.versao, x.acao])).toEqual([['privacidade', 'rascunho-1', 'aceitou'], ['termos', 'rascunho-1', 'aceitou']]);
+    expect(linhas.map((x) => [x.tipo, x.versao, x.acao])).toEqual([['privacidade', '2026-12-05', 'aceitou'], ['termos', '2026-12-05', 'aceitou']]);
     expect(Math.abs(Date.now() - (linhas[0]?.criado_em.getTime() ?? 0))).toBeLessThan(120_000);
     const l = await R('consentimentos_listar', c.hash);
     expect(l.status).toBe(200);
     const itens = l.corpo.itens as Array<{ tipo: string; versao: string; acao: string; em: string }>;
-    expect(itens.map((x) => [x.tipo, x.versao, x.acao]).sort()).toEqual([['privacidade', 'rascunho-1', 'aceitou'], ['termos', 'rascunho-1', 'aceitou']]);
+    expect(itens.map((x) => [x.tipo, x.versao, x.acao]).sort()).toEqual([['privacidade', '2026-12-05', 'aceitou'], ['termos', '2026-12-05', 'aceitou']]);
     expect(itens[0]?.em).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
     // repetir a conclusão (já concluído) não duplica
     expect(await n(`SELECT count(*) AS n FROM balcao.consentimento WHERE conta_id = $1`, [c.id])).toBe(2);
@@ -204,22 +204,22 @@ describe('consentimentos', () => {
     expect(l).toEqual([{ tipo: 'privacidade', versao: 'v-conclusao' }, { tipo: 'termos', versao: 'v-conclusao' }]);
     // versão que não existe: 400
     const email = `x-${uniq()}@exemplo.invalid`;
-    const r = await R('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: 'rascunho-1', versao_privacidade: 'rascunho-1', aceite: true, maioridade: true }, ctxDe(ipK()));
+    const r = await R('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
     const id = crypto.randomUUID();
     await R('vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id });
     const hc = sha(`tokc-${uniq()}`);
     await R('abrir_sessao_restrita', null, { token_hash: hc, auth_user_id: id });
     const base = { nome: 'Pessoa Ficticia', uf: 'SP', aceite: true, maioridade: true };
-    expect((await R('iniciar_conclusao', hc, { ...base, versao_termos: 'nao-existe', versao_privacidade: 'rascunho-1' })).status).toBe(400);
-    expect((await R('iniciar_conclusao', hc, { ...base, versao_termos: 'rascunho-1' })).status).toBe(400); // só uma das duas
+    expect((await R('iniciar_conclusao', hc, { ...base, versao_termos: 'nao-existe', versao_privacidade: '2026-12-05' })).status).toBe(400);
+    expect((await R('iniciar_conclusao', hc, { ...base, versao_termos: '2026-12-05' })).status).toBe(400); // só uma das duas
     expect((await R('iniciar_conclusao', hc, base)).status).toBe(200); // sem versões: usa as do cadastro (comportamento antigo)
-    await adm.query(`DELETE FROM balcao.texto_legal WHERE versao = 'v-conclusao'`); // volta a vigorar rascunho-1
+    await adm.query(`DELETE FROM balcao.texto_legal WHERE versao = 'v-conclusao'`); // volta a vigorar 2026-12-05
   });
 
   it('negativo: um concluir_cadastro que não grava os aceites deixa a tabela vazia (o teste acima pega)', async () => {
     const fn = await variante('concluir_cadastro', 'sem_aceites', [[/PERFORM interno\.consent_gravar\(c\.id, 'termos'[^;]*;\s*PERFORM interno\.consent_gravar\(c\.id, 'privacidade'[^;]*;/, '']]);
     const email = `n-${uniq()}@exemplo.invalid`;
-    const r = await R('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: 'rascunho-1', versao_privacidade: 'rascunho-1', aceite: true, maioridade: true }, ctxDe(ipK()));
+    const r = await R('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
     const id = crypto.randomUUID();
     await R('vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id });
     const hc = sha(`tokc-${uniq()}`);
@@ -233,26 +233,26 @@ describe('consentimentos', () => {
   it('aceitar e revogar: histórico com versão, ação e data; repetir não duplica; contas isoladas; revogar entra no diário de supressões', async () => {
     const c = await contaCompleta();
     const outra = await contaCompleta();
-    const rev = await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: 'rascunho-1', acao: 'revogou' });
+    const rev = await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: '2026-12-05', acao: 'revogou' });
     expect(rev.status).toBe(201);
     expect((rev.corpo.itens as Array<{ tipo: string; acao: string }>)[0]).toMatchObject({ tipo: 'privacidade', acao: 'revogou' });
     expect((rev.corpo.itens as unknown[]).length).toBe(3);
-    expect((await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: 'rascunho-1', acao: 'revogou' })).status).toBe(201);
+    expect((await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: '2026-12-05', acao: 'revogou' })).status).toBe(201);
     expect(await n(`SELECT count(*) AS n FROM balcao.consentimento WHERE conta_id = $1`, [c.id])).toBe(3); // repetir não duplica
-    const ac = await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: 'rascunho-1', acao: 'aceitou' });
+    const ac = await R('consentimento_registrar', c.hash, { tipo: 'privacidade', versao: '2026-12-05', acao: 'aceitou' });
     expect((ac.corpo.itens as Array<{ acao: string }>)[0]?.acao).toBe('aceitou');
     expect(await n(`SELECT count(*) AS n FROM balcao.consentimento WHERE conta_id = $1`, [c.id])).toBe(4);
     expect(await n(`SELECT count(*) AS n FROM balcao.supressao WHERE referencia = $1 AND tipo = 'consentimento' AND efeito = 'revogou:privacidade'`, [c.id])).toBe(1);
     expect(await n(`SELECT count(*) AS n FROM balcao.consentimento WHERE conta_id = $1`, [outra.id])).toBe(2); // a outra conta não mudou
     // efeito de revogar termos/privacidade: só o registro (a conta continua ativa)
     expect((await q<{ estado: string }>(`SELECT estado FROM balcao.conta WHERE id = $1`, [c.id]))[0]?.estado).toBe('ativa');
-    expect((await R('consentimento_registrar', c.hash, { tipo: 'termos', versao: 'rascunho-1', acao: 'revogou' })).status).toBe(201);
+    expect((await R('consentimento_registrar', c.hash, { tipo: 'termos', versao: '2026-12-05', acao: 'revogou' })).status).toBe(201);
     expect((await q<{ estado: string }>(`SELECT estado FROM balcao.conta WHERE id = $1`, [c.id]))[0]?.estado).toBe('ativa');
   });
 
   it('entradas inválidas: versão não vigente ao aceitar, versão desconhecida ao revogar, tipo, ação, campo extra, sem sessão, banida só revoga', async () => {
     const c = await contaCompleta();
-    const base = { tipo: 'termos', versao: 'rascunho-1', acao: 'aceitou' };
+    const base = { tipo: 'termos', versao: '2026-12-05', acao: 'aceitou' };
     for (const ruim of [{ ...base, versao: 'v-que-nao-e-a-vigente' }, { ...base, tipo: 'outro' }, { ...base, acao: 'talvez' }, { ...base, extra: 1 }, { ...base, versao: '' }, { tipo: 'termos', acao: 'aceitou' }, { ...base, versao: 'x'.repeat(41) }, { ...base, tipo: 5 }]) {
       expect((await R('consentimento_registrar', c.hash, ruim)).status, JSON.stringify(ruim)).toBe(400);
     }
@@ -372,9 +372,9 @@ describe('telefone cifrado (contato)', () => {
     await reautenticar(c);
     await R('contato_definir', c.hash, dadosContato(c.id));
     expect(((await R('conta_ler', c.hash)).corpo.contato as { habilitado: boolean }).habilitado).toBe(true);
-    expect((await R('consentimento_registrar', c.hash, { tipo: 'contato', versao: 'rascunho-1', acao: 'revogou' })).status).toBe(201);
+    expect((await R('consentimento_registrar', c.hash, { tipo: 'contato', versao: '2026-12-05', acao: 'revogou' })).status).toBe(201);
     expect(((await R('conta_ler', c.hash)).corpo.contato as { habilitado: boolean }).habilitado).toBe(false);
-    expect((await R('consentimento_registrar', c.hash, { tipo: 'contato', versao: 'rascunho-1', acao: 'aceitou' })).status).toBe(201);
+    expect((await R('consentimento_registrar', c.hash, { tipo: 'contato', versao: '2026-12-05', acao: 'aceitou' })).status).toBe(201);
     expect(((await R('conta_ler', c.hash)).corpo.contato as { habilitado: boolean }).habilitado).toBe(true);
   });
 

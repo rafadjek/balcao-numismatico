@@ -15,7 +15,7 @@ import { ErroApi } from './erros.ts';
 import { ipHmac } from './ip.ts';
 import { montarLink } from './midia.ts';
 import type { AuthPort, Banco, FuncaoRpc, RespostaRpc } from './portas.ts';
-import { TEXTOS_RASCUNHO } from './textos-legais.ts';
+import { TEXTOS } from './textos-legais.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
 import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
 import { corpoValidado } from './validar.ts';
@@ -540,7 +540,7 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', MENSAGENS.NAO_ENCONTRADO as string);
     exigirOk(r, 200);
     const versao = texto(r.corpo.versao) as string;
-    const t = TEXTOS_RASCUNHO[tipo.data]?.[versao];
+    const t = TEXTOS[tipo.data]?.[versao];
     if (!t) throw new ErroApi('INDISPONIVEL', MSG_INDISP); // sem o conteúdo desta versão: falha fechada
     return c.json(TextoVigente.parse({ tipo: tipo.data, versao, vigente_desde: r.corpo.vigente_desde, titulo: t.titulo, conteudo: t.conteudo }));
   });

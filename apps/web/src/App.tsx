@@ -32,6 +32,11 @@ const Decisoes = lazy(() => import('./usuario/Decisoes'));
 const Favoritos = lazy(() => import('./negocio/Favoritos'));
 const Negociacoes = lazy(() => import('./negocio/Negociacoes'));
 const Moderacao = lazy(() => import('./moderacao/Moderacao'));
+const Termos = lazy(() => import('./paginas/TextoLegal').then((m) => ({ default: m.Termos })));
+const PoliticaPrivacidade = lazy(() => import('./paginas/TextoLegal').then((m) => ({ default: m.PoliticaPrivacidade })));
+const Regras = lazy(() => import('./paginas/Informativas').then((m) => ({ default: m.Regras })));
+const ComoFunciona = lazy(() => import('./paginas/Informativas').then((m) => ({ default: m.ComoFunciona })));
+const LEITURAS: Record<string, typeof Termos> = { '/termos': Termos, '/politica-de-privacidade': PoliticaPrivacidade, '/regras': Regras, '/como-funciona': ComoFunciona };
 
 const Vitrine = __VITRINE__ ? lazy(() => import('./vitrine/Vitrine')) : null;
 
@@ -145,6 +150,14 @@ export function App() {
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <Moderacao />
+      </Suspense>
+    );
+  }
+  else if (Object.prototype.hasOwnProperty.call(LEITURAS, caminho)) {
+    const Pagina = LEITURAS[caminho] as typeof Termos;
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Pagina />
       </Suspense>
     );
   }

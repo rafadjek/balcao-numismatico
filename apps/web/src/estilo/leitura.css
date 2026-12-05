@@ -1,0 +1,126 @@
+/* ---------- Páginas de leitura: Termos, Política de privacidade, Regras de anúncio, Como funciona ----------
+   Modo leitura: uma folha branca sobre a bancada, medida de até 68 caracteres, seções com mais ar acima do título. */
+.leitura {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  max-width: 46rem;
+  margin: var(--e-5) auto var(--e-7);
+  padding: var(--e-5) var(--e-4) var(--e-6);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+@media (min-width: 768px) {
+  .leitura {
+    padding: var(--e-7) var(--e-7) var(--e-7);
+  }
+}
+
+.leitura p,
+.leitura li {
+  max-width: 68ch;
+}
+
+.leitura__cabeca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  padding-bottom: var(--e-4);
+  border-bottom: 1px solid var(--linha);
+}
+.leitura__legenda {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+
+.leitura__abertura {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  font-size: 1.0625rem;
+}
+
+.leitura__atalho {
+  padding: var(--e-3) var(--e-4);
+  background: var(--primaria-tinta);
+  border-radius: var(--raio);
+}
+
+.leitura__indice {
+  padding: var(--e-4);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.leitura__indice h2,
+.leitura__veja h2 {
+  font-size: 1rem;
+  margin-bottom: var(--e-2);
+}
+.leitura__indice ol {
+  margin: 0;
+  padding-left: var(--e-6);
+  columns: 1;
+  column-gap: var(--e-6);
+}
+@media (min-width: 600px) {
+  .leitura__indice ol {
+    columns: 2;
+  }
+}
+.leitura__indice li {
+  break-inside: avoid;
+  padding: var(--e-1) 0;
+}
+.leitura__indice li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.leitura__secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding-top: var(--e-5);
+}
+.leitura__secao h2 {
+  scroll-margin-top: var(--e-6);
+}
+
+.leitura ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding-left: var(--e-5);
+}
+.leitura ul li::marker {
+  color: var(--texto-2);
+}
+
+.leitura__rotulo {
+  font-weight: 600;
+  margin-top: var(--e-2);
+}
+
+.leitura a {
+  overflow-wrap: anywhere;
+}
+
+.leitura__veja {
+  margin-top: var(--e-5);
+  padding-top: var(--e-5);
+  border-top: 1px solid var(--linha);
+}
+.leitura__veja ul {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-5);
+  padding-left: 0;
+  list-style: none;
+}
+.leitura__veja a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo);
+}

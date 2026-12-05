@@ -70,7 +70,7 @@ describe('exportação (A35)', () => {
       fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'reverso' }] });
     expect(ed.status, ed.texto).toBe(200);
     await reaut(exp);
-    const tel = await h(A, 'PUT', '/api/conta/contato', exp, { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
+    const tel = await h(A, 'PUT', '/api/conta/contato', exp, { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
     expect(tel.status, tel.texto).toBe(200);
     expect((await h(A, 'POST', '/api/conta/exportacoes', exp, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
     expect((await h(A, 'POST', '/api/conta/exportacoes', null)).status).toBe(401);

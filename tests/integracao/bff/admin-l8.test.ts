@@ -46,7 +46,7 @@ beforeAll(async () => {
   mod = await pessoa('Moderador Ficticio'); mod2 = await pessoa('Moderador Dois'); adm = await pessoa('Admin Ficticio');
   await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, 'moderador'), ($2, 'moderador'), ($3, 'admin')`, [mod.id, mod2.id, adm.id]);
   vend = await reautenticar(vend);
-  const ct = await h('PUT', '/api/conta/contato', vend, { tipo: 'telefone', telefone: TEL, consentimento_versao: 'rascunho-1' });
+  const ct = await h('PUT', '/api/conta/contato', vend, { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
   expect(ct.status, ct.texto).toBe(200);
   // anúncio ativo do vendedor e uma denúncia contra ele (o caso)
   const c = await h('POST', '/api/meus-anuncios', vend, DADOS);

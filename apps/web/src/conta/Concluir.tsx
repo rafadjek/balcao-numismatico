@@ -104,7 +104,7 @@ export default function Concluir() {
           <fieldset className="grupo-aceites">
             <legend className="so-leitor">Aceites</legend>
             <Caixa name="aceite" checked={aceite} onChange={(e) => setAceite(e.target.checked)} erro={erros.aceite ?? erros['aceites.termos'] ?? erros['aceites.privacidade']}>
-              Li e aceito os <Link href="/termos">Termos de uso</Link> (versão {versao(c.versoes.termos)}) e a <Link href="/privacidade">Política de privacidade</Link> (versão {versao(c.versoes.privacidade)}).
+              Li e aceito os <Link href="/termos" target="_blank" rel="noopener">Termos de uso</Link> (versão {versao(c.versoes.termos)}) e a <Link href="/politica-de-privacidade" target="_blank" rel="noopener">Política de privacidade</Link> (versão {versao(c.versoes.privacidade)}).
             </Caixa>
             <Caixa name="maioridade" checked={maior} onChange={(e) => setMaior(e.target.checked)} erro={erros.maioridade}>
               Declaro que tenho 18 anos ou mais.
