@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chaveTemporaria, cifrar, cifrarConferido, decifrar } from '../cifra.ts';
 import { DestinoPasta, enviarConferido, exigirNome } from '../destino.ts';
-import { ErroBackup } from '../dump.ts';
+import { ErroBackup, normalizarEsquema } from '../dump.ts';
 import { criarFonteBff, origemBff } from '../fonte.ts';
 import { conferirConjunto, json, lerManifesto, nomeDatado } from '../manifesto.ts';
 import { desempacotar, empacotar } from '../pacote.ts';
@@ -124,5 +124,15 @@ describe('cifra, pacote e destino', () => {
     const final = json({ versao: 1, tipo: 'final', dia: '2026-12-01', execucao: 'abcdef12', gerado_em: agora.toISOString(), manifesto: { nome: nomeDatado('manifesto', '2026-12-01', 'abcdef12'), sha256: 'c'.repeat(64) } });
     expect(conferirConjunto('2026-12-01', 'abcdef12', bm, final, []).estado).toBe('corrompido');
     expect(conferirConjunto('2026-12-01', 'abcdef12', bm, null, []).estado).toBe('incompleto');
+  });
+});
+
+describe('esquema do dump x esquema das migrações', () => {
+  it('só o dono do schema balcao (quem migra) é neutralizado; qualquer outro dono continua diferente', () => {
+    const supabase = 'SET x = 1;\n-- comentário\nALTER SCHEMA balcao OWNER TO postgres;\nALTER TABLE balcao.conta OWNER TO balcao_app;\n';
+    const local = 'ALTER SCHEMA balcao OWNER TO balcao_migrador;\r\nALTER TABLE balcao.conta OWNER TO balcao_app;\r\n';
+    expect(normalizarEsquema(supabase)).toEqual(normalizarEsquema(local));
+    expect(normalizarEsquema('ALTER SCHEMA balcao OWNER TO anon;')).not.toEqual(normalizarEsquema('ALTER SCHEMA balcao OWNER TO postgres;'));
+    expect(normalizarEsquema('ALTER TABLE balcao.conta OWNER TO postgres;')).not.toEqual(normalizarEsquema('ALTER TABLE balcao.conta OWNER TO balcao_migrador;'));
   });
 });

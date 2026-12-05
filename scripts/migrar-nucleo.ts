@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type pg from 'pg';
 import { analisarSql } from './lib/analisar-sql.ts';
-import { RAIZ_PROJETO, caminhos } from './lib/caminhos.ts';
+import { RAIZ_PROJETO, caminhos, type Caminhos } from './lib/caminhos.ts';
 import { BANCO_TESTE } from './lib/destino.ts';
 import { exigirDestinoRemoto, type RemotoConferido } from './lib/remoto.ts';
 import { HOST_LOCAL, lerEstado } from './lib/estado.ts';
@@ -89,6 +89,8 @@ export interface OpcoesExecucao {
   log?: (mensagem: string) => void;
   /** Modo remoto (L7, usado só no L9): conferido por scripts/lib/remoto.ts. Sem ele, só o banco local de teste. */
   remoto?: RemotoConferido;
+  /** Servidor local registrado em outra base (ex.: o banco temporário de conferência do backup). Padrão: a base do PC. */
+  caminhos?: Caminhos;
 }
 
 export interface ResultadoExecucao {
@@ -113,13 +115,13 @@ function sqlstate(e: unknown): string | undefined {
  * Defesa em profundidade: mesmo recebendo um cliente pronto, só roda no banco local de teste
  * (IP literal e porta do servidor registrado), como o papel de migração e sem superusuário.
  */
-export async function exigirDestinoLocal(c: pg.Client): Promise<void> {
+export async function exigirDestinoLocal(c: pg.Client, cam: Caminhos = caminhos()): Promise<void> {
   const r = await c.query<{ banco: string; usuario: string; addr: string | null; porta: number | null; su: boolean | null }>(
     `SELECT current_database() AS banco, current_user AS usuario, host(inet_server_addr()) AS addr, inet_server_port() AS porta,
             (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = current_user) AS su`,
   );
   const x = r.rows[0];
-  const estado = lerEstado(caminhos());
+  const estado = lerEstado(cam);
   if (
     !x || !estado ||
     !BANCO_TESTE.test(x.banco) ||
@@ -224,7 +226,7 @@ export async function executar(c: pg.Client, o: OpcoesExecucao = {}): Promise<Re
   const stmtMs = inteiroPositivo(o.statementTimeoutMs ?? 120_000, 'statement_timeout');
   const espera = inteiroPositivo(o.esperaTravaMs ?? 60_000, 'espera');
   if (o.remoto) await exigirDestinoRemoto(c, o.remoto);
-  else await exigirDestinoLocal(c);
+  else await exigirDestinoLocal(c, o.caminhos);
   const arquivos = lerMigracoes(o.dir ?? DIR_MIGRACOES);
   for (const a of arquivos) exigirSemControleDeTransacao(a);
   const esperouMs = await obterTrava(c, espera);

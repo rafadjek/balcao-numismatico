@@ -139,10 +139,15 @@ export async function retratoEDump(c: ConexaoPg, binDir?: string): Promise<Resul
   }
 }
 
-/** Linhas do esquema (DDL) sem comentários, SETs e marcas de sessão: o que precisa ser idêntico entre origem e destino. */
+/**
+ * Linhas do esquema (DDL) sem comentários, SETs e marcas de sessão: o que precisa ser idêntico entre origem e destino.
+ * O dono do schema `balcao` é quem roda as migrações (`postgres` no Supabase, `balcao_migrador` no banco local de conferência):
+ * só essa linha vira neutra. Todo o resto (donos balcao_*, permissões, tabelas, funções) continua comparado linha a linha.
+ */
 export function normalizarEsquema(sql: string): string[] {
   return sql.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '' && !l.startsWith('--') && !/^SET /.test(l)
-    && !l.startsWith('SELECT pg_catalog.set_config(') && !/^\\(un)?restrict\b/.test(l));
+    && !l.startsWith('SELECT pg_catalog.set_config(') && !/^\\(un)?restrict\b/.test(l))
+    .map((l) => (/^ALTER SCHEMA balcao OWNER TO (postgres|balcao_migrador);$/.test(l) ? 'ALTER SCHEMA balcao OWNER TO <migracao>;' : l));
 }
 
 export interface DestinoRestauracao {

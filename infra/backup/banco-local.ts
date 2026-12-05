@@ -25,7 +25,7 @@ export async function restaurarEmBancoNovo(dump: Uint8Array, retrato: Retrato | 
     const m = abrirMigrador(banco, c);
     await m.connect();
     try {
-      await executar(m, { log: () => undefined });
+      await executar(m, { log: () => undefined, caminhos: c });
     } finally {
       await m.end().catch(() => undefined);
     }
