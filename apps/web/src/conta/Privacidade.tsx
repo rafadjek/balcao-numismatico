@@ -105,7 +105,7 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
             Há uma versão nova, de {versaoBr(vigente)}.{' '}
             {pagina ? (
               <>
-                <Link href={pagina}>Leia a versão nova</Link> e aceite a versão nova.
+                <Link href={pagina}>Leia a versão nova</Link> e aceite-a.
               </>
             ) : (
               'Aceite a versão nova.'
