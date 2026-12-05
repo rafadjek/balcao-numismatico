@@ -161,7 +161,7 @@ describe('0112: estrutura e acesso', () => {
 describe('textos legais', () => {
   it('texto_vigente: termos e privacidade em vigor; versão futura não vale; tipo desconhecido 404; entrada inválida 400', async () => {
     const t = await R('texto_vigente', null, { tipo: 'termos' });
-    expect(t).toEqual({ status: 200, corpo: { tipo: 'termos', versao: '2026-12-05', vigente_desde: '2026-01-01', a_validar: true } });
+    expect(t).toEqual({ status: 200, corpo: { tipo: 'termos', versao: '2026-12-05', vigente_desde: '2026-12-05', a_validar: true } });
     expect((await R('texto_vigente', null, { tipo: 'privacidade' })).corpo.versao).toBe('2026-12-05');
     await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-futura-t', now() + interval '1 day', $1)`, [sha('f')]);
     expect((await R('texto_vigente', null, { tipo: 'termos' })).corpo.versao).toBe('2026-12-05');

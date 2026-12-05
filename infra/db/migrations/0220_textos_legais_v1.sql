@@ -14,7 +14,7 @@ SET LOCAL ROLE balcao_app;
 
 INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256, a_validar_juridicamente) VALUES
   ('termos', '2026-12-05', TIMESTAMPTZ '2026-12-05 00:00:00-03', 'c72b992567afb7677f4a5b18b3bf0450ac3261d287b308ff43c500b9712bb043', true),
-  ('privacidade', '2026-12-05', TIMESTAMPTZ '2026-12-05 00:00:00-03', 'babf44443d436ecadc1ced448d245509205596478e25f4a4783186de47941d51', true)
+  ('privacidade', '2026-12-05', TIMESTAMPTZ '2026-12-05 00:00:00-03', '8716ed688e9cd2dbe10774addba9d484ccafb7b3620bfdbcb9cf7e3cc6b33e71', true)
 ON CONFLICT (tipo, versao) DO NOTHING;
 
 RESET ROLE;

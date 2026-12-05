@@ -155,6 +155,10 @@
   display: inline-block;
   min-height: 24px;
 }
+/* "Termos de uso" e "Política de privacidade" não quebram no meio (alvo de toque e foco inteiros numa linha). */
+.grupo-aceites a {
+  white-space: nowrap;
+}
 .grupo-aceites {
   display: flex;
   flex-direction: column;

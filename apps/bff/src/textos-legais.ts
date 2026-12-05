@@ -100,7 +100,7 @@ A maior parte dos pedidos você mesmo faz, na hora, na página Privacidade: expo
 ## 2. Que dados guardamos
 Dados da conta:
 - e-mail e senha (a senha fica só com o serviço de login, guardada de forma que ninguém consegue ler);
-- nome de exibição e UF;
+- nome de exibição, UF e, se você informar, a cidade (a cidade não aparece no perfil público);
 - a sua declaração de maioridade e as versões destes textos que você aceitou, com data.
 Contato para compradores (só se você ativar):
 - um telefone ou um e-mail de contato, guardado cifrado, em lugar separado do resto da conta.
@@ -144,14 +144,15 @@ Além disso, dados podem ser entregues a autoridades quando houver ordem judicia
 - Registros de segurança: 30 dias.
 - Registros de limite de uso (com o IP embaralhado): 2 dias.
 - Arquivo de exportação dos seus dados: 24 horas.
-- Denúncias, decisões da moderação e registros de auditoria: 12 meses depois do encerramento do caso; se a conta for excluída, ficam sem o nome e sem o e-mail.
+- Denúncias, contestações e decisões da moderação: guardadas enquanto o Balcão existir, para tratar casos repetidos; se a conta for excluída, ficam sem o nome e sem o e-mail, e o texto escrito por você sai.
+- Registros de auditoria (quem fez o quê na moderação e na administração): 12 meses.
 - Registros do serviço de login (Supabase): guardam o e-mail e o IP de cada entrada, cadastro ou troca de senha por cerca de 1 dia e são apagados automaticamente pelo próprio serviço. O Balcão não consegue apagá-los antes.
 - Cópias de segurança: cifradas, uma por dia, apagadas em até 30 dias.
 
 ## 8. Exclusão da conta
 - Você pede a exclusão na página Privacidade, confirmando a senha. Na hora, os seus anúncios saem do ar e o seu contato deixa de aparecer.
 - Durante 7 dias você pode desistir. Depois disso, são apagados: e-mail, nome, contato, fotos, anúncios, favoritos, interesses, bloqueios e avisos. Avaliações e negociações ficam sem o seu nome.
-- Fica só o mínimo: os registros de moderação, pelo prazo do item 7 e sem o seu nome e e-mail.
+- Fica só o mínimo: os registros de moderação, sem o seu nome e e-mail, e os registros técnicos, até vencerem os prazos do item 7.
 - As cópias de segurança que ainda tiverem os seus dados são apagadas em até 30 dias. Se uma cópia precisar ser restaurada nesse período, a exclusão é refeita antes de o site voltar.
 
 ## 9. Os seus direitos

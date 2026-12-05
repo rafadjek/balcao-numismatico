@@ -154,7 +154,7 @@ describe('texto_legal e versoes_vigentes', () => {
     expect(linhas.every((x) => /^[0-9a-f]{64}$/.test(x.conteudo_sha256))).toBe(true);
     await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-futura', now() + interval '1 day', $1)`, [sha('f')]);
     expect((await rpcV('versoes_vigentes', null, {})).corpo.termos).toBe('2026-12-05');
-    await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-ontem', now() - interval '1 day', $1)`, [sha('o')]);
+    await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-ontem', now() - interval '1 second', $1)`, [sha('o')]);
     expect((await rpcV('versoes_vigentes', null, {})).corpo.termos).toBe('v-ontem');
     expect(await comoPapel(adm, 'balcao_app', `UPDATE balcao.texto_legal SET versao = 'x'`)).toEqual({ ok: false, code: '42501' }); // versões não se editam
     expect(await comoPapel(adm, 'balcao_app', `INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('outro','a',now(),'${sha('z')}')`)).toEqual({ ok: false, code: '23514' });

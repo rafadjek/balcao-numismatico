@@ -722,3 +722,8 @@
   min-height: var(--alvo);
   padding: 0 var(--e-4);
 }
+
+/* Link curto que não deve quebrar no meio (foco e alvo de toque inteiros numa linha). */
+.nao-quebra {
+  white-space: nowrap;
+}

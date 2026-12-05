@@ -271,7 +271,7 @@ export default function Privacidade() {
       <CartelaConta icone="escudo" titulo="O que você aceitou" nivel={2} id="consentimentos">
         <p>Revogar é tão simples quanto aceitar: um toque, sem confirmação extra.</p>
         <p>
-          Leia a <Link href="/politica-de-privacidade">Política de privacidade</Link> e os <Link href="/termos">Termos de uso</Link>.
+          Leia a <Link className="nao-quebra" href="/politica-de-privacidade">Política de privacidade</Link> e os <Link className="nao-quebra" href="/termos">Termos de uso</Link>.
         </p>
         <ul className="consentimentos">
           {TIPOS.map((t) => (

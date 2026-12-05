@@ -24,7 +24,7 @@ export const REGRAS = `Todo anúncio passa pela moderação antes de aparecer no
 - A mesma foto não pode estar em dois anúncios seus abertos ao mesmo tempo.
 
 ## Descrição
-- Diga o que a peça é: tipo, país, valor de face, ano, material e conservação (FDC, SOB, MBC, BC ou UTG).
+- Diga o que a peça é: tipo, país, valor de face, ano e material. A conservação (FDC, SOB, MBC, BC ou R) é opcional, mas ajuda o comprador.
 - Conte os defeitos que conhecer: riscos, limpeza, manchas, dobras, furos.
 - Tudo o que você escreve aparece como informado pelo vendedor. O Balcão não atesta que a peça seja autêntica.
 - Peça certificada: escreva na descrição a certificadora e o número do certificado, para o comprador conferir.
