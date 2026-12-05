@@ -1,7 +1,7 @@
 /**
  * L9: teste de fumaça na PRODUÇÃO, com uma conta de vendedor de teste (e-mail "+vendedor" da conta Google dedicada) e o admin.
  *
- *   powershell -File D:\Temp\balcao-provas\com-token.ps1 node infra/producao/smoke.ts <pasta-com-2-fotos-jpeg>
+ *   node infra/producao/smoke.ts <pasta-com-2-fotos-jpeg>
  *
  * Fluxo: saúde do admin (tick do agendador), vendedor cria anúncio com 2 fotos reais (processador real), envia, admin aprova,
  * busca e detalhe públicos, página HTML do anúncio, foto pública, 404 real; no fim o vendedor RETIRA o anúncio (produção limpa).

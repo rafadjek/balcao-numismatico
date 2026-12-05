@@ -59,8 +59,8 @@ describe('conferências antes de copiar', () => {
     expect(recusa(() => conferirPublicacao({ ...p, commit: 'f'.repeat(40) }, { env: {}, tty, registro }))).toMatch(/não existe/);
     expect(conferirPublicacao(p, { env: {}, tty, registro })).toEqual(registro);
   });
-  it('o registro do repositório ainda é nulo (só o L9 preenche); nome de projeto fora do padrão vale como nulo', () => {
-    expect(lerRegistro()).toEqual({ projeto: null, conta: null });
+  it('o registro do repositório é o do L9 (04/12/2026); nome de projeto fora do padrão vale como nulo', () => {
+    expect(lerRegistro()).toEqual({ projeto: 'balcao-numismatico', conta: 'Conta Cloudflare do Rafael' });
     const arq = path.join(tmp, 'registro.json');
     fs.writeFileSync(arq, JSON.stringify({ projeto: '../outro projeto', conta: 'x' }));
     expect(lerRegistro(arq).projeto).toBeNull();

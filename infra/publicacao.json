@@ -1,5 +1,5 @@
 {
-  "_leia": "Projeto Pages e conta Cloudflare do site. NULOS até o L9: enquanto forem null, npm run publicar recusa antes de copiar ou publicar qualquer coisa. Preenchidos pelo CTO no L9, depois de criar o projeto pelo painel (Direct Upload, sem Git).",
-  "projeto": null,
-  "conta": null
+  "_leia": "Projeto Pages e conta Cloudflare do site, registrados no L9 (04/12/2026). npm run publicar usa este registro (pede PUBLICAR digitado). A montagem e a republicação rápida estão em infra/producao/montar.ts (etapa site).",
+  "projeto": "balcao-numismatico",
+  "conta": "Conta Cloudflare do Rafael"
 }

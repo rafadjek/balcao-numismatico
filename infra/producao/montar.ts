@@ -1,9 +1,10 @@
 /**
  * L9: montagem da PRODUÇÃO, por etapas idempotentes (pode repetir qualquer uma).
  *
- *   powershell -File D:\Temp\balcao-provas\com-token.ps1 node infra/producao/montar.ts <etapa> [<etapa> ...]
+ *   powershell -File infra\producao\com-token.ps1 node infra/producao/montar.ts <etapa> [<etapa> ...]
  *
- * Etapas: chaves, banco, api, auth, storage, funcao, segredos, site, agendador, abrir, admin, conferir.
+ * Etapas: chaves, banco, api, auth, storage, funcao, segredos, site, agendador, abrir, admin, backup, conferir.
+ * Atualizar o site depois de mudar o código: etapa `site` (só precisa do wrangler logado). Migração nova: etapa `banco`.
  * (com-token.ps1 só põe o token da CLI do Supabase em SUPABASE_ACCESS_TOKEN, no processo.)
  *
  * Segredos e estado ficam FORA do Git, em D:\Backups\balcao\producao (pasta só do usuário):
@@ -101,6 +102,7 @@ const etapas: Record<string, () => Promise<void>> = {
 
   /** Migrações pelo executor real (o mesmo código do db:migrar), duas vezes: a 2ª não pode aplicar nada. */
   async banco() {
+    exigirGitLimpo();
     const m = clientePostgres();
     await m.connect();
     try {
@@ -141,6 +143,7 @@ const etapas: Record<string, () => Promise<void>> = {
       disable_signup: true,
       external_email_enabled: true,
       mailer_autoconfirm: false,
+      mailer_otp_exp: 3600, // os e-mails dizem "vale por 1 hora"
       security_sb_forwarded_for_enabled: true,
       mailer_secure_email_change_enabled: false,
       smtp_host: 'smtp.gmail.com', smtp_port: '465', smtp_user: smtp.usuario, smtp_pass: smtp.senhaApp.replace(/\s/g, ''),
@@ -215,6 +218,7 @@ const etapas: Record<string, () => Promise<void>> = {
   async site() {
     const seg = segredos();
     const ch = ler<{ publishable: string; secret: string }>('chaves.json');
+    exigirGitLimpo();
     const commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: RAIZ, encoding: 'utf8' }).trim();
     const env: Record<string, string> = {
       AMBIENTE: 'producao', SITE_ORIGIN: ORIGEM, VERSAO: commit, SUPABASE_URL: URL_BASE, SUPABASE_PUBLISHABLE_KEY: ch.publishable, SUPABASE_SECRET_KEY: ch.secret,
@@ -236,7 +240,7 @@ const etapas: Record<string, () => Promise<void>> = {
     const arqEnv = path.join(cwd, 'env.json');
     fs.writeFileSync(arqEnv, JSON.stringify(env));
     try { sh('npx.cmd', ['wrangler', 'pages', 'secret', 'bulk', arqEnv, `--project-name=${PROJETO_PAGES}`], { cwd }); } finally { fs.rmSync(arqEnv, { force: true }); }
-    const dep = sh('npx.cmd', ['wrangler', 'pages', 'deploy', pasta, `--project-name=${PROJETO_PAGES}`, '--branch=main', '--commit-dirty=true', `--commit-message=producao-${commit}`], { cwd });
+    const dep = sh('npx.cmd', ['wrangler', 'pages', 'deploy', pasta, `--project-name=${PROJETO_PAGES}`, '--branch=main', '--commit-dirty=false', `--commit-message=producao-${commit}`], { cwd });
     if (!/Deployment complete|Success/i.test(dep.saida)) throw new Error(`publicação sem confirmação: ${dep.saida.slice(-400)}`);
     for (let i = 0; i < 40; i++) {
       const r = await fetch(`${ORIGEM}/api/saude`).catch(() => null);
@@ -311,7 +315,9 @@ const etapas: Record<string, () => Promise<void>> = {
     const id = ent.j.conta?.id as string;
     await comoApp(async (db) => {
       const r = (await db.query<{ r: { status: number } }>('SELECT interno.admin_inicial($1::uuid, $2) AS r', [id, 'CRIAR_ADMIN_INICIAL'])).rows[0]?.r;
-      console.log(`admin: admin_inicial respondeu ${r?.status}`);
+      // 201 = criado agora; 409 = já existe um admin (repetição da etapa)
+      if (r?.status !== 201 && r?.status !== 409) throw new Error(`admin_inicial respondeu ${String(r?.status)}`);
+      console.log(`admin: admin_inicial respondeu ${r.status}`);
     });
     gravar('admin.json', { email: smtp.usuario, senha, conta_id: id });
     console.log('admin: conta pronta (e-mail e senha em admin.json)');
@@ -356,7 +362,7 @@ const etapas: Record<string, () => Promise<void>> = {
     // 3. ambiente protegido: só o ramo producao
     const gh = (args: string[], entrada?: string) => {
       const r = spawnSync('gh', args, { cwd: RAIZ, encoding: 'utf8', input: entrada, windowsHide: true });
-      if (r.status !== 0 && !/already exists|422/.test(r.stderr ?? '')) throw new Error(`gh ${args.slice(0, 3).join(' ')}: ${(r.stderr ?? '').slice(-300)}`);
+      if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')}: ${(r.stderr ?? '').slice(-300)}`);
       return r.stdout ?? '';
     };
     gh(['api', '-X', 'PUT', `repos/${REPO}/environments/backup`, '--input', '-'], JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } }));
@@ -367,7 +373,7 @@ const etapas: Record<string, () => Promise<void>> = {
       SUPABASE_CA_CERT: fs.readFileSync(path.join(DIR, 'supabase-ca.crt'), 'utf8'),
       BACKUP_HMAC: seg.BACKUP_HMAC as string,
       BFF_URL: ORIGEM,
-      RCLONE_CONFIG: fs.readFileSync('D:/Temp/balcao-provas/r5/rclone.conf', 'utf8'),
+      RCLONE_CONFIG: fs.readFileSync(path.join(DIR, 'rclone.conf'), 'utf8'),
       AGE_DESTINATARIO_PUBLICO: publica
     };
     for (const [k, v] of Object.entries(ser)) gh(['secret', 'set', k, '--env', 'backup', '--repo', REPO], v);
@@ -384,6 +390,12 @@ const etapas: Record<string, () => Promise<void>> = {
     }
   }
 };
+
+/** Publicar e migrar só a partir de um commit salvo (o site leva o número do commit). */
+function exigirGitLimpo(): void {
+  const s = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: RAIZ, encoding: 'utf8' }).trim();
+  if (s) throw new Error('há alterações não salvas no Git: faça o commit antes de publicar ou migrar.');
+}
 
 interface Segredos { [k: string]: string }
 function segredos(): Segredos {
