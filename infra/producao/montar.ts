@@ -390,8 +390,12 @@ const etapas: Record<string, () => Promise<void>> = {
     const REPO = 'rafadjek/balcao-numismatico';
     const token = fs.readFileSync(path.join(DIR, 'disparo-token.txt'), 'utf8').trim();
     if (!/^github_pat_[A-Za-z0-9_]{20,280}$/.test(token)) throw new Error('disparo-token.txt não parece um token fino do GitHub (github_pat_...)');
-    const vence = process.env.DISPARO_VENCE ? new Date(`${process.env.DISPARO_VENCE}T12:00:00Z`) : new Date(Date.now() + 365 * 86_400_000);
-    if (Number.isNaN(vence.getTime()) || vence.getTime() < Date.now() + 31 * 86_400_000) throw new Error('DISPARO_VENCE inválida ou a menos de 31 dias');
+    const pedida = process.env.DISPARO_VENCE;
+    const vence = pedida ? new Date(`${pedida}T12:00:00Z`) : new Date(Date.now() + 365 * 86_400_000);
+    const valida = !pedida || (/^\d{4}-\d{2}-\d{2}$/.test(pedida) && !Number.isNaN(vence.getTime()) && vence.toISOString().slice(0, 10) === pedida);
+    if (!valida || vence.getTime() < Date.now() + 31 * 86_400_000 || vence.getTime() > Date.now() + 367 * 86_400_000) {
+      throw new Error('DISPARO_VENCE deve ser uma data real AAAA-MM-DD entre 31 dias e 1 ano a partir de hoje');
+    }
     const h = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'balcao-montar' };
     const wf = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/backup.yml`, { headers: h });
     await wf.arrayBuffer();
