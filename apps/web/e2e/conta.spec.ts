@@ -496,6 +496,36 @@ test('Conta: visitante, erro de rede com nova tentativa e carregando', async () 
 });
 
 /* --------------------------------------------------------------- Privacidade */
+test('Privacidade: aceite de versão antiga mostra a versão nova e aceita em um toque', async () => {
+  const txt = (tipo: string) => ({ status: 200, body: { tipo, versao: '2026-12-05', vigente_desde: '2026-12-05', titulo: 'Texto', conteudo: 'Conteúdo do texto.' } });
+  const item = (tipo: string, versao: string, em: string) => ({ tipo, versao, acao: 'aceitou', em });
+  const antigos = [item('termos', 'rascunho-1', '2026-12-01T15:00:00Z'), item('privacidade', '2026-12-05', '2026-12-05T15:00:00Z')];
+  for (const [w, h, tema] of [[1280, 800, 'light'], [390, 844, 'dark']] as const) {
+    const s = await abrir(w, h, tema, {
+      custom: {
+        'GET /textos/termos': txt('termos'),
+        'GET /textos/privacidade': txt('privacidade'),
+        'GET /conta/consentimentos': { status: 200, body: { itens: antigos } },
+        'POST /conta/consentimentos': { status: 201, body: { itens: [...antigos, item('termos', '2026-12-05', '2026-12-05T16:00:00Z')] } },
+      },
+    });
+    let corpo = '';
+    s.page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/conta/consentimentos')) corpo = r.postData() ?? ''; });
+    await ir(s, '/privacidade');
+    await expect(s.page.getByText('Aceito em 01/12/2026, versão rascunho-1')).toBeVisible();
+    await expect(s.page.getByText(/Há uma versão nova, de 05\/12\/2026/)).toHaveCount(1);   // só nos termos: a Política já está em dia
+    await expect(s.page.getByRole('link', { name: 'Leia o que mudou' })).toHaveAttribute('href', '/termos');
+    await s.page.screenshot({ path: `${CAPTURAS}/privacidade-versao-nova-${w}-${tema}.png`, fullPage: true });
+    await s.page.getByRole('button', { name: 'Aceitar a versão nova dos termos de uso' }).click();
+    await expect(s.page.getByText('Aceito em 05/12/2026, versão 05/12/2026')).toHaveCount(2);
+    await expect(s.page.getByText(/Há uma versão nova/)).toHaveCount(0);
+    expect(JSON.parse(corpo)).toEqual({ tipo: 'termos', versao: '2026-12-05', acao: 'aceitou' });
+    await expect(s.page.getByRole('button', { name: 'Revogar termos de uso' })).toBeFocused();
+    await limpo(s.page);
+    await s.page.context().close();
+  }
+});
+
 test('Privacidade: revogar em um toque, exportar, excluir pede a senha', async () => {
   const s = await abrir(1280, 800, 'light');
   await ir(s, '/privacidade');

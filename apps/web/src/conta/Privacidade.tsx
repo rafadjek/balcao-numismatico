@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { z } from 'zod';
 import type { Consentimento, ContaPropria } from '@balcao/shared/contratos';
 import type { ErroApi } from '../api/cliente';
@@ -6,16 +6,16 @@ import { Aviso } from '../ui/Faixas';
 import { Botao } from '../ui/Botao';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
-import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useFocoApos, type Falha } from './comum';
+import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, carregarApi, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useFocoApos, type Falha } from './comum';
 import { ModalReautenticar } from './Reautenticar';
 
 type Item = z.infer<typeof Consentimento>;
 type Tipo = Item['tipo'];
 type Dados = z.infer<typeof ContaPropria>;
 
-const TIPOS: { tipo: Tipo; titulo: string; descricao: string }[] = [
-  { tipo: 'termos', titulo: 'Termos de uso', descricao: 'As regras para anunciar e negociar no Balcão.' },
-  { tipo: 'privacidade', titulo: 'Política de privacidade', descricao: 'Como guardamos e usamos os seus dados.' },
+const TIPOS: { tipo: Tipo; titulo: string; descricao: string; pagina?: string }[] = [
+  { tipo: 'termos', titulo: 'Termos de uso', descricao: 'As regras para anunciar e negociar no Balcão.', pagina: '/termos' },
+  { tipo: 'privacidade', titulo: 'Política de privacidade', descricao: 'Como guardamos e usamos os seus dados.', pagina: '/politica-de-privacidade' },
   { tipo: 'contato', titulo: 'Contato para compradores', descricao: 'Deixa o seu telefone ou e-mail de contato aparecer só para quem pedir contato em um anúncio seu.' },
 ];
 
@@ -27,15 +27,50 @@ function atual(itens: Item[], tipo: Tipo): Item | undefined {
   return achado;
 }
 
+type Vigentes = Partial<Record<'termos' | 'privacidade', string>>;
+
+/** Versão em vigor de cada texto legal. Se não carregar, a tela só não oferece "aceitar a versão nova". */
+function useVigentes(): Vigentes {
+  const [v, setV] = useState<Vigentes>({});
+  useEffect(() => {
+    const ctl = new AbortController();
+    void carregarApi().then(async (api) => {
+      const r = await Promise.all((['termos', 'privacidade'] as const).map((tipo) =>
+        api.chamar<{ versao: string }>('GET /textos/:tipo', { params: { tipo }, sinal: ctl.signal }).then((x) => [tipo, x.ok ? x.dados.versao : undefined] as const)));
+      if (!ctl.signal.aborted) setV(Object.fromEntries(r.filter(([, versao]) => versao)));
+    }).catch(() => {});
+    return () => ctl.abort();
+  }, []);
+  return v;
+}
+
 function emBreve(e: ErroApi): boolean {
   return e.tipo === 'api' && (e.status === 404 || e.status === 501);
 }
 
-function LinhaConsentimento({ tipo, titulo, descricao, itens, aoMudar }: { tipo: Tipo; titulo: string; descricao: string; itens: Item[]; aoMudar: (i: Item[]) => void }) {
+interface PropsLinha { tipo: Tipo; titulo: string; descricao: string; pagina?: string; vigente?: string; itens: Item[]; aoMudar: (i: Item[]) => void }
+
+function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, aoMudar }: PropsLinha) {
   const [falha, setFalha] = useState<Falha | null>(null);
   const { enviando, executar } = useEnvio();
+  const nova = useEnvio();
+  const { ref: acoes, focar } = useFocoApos();
   const a = atual(itens, tipo);
   const ativo = a?.acao === 'aceitou';
+  // Aceitou uma versão que não é mais a vigente (ex.: rascunho-1 depois da 2026-12-05).
+  const desatualizado = ativo && a && vigente !== undefined && a.versao !== vigente;
+
+  async function aceitarNova() {
+    setFalha(null);
+    const r = await nova.executar((api) =>
+      api.chamar<{ itens: Item[] }>('POST /conta/consentimentos', { corpo: { tipo, versao: vigente, acao: 'aceitou' }, idempotencyKey: crypto.randomUUID() }));
+    if (!r) return;
+    if (r.ok) {
+      aoMudar(r.dados.itens);
+      return focar();
+    }
+    setFalha(traduzirErro(r.erro));
+  }
 
   async function trocar() {
     setFalha(null);
@@ -63,11 +98,30 @@ function LinhaConsentimento({ tipo, titulo, descricao, itens, aoMudar }: { tipo:
           <Icone nome={ativo ? 'certo' : 'errado'} tamanho={20} />
           <span>{a ? `${ativo ? 'Aceito' : 'Revogado'} em ${dataBr(a.em)}, versão ${versaoBr(a.versao)}` : 'Ainda não aceito'}</span>
         </p>
+        {desatualizado && (
+          <Aviso tom="aviso">
+            Há uma versão nova, de {versaoBr(vigente)}.{' '}
+            {pagina ? (
+              <>
+                <Link href={pagina}>Leia o que mudou</Link> e aceite a versão nova.
+              </>
+            ) : (
+              'Aceite a versão nova.'
+            )}
+          </Aviso>
+        )}
         <AvisoFalha falha={falha} />
       </div>
-      <Botao variante="secundario" carregando={enviando} textoCarregando="Enviando…" onClick={trocar}>
-        {ativo ? `Revogar ${titulo.toLowerCase()}` : `Aceitar ${titulo.toLowerCase()}`}
-      </Botao>
+      <div className="botao-grupo" ref={acoes}>
+        {desatualizado && (
+          <Botao carregando={nova.enviando} textoCarregando="Enviando…" onClick={aceitarNova}>
+            Aceitar a versão nova<span className="so-leitor"> {tipo === 'termos' ? 'dos termos de uso' : 'da política de privacidade'}</span>
+          </Botao>
+        )}
+        <Botao variante="secundario" carregando={enviando} textoCarregando="Enviando…" onClick={trocar}>
+          {ativo ? `Revogar ${titulo.toLowerCase()}` : `Aceitar ${titulo.toLowerCase()}`}
+        </Botao>
+      </div>
     </li>
   );
 }
@@ -233,6 +287,7 @@ export default function Privacidade() {
   const [executada, setExecutada] = useState(false);
   const cons = useCarga<{ itens: Item[] }>('GET /conta/consentimentos');
   const conta = useCarga<Dados>('GET /conta');
+  const vigentes = useVigentes();
 
   async function sairDaConta() {
     const api = await import('../api/cliente');
@@ -275,7 +330,7 @@ export default function Privacidade() {
         </p>
         <ul className="consentimentos">
           {TIPOS.map((t) => (
-            <LinhaConsentimento key={t.tipo} {...t} itens={itens} aoMudar={(n) => cons.definir({ itens: n })} />
+            <LinhaConsentimento key={t.tipo} {...t} vigente={t.tipo === 'contato' ? undefined : vigentes[t.tipo]} itens={itens} aoMudar={(n) => cons.definir({ itens: n })} />
           ))}
         </ul>
       </CartelaConta>
