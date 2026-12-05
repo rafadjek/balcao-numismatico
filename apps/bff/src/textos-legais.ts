@@ -14,7 +14,7 @@ export interface TextoLegal {
 }
 
 /** Canal de contato do responsável pelos dados (pedidos da LGPD). */
-export const CONTATO_PRIVACIDADE = '[e-mail a preencher]';
+export const CONTATO_PRIVACIDADE = 'balcaonumismatico@gmail.com';
 /** Enquanto o canal não for preenchido, a publicação recusa (infra/producao/montar.ts, etapa site). */
 export const CONTATO_PENDENTE = CONTATO_PRIVACIDADE.startsWith('[');
 
