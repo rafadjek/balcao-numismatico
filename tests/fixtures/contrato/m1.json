@@ -1,5 +1,5 @@
 {
- "contrato_versao": 8,
+ "contrato_versao": 9,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2260,7 +2260,8 @@
      "origem": "web",
      "fotos_em_outras_contas": [
       "#NUM-1042"
-     ]
+     ],
+     "ia": null
     }
    },
    "invalido": {
@@ -2350,7 +2351,14 @@
        }
       ],
       "origem": "ia",
-      "fotos_em_outras_contas": []
+      "fotos_em_outras_contas": [],
+      "ia": {
+       "campos": [
+        { "campo": "denominacao", "sugerido": "1 Real", "alterado": false },
+        { "campo": "ano", "sugerido": "1994", "alterado": true }
+       ],
+       "conferido_em": "2026-12-01T14:00:00Z"
+      }
      }
     },
     {

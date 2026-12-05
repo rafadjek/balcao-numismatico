@@ -15,6 +15,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assinarChamada } from '../../../apps/agendador/src/assinatura.ts';
 import { criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
+import { criarIaGemini } from '../../../apps/bff/src/ia-gemini.ts';
+import * as iaSim from '../../simuladores/ia/servidor.ts';
 import type { ArmazenamentoPort, ProcessadorPort } from '../../../apps/bff/src/portas.ts';
 import { flags, montarAmbiente } from './ambiente.ts';
 
@@ -71,6 +73,10 @@ const procReal: ProcessadorPort = {
   }
 };
 
+// IA por foto (M2): o adaptador REAL do Gemini apontado para o simulador local (nenhuma chave ou rede de verdade).
+const simIa = await iaSim.iniciarSimulador();
+const portaIa = criarIaGemini({ chave: 'chave-de-teste-gemini-0123456789', modelos: ['gemini-flash-latest', 'gemini-flash-lite-latest'], base: simIa.url });
+
 let alvo = '';
 const web = https.createServer(certificado(), (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
@@ -98,7 +104,7 @@ const web = https.createServer(certificado(), (req, res) => {
 const portaWeb = await ouvir(web as unknown as http.Server);
 const origem = `https://127.0.0.1:${portaWeb}`;
 const bff = await a.criarBff({
-  env: { SITE_ORIGIN: origem }, processador: procReal, buscaPorMinuto: 10_000,
+  env: { SITE_ORIGIN: origem }, processador: procReal, buscaPorMinuto: 10_000, ia: portaIa,
   modeloHtml: async () => fs.promises.readFile(path.join(DIST, 'index.html'), 'utf8')
 });
 alvo = bff.url;
@@ -140,6 +146,15 @@ const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
     return { canais: await a.q(`SELECT nome, ligado, estado FROM balcao.canal ORDER BY nome`) };
   },
   async tick() { return { status: await tick() }; },
+  /** IA por foto: liga o canal 'ia' e escolhe o cenário do simulador (sucesso, json_invalido, timeout, 429, campos_proibidos, 404_primeiro). */
+  async ia(d) {
+    const cen = (d.cenario ?? 'sucesso') as iaSim.CenarioIa;
+    if (!iaSim.CENARIOS_IA.includes(cen)) throw new Error('cenário desconhecido');
+    simIa.cenario(cen);
+    await a.adm.query(`INSERT INTO balcao.canal (nome, ligado, estado) VALUES ('ia', true, 'ok')
+      ON CONFLICT (nome) DO UPDATE SET ligado = true, estado = 'ok', falhas = 0, aberto_ate = NULL, erro_codigo = NULL`);
+    return { cenario: cen, ...simIa.detalhe(), ultimo: undefined };
+  },
   /** Exclusão pedida pela tela: passa a carência, o diário é conferido (L7) e o tick termina o serviço. */
   async excluir(d) {
     const id = await idPorNome(d.nome!);
@@ -182,6 +197,7 @@ async function sair(): Promise<void> {
   if (saindo) return;
   saindo = true;
   web.closeAllConnections(); web.close(); controle.close();
+  await simIa.encerrar().catch(() => undefined);
   await a.encerrar().catch((e: Error) => console.error(e.message));
   process.exit(0);
 }

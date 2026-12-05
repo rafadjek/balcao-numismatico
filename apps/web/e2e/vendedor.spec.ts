@@ -938,3 +938,249 @@ test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas quatro etapas e 
     await s.page.context().close();
   }
 });
+
+/* ====================================================================== M2: IA por foto (A51 a A61) */
+const CAPTURAS_M2 = process.env.CAPTURAS_M2_DIR ?? 'D:/Temp/balcao-m2/capturas';
+const NAO_SABE = ['Se a peça é autêntica ou réplica', 'Peso e medidas', 'O estado real da peça (a conservação é só estimativa)', 'Variantes e erros de cunhagem', 'Quanto a peça vale'];
+const ROTULO_IA = 'Estimativa da IA: confira tudo';
+const CONSENT_OK = { itens: [{ tipo: 'ia', versao: 'ia-2026-12-05', acao: 'aceitou', em: iso(1) }] };
+const SUGESTAO = { tipo: 'moeda', titulo: 'Moeda Brasil 1000 réis 1925', campos: { pais: 'Brasil', denominacao: '1000 réis', ano: 1925, material: 'Prata' }, conservacao: 'MBC', pecas: [] };
+const respIa = (sugestao: Json = SUGESTAO, usos = 7) => ({ status: 200, body: { disponivel: true, sugestao, rotulo: ROTULO_IA, nao_sabe: NAO_SABE, usos_restantes: usos } });
+const LOTE = {
+  campos: {}, pecas: [
+    { n: 1, descricao: '1 Real 1994, aço inoxidável', caixa: [120, 80, 420, 380] },
+    { n: 2, descricao: '50 centavos 1995, aço inoxidável', caixa: [140, 560, 400, 900] },
+    { n: 3, descricao: '10 centavos 1998, aço', caixa: [560, 300, 880, 640] },
+    { n: 4, descricao: 'Ficha de telefone (não é moeda)', caixa: null },
+  ],
+};
+mkdirSync(CAPTURAS_M2, { recursive: true });
+const identificar = (p: Page) => p.getByRole('button', { name: 'Identificar pela foto' }).click();
+
+test('M2 Anunciar: consentimento, estimativa, campos marcados, conferência obrigatória e envio (390 e 1280, claro e escuro)', async () => {
+  test.setTimeout(240_000);
+  const variantes = [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, 'light'], [1280, 900, 'dark']] as const;
+  for (const [w, h, tema] of variantes) {
+    const nome = `${w}-${tema === 'light' ? 'claro' : 'escuro'}`;
+    let consentido = false;
+    const s = await abrir(w, h, tema, {
+      custom: {
+        'GET /conta/consentimentos': () => ({ status: 200, body: consentido ? CONSENT_OK : { itens: [] } }),
+        'POST /conta/consentimentos': () => {
+          consentido = true;
+          return { status: 201, body: CONSENT_OK };
+        },
+        'POST /ia/anuncio': respIa(),
+        'PUT /meus-anuncios/:id/conferencia-ia': { status: 200, body: { aceito: true } },
+      },
+    });
+    const p = s.page;
+    await ir(s, '/anunciar');
+    // A51: sem a frente enviada não há botão; o formulário manual segue igual.
+    await expect(p.getByRole('button', { name: 'Identificar pela foto' })).toHaveCount(0);
+    await etapaFotos(s);
+    await identificar(p);
+    const dlg = p.getByRole('dialog', { name: 'Identificar pela foto' });
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByText(/o Google pode usar e revisar/)).toBeVisible();
+    expect(chamadas(s, 'POST /ia/anuncio'), 'A52: nada sai antes do aceite').toHaveLength(0);
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-consentimento-${nome}.png` });
+    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
+    await dlg.getByRole('button', { name: 'Aceitar e identificar' }).click();
+    await expect(p.getByText(ROTULO_IA)).toBeVisible();
+    await expect(p.getByRole('heading', { name: 'O que a IA não sabe' })).toBeVisible();
+    await expect(p.getByText('Restam 7 identificações por foto hoje.')).toBeVisible();
+    await expect(p.getByText('Conservação (estimativa)')).toBeVisible();
+    expect(chamadas(s, 'POST /conta/consentimentos')[0]?.body).toEqual({ tipo: 'ia', versao: 'ia-2026-12-05', acao: 'aceitou' });
+    const pedido = chamadas(s, 'POST /ia/anuncio')[0];
+    expect(pedido?.body).toEqual({ foto_id: U(301), consentimento_versao: 'ia-2026-12-05' });
+    await p.getByRole('heading', { name: 'Identificar pela foto' }).scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-estimativa-${nome}.png`, fullPage: true });
+    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
+    await p.getByRole('button', { name: 'Usar as sugestões' }).click();
+    await expect(p.getByText(/Sugestões colocadas na etapa Peça/)).toBeVisible();
+    await continuar(p);
+    await etapa(p, 2, 'Peça');
+    // A55: tipo, título, país, material e conservação marcados; denominação e ano não existem no catálogo deste teste.
+    await expect(p.locator('.marca-ia')).toHaveCount(5);
+    await expect(p.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925');
+    await expect(p.getByLabel('Material')).toHaveValue('prata');
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-peca-marcada-${nome}.png`, fullPage: true });
+    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
+    await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925 prata');
+    await expect(p.locator('.marca-ia')).toHaveCount(4);
+    await p.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso. Sem limpeza.');
+    await p.getByRole('radio', { name: 'Não, é original' }).check();
+    await continuar(p);
+    await etapaPreco(s);
+    await continuar(p);
+    await etapa(p, 4, 'Revisar');
+    await marcarDeclaracao(p);
+    await enviarAnuncio(p);
+    // Sem marcar a conferência, não envia nada e leva à caixa.
+    const caixa = p.getByRole('checkbox', { name: 'Conferi todos os campos sugeridos pela IA' });
+    await expect(caixa).toBeFocused();
+    await expect(p.getByText('Marque que você conferiu os campos sugeridos pela IA para enviar.')).toBeVisible();
+    expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')).toHaveLength(0);
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-revisar-conferencia-${nome}.png`, fullPage: true });
+    await caixa.check();
+    await enviarAnuncio(p);
+    await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+    const ordem = s.chamadas.map((c) => c.chave).filter((c) => /^(PUT|POST) \/meus-anuncios/.test(c));
+    expect(ordem).toEqual(['POST /meus-anuncios', 'PUT /meus-anuncios/:id', 'PUT /meus-anuncios/:id/conferencia-ia', 'POST /meus-anuncios/:id/acoes']);
+    expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')[0]?.body).toEqual({ campos: ['tipo', 'titulo', 'pais', 'material', 'conservacao'], conferido: true, versao: 2 });
+    expect(chamadas(s, 'POST /meus-anuncios/:id/acoes')[0]?.body).toEqual({ acao: 'enviar', versao: 2 });
+    await limpo(p);
+    await p.context().close();
+  }
+});
+
+test('M2 Anunciar: "Agora não" não envia nada; indisponível, limite e consentimento vencido seguem no manual', async () => {
+  let resposta: { status: number; body: unknown } = { status: 200, body: { disponivel: false, motivo: 'A cota gratuita de hoje acabou' } };
+  const s = await abrir(390, 844, 'light', {
+    custom: {
+      'GET /conta/consentimentos': { status: 200, body: { itens: [] } },
+      'POST /conta/consentimentos': { status: 201, body: CONSENT_OK },
+      'POST /ia/anuncio': () => resposta,
+    },
+  });
+  const p = s.page;
+  await ir(s, '/anunciar');
+  await etapaFotos(s);
+  await identificar(p);
+  await p.getByRole('dialog').getByRole('button', { name: 'Agora não' }).click();
+  await expect(p.getByRole('dialog')).toHaveCount(0);
+  expect(chamadas(s, 'POST /ia/anuncio'), 'A52: recusou, nenhuma requisição').toHaveLength(0);
+  expect(chamadas(s, 'POST /conta/consentimentos')).toHaveLength(0);
+
+  await identificar(p);
+  await p.getByRole('dialog').getByRole('button', { name: 'Aceitar e identificar' }).click();
+  await expect(p.getByText(/Identificação por foto indisponível agora\. Preencha os campos à mão\. \(A cota gratuita de hoje acabou\.\)/)).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-indisponivel-390-claro.png`, fullPage: true });
+  // o formulário manual continua: segue para a etapa Peça normalmente
+  await continuar(p);
+  await etapa(p, 2, 'Peça');
+  await expect(p.locator('.marca-ia')).toHaveCount(0);
+  await p.getByRole('button', { name: 'Voltar' }).click();
+
+  resposta = { status: 429, body: erroApi('LIMITE_ATINGIDO', 'Limite.', { tentar_em: iso(-1) }) };
+  await identificar(p); // já consentiu nesta tela: não pergunta de novo
+  await expect(p.getByText('Você chegou ao limite de identificações por foto de hoje. Amanhã libera de novo.')).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-limite-390-claro.png`, fullPage: true });
+
+  resposta = { status: 409, body: erroApi('CONSENTIMENTO_NECESSARIO', 'Consentimento.') };
+  await p.locator('input[data-slot="anverso-arquivo"]').setInputFiles({ name: 'f2.png', mimeType: 'image/png', buffer: PNG_PEQUENO });
+  await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 15_000 });
+  await identificar(p);
+  await expect(p.getByRole('dialog').getByText('O seu aceite não está valendo agora. Para continuar, aceite de novo.')).toBeVisible();
+  expect(await axe(p)).toEqual([]);
+  await limpo(p);
+  await p.context().close();
+});
+
+test('M2 Anunciar: lote com pinos numerados, lista acessível, remover e usar a lista na descrição (A61)', async () => {
+  test.setTimeout(120_000);
+  for (const [w, h, tema] of [[390, 844, 'light'], [1280, 900, 'dark']] as const) {
+    const s = await abrir(w, h, tema, {
+      custom: { 'GET /conta/consentimentos': { status: 200, body: CONSENT_OK }, 'POST /ia/anuncio': respIa(LOTE, 1) },
+    });
+    const p = s.page;
+    await ir(s, '/anunciar');
+    await etapaFotos(s);
+    await identificar(p);
+    const foto = p.getByRole('img', { name: /Foto do lote com 3 pinos numerados/ });
+    await expect(foto).toBeVisible();
+    await expect(foto.locator('g.pino')).toHaveCount(3);
+    const lista = p.locator('.lote-ia__lista li');
+    await expect(lista).toHaveCount(4);
+    await expect(lista.nth(3)).toContainText('Sem posição marcada: vale a foto inteira.');
+    await expect(p.getByText('Resta 1 identificação por foto hoje.')).toBeVisible();
+    await expect(p.getByText('A IA não reconheceu os dados da peça. Preencha à mão na etapa Peça.')).toBeVisible();
+    await p.locator('.lote-ia').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-pinos-${w}-${tema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
+    await p.getByRole('button', { name: 'Remover a peça 4' }).click();
+    await expect(lista).toHaveCount(3);
+    await p.getByRole('button', { name: 'Usar lista na descrição' }).click();
+    await expect(p.getByText(/Lista colocada no fim da descrição/)).toBeVisible();
+    if (w === 390) expect(await axe(p)).toEqual([]);
+    await continuar(p);
+    await expect(p.getByLabel('Descrição')).toHaveValue('Peças na foto:\n1. 1 Real 1994, aço inoxidável\n2. 50 centavos 1995, aço inoxidável\n3. 10 centavos 1998, aço');
+    await limpo(p);
+    await p.context().close();
+  }
+});
+
+test('M2 Anunciar: o servidor recusa o envio sem conferência (422 conferencia_ia) e a tela leva à caixa', async () => {
+  let recusar = true;
+  const s = await abrir(390, 844, 'light', {
+    custom: {
+      'PUT /meus-anuncios/:id/conferencia-ia': { status: 200, body: { aceito: true } },
+      'POST /meus-anuncios/:id/acoes': (ctx) => {
+        if (recusar) {
+          recusar = false;
+          return { status: 422, body: erroApi('VALIDACAO_INCOMPLETA', 'Falta conferir.', { campos: { conferencia_ia: 'Confira os campos sugeridos pela IA.' } }) };
+        }
+        return { status: 200, body: { id: U(401), estado: 'pendente', versao: ctx.body.versao + 1 } };
+      },
+    },
+  });
+  const p = s.page;
+  await ateRevisao(s);
+  await marcarDeclaracao(p);
+  await enviarAnuncio(p);
+  const caixa = p.getByRole('checkbox', { name: 'Conferi todos os campos sugeridos pela IA' });
+  await expect(caixa).toBeFocused();
+  await expect(p.getByText('Marque que você conferiu os campos sugeridos pela IA para enviar.')).toBeVisible();
+  await caixa.check();
+  await enviarAnuncio(p);
+  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+  // Sem registro do que a IA preencheu (rascunho de outra sessão), vão os campos permitidos que estão preenchidos.
+  expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')[0]?.body.campos).toEqual(['tipo', 'titulo', 'pais', 'material']);
+  await limpo(p);
+  await p.context().close();
+});
+
+test('M2 Busca por foto: visitante é levado a entrar; conta logada recebe palavras clicáveis, sem prometer peça igual (A60)', async () => {
+  test.setTimeout(150_000);
+  const v = await abrir(390, 844, 'light', { visitante: true });
+  await ir(v, '/');
+  await v.page.getByRole('link', { name: 'Buscar por foto' }).click();
+  await expect(v.page.getByRole('heading', { name: 'Buscar por foto' })).toBeFocused();
+  await expect(v.page.getByRole('link', { name: 'Entrar para buscar por foto' })).toHaveAttribute('href', '/entrar');
+  expect(chamadas(v, 'POST /fotos')).toHaveLength(0);
+  await v.page.screenshot({ path: `${CAPTURAS_M2}/busca-foto-visitante-390-claro.png`, fullPage: true });
+  await v.page.context().close();
+
+  for (const [w, h, tema] of [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, 'light'], [1280, 900, 'dark']] as const) {
+    const nome = `${w}-${tema === 'light' ? 'claro' : 'escuro'}`;
+    const s = await abrir(w, h, tema, {
+      custom: {
+        'GET /conta/consentimentos': { status: 200, body: { itens: [] } },
+        'POST /conta/consentimentos': { status: 201, body: CONSENT_OK },
+        'POST /ia/busca': { status: 200, body: { disponivel: true, termos: ['1000 réis', 'Brasil 1925', 'moeda de prata'], rotulo: ROTULO_IA, nao_sabe: NAO_SABE, usos_restantes: 9 } },
+      },
+    });
+    const p = s.page;
+    await ir(s, '/?tipo=moeda');
+    await p.getByRole('link', { name: 'Buscar por foto' }).click();
+    await expect(p).toHaveURL(/por_foto=1/);
+    await foto(p, 'busca-arquivo', PNG_PEQUENO, 'peca.png');
+    const dlg = p.getByRole('dialog', { name: 'Identificar pela foto' });
+    await expect(dlg).toBeVisible();
+    expect(chamadas(s, 'POST /ia/busca')).toHaveLength(0);
+    await dlg.getByRole('button', { name: 'Aceitar e identificar' }).click();
+    await expect(p.getByRole('button', { name: /^1000 réis/ })).toBeVisible();
+    await expect(p.getByText(/podem não ser da mesma peça/)).toBeVisible();
+    await expect(p.getByText(/peça igual/i)).toHaveCount(0);
+    expect(chamadas(s, 'POST /ia/busca')[0]?.body).toEqual({ foto_id: U(301), consentimento_versao: 'ia-2026-12-05' });
+    await expect.poll(() => chamadas(s, 'DELETE /fotos/:id').length, { message: 'a foto da busca é apagada depois' }).toBe(1);
+    await p.screenshot({ path: `${CAPTURAS_M2}/busca-foto-termos-${nome}.png` });
+    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
+    await p.getByRole('button', { name: /^Brasil 1925/ }).click();
+    await expect(p).toHaveURL(/\?tipo=moeda&q=Brasil\+1925$/);
+    await expect(p.getByRole('heading', { name: 'Buscar por foto' })).toHaveCount(0);
+    await expect(p.getByRole('searchbox')).toHaveValue('Brasil 1925');
+    await limpo(p);
+    await p.context().close();
+  }
+});

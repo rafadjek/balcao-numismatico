@@ -1,10 +1,12 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { AreaTexto } from '../ui/AreaTexto';
 import { Campo } from '../ui/Campo';
 import { Caixa } from '../ui/Caixa';
 import { Icone } from '../ui/Icone';
 import { GrupoOpcoes, Opcao } from '../ui/Opcoes';
 import { Selecao } from '../ui/Selecao';
+import { Aviso } from '../ui/Faixas';
+import { TEXTO_MARCA_IA, marcadoIa, temMarcaIa, type AplicadosIa } from './ia';
 import { ROTULO_CONSERVACAO } from '../anuncios/dados';
 import { FOTOS_MAX } from './fotos';
 import {
@@ -148,9 +150,11 @@ interface PropsFotos {
   erros: Erros;
   aoEscolher: (papel: Papel, arq: File) => void;
   aoRemover: (chave: string) => void;
+  /** Bloco "Identificar pela foto" (M2), só depois que a frente terminou de subir. */
+  ia?: ReactNode;
 }
 
-export function EtapaFotos({ f, erros, aoEscolher, aoRemover }: PropsFotos) {
+export function EtapaFotos({ f, erros, aoEscolher, aoRemover, ia }: PropsFotos) {
   const det = detalhes(f);
   const cheio = det.length >= MAX_DETALHES;
   return (
@@ -160,6 +164,7 @@ export function EtapaFotos({ f, erros, aoEscolher, aoRemover }: PropsFotos) {
         <SlotFoto papel="anverso" titulo="Frente (anverso)" obrigatoria foto={fotoDe(f, 'anverso')} erro={erros['fotos.anverso']} aoEscolher={aoEscolher} aoRemover={aoRemover} />
         <SlotFoto papel="reverso" titulo="Verso (reverso)" obrigatoria foto={fotoDe(f, 'reverso')} erro={erros['fotos.reverso']} aoEscolher={aoEscolher} aoRemover={aoRemover} />
       </div>
+      {ia}
       <section className="detalhes-fotos" aria-labelledby="det-titulo">
         <h3 id="det-titulo">
           Fotos de detalhe <span className="campo__opcional">(opcional, até {MAX_DETALHES})</span>
@@ -219,13 +224,19 @@ interface PropsPeca {
   erros: Erros;
   catalogo: TipoCatalogo[];
   set: (p: Partial<Formulario>) => void;
+  /** Campos que vieram da IA: ficam marcados até a pessoa editar (A55). */
+  aplicados?: AplicadosIa | null;
 }
 
-export function EtapaPeca({ f, erros, catalogo, set }: PropsPeca) {
+export function EtapaPeca({ f, erros, catalogo, set, aplicados = null }: PropsPeca) {
   const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
+  const marca = (c: Parameters<typeof marcadoIa>[2]) => (aplicados && marcadoIa(f, aplicados, c) ? TEXTO_MARCA_IA : undefined);
   return (
     <div className="formulario">
-      <GrupoOpcoes legenda="Tipo da peça" erro={erros.tipo} colunas={2}>
+      {aplicados && temMarcaIa(f, aplicados) && (
+        <Aviso tom="info">Os campos marcados vieram da identificação por foto. Confira cada um: a IA pode errar. A marca some quando você edita o campo.</Aviso>
+      )}
+      <GrupoOpcoes legenda="Tipo da peça" erro={erros.tipo} colunas={2} marca={marca('tipo')}>
         {catalogo.map((t) => (
           <Opcao key={t.tipo} nome="tipo" valor={t.tipo} marcado={f.tipo === t.tipo} aoMarcar={(v) => set({ tipo: v as Formulario['tipo'], campos: f.tipo === v ? f.campos : {} })}>
             {t.rotulo}
@@ -246,6 +257,7 @@ export function EtapaPeca({ f, erros, catalogo, set }: PropsPeca) {
         name="titulo"
         autoComplete="off"
         maxLength={140}
+        marca={marca('titulo')}
         value={f.titulo}
         onChange={(e) => set({ titulo: e.target.value })}
         erro={erros.titulo}
@@ -265,9 +277,11 @@ export function EtapaPeca({ f, erros, catalogo, set }: PropsPeca) {
             const rotulo = `${c.rotulo}${c.unidade ? ` (${c.unidade})` : ''}`;
             const valor = f.campos[c.chave] ?? '';
             const mudar = (v: string) => set({ campos: { ...f.campos, [c.chave]: v } });
+            const m = (['pais', 'periodo', 'denominacao', 'ano', 'material'] as const).find((k) => k === c.chave);
+            const mc = m ? marca(m) : undefined;
             if (c.tipo === 'lista') {
               return (
-                <Selecao key={c.chave} rotulo={`${rotulo}${c.obrigatorio ? '' : ' (opcional)'}`} name={c.chave} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]}>
+                <Selecao key={c.chave} rotulo={`${rotulo}${c.obrigatorio ? '' : ' (opcional)'}`} marca={mc} name={c.chave} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]}>
                   <option value="">Escolha…</option>
                   {c.opcoes?.map((o) => (
                     <option key={o} value={o}>
@@ -277,9 +291,9 @@ export function EtapaPeca({ f, erros, catalogo, set }: PropsPeca) {
                 </Selecao>
               );
             }
-            return <Campo key={c.chave} rotulo={rotulo} opcional={!c.obrigatorio} name={c.chave} autoComplete="off" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]} />;
+            return <Campo key={c.chave} rotulo={rotulo} opcional={!c.obrigatorio} marca={mc} name={c.chave} autoComplete="off" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]} />;
           })}
-          <Selecao rotulo="Conservação (opcional)" name="conservacao" value={f.conservacao} onChange={(e) => set({ conservacao: e.target.value })} ajuda="Escolha a que mais se aproxima. Quem compra vê pelas fotos.">
+          <Selecao rotulo="Conservação (opcional)" marca={marca('conservacao') ? 'Estimativa da IA, confira' : undefined} name="conservacao" value={f.conservacao} onChange={(e) => set({ conservacao: e.target.value })} ajuda="Escolha a que mais se aproxima. Quem compra vê pelas fotos.">
             <option value="">Não informar</option>
             {CONSERVACOES.map((c) => (
               <option key={c} value={c}>
@@ -372,6 +386,10 @@ interface PropsRevisar {
   proibidos: string | null;
   set: (p: Partial<Formulario>) => void;
   irPara: (etapa: number) => void;
+  /** A IA sugeriu campos para uma foto deste anúncio: a conferência é obrigatória (A55). */
+  iaExigida?: boolean;
+  conferidoIa?: boolean;
+  aoConferir?: (v: boolean) => void;
 }
 
 function Bloco({ titulo, etapa, irPara, children }: { titulo: string; etapa: number; irPara: (e: number) => void; children: React.ReactNode }) {
@@ -397,7 +415,7 @@ function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode 
   );
 }
 
-export function EtapaRevisar({ f, erros, catalogo, proibidos, set, irPara }: PropsRevisar) {
+export function EtapaRevisar({ f, erros, catalogo, proibidos, set, irPara, iaExigida = false, conferidoIa = false, aoConferir }: PropsRevisar) {
   const tipo = catalogo.find((t) => t.tipo === f.tipo);
   const porPeca = textoPrecoPorPeca(f);
   return (
@@ -441,6 +459,16 @@ export function EtapaRevisar({ f, erros, catalogo, proibidos, set, irPara }: Pro
           {porPeca && <Dado rotulo="Preço por peça">{porPeca}</Dado>}
         </dl>
       </Bloco>
+
+      {iaExigida && (
+        <fieldset className="grupo grupo--declaracao grupo--ia">
+          <legend className="campo__rotulo">Identificação por foto</legend>
+          <p className="campo__ajuda">A IA só sugere. Antes de enviar, confira na etapa Peça cada campo que ela preencheu: tipo, título, dados e conservação.</p>
+          <Caixa name="conferencia_ia" checked={conferidoIa} onChange={(e) => aoConferir?.(e.target.checked)} erro={erros.conferencia_ia}>
+            Conferi todos os campos sugeridos pela IA
+          </Caixa>
+        </fieldset>
+      )}
 
       <fieldset className="grupo grupo--declaracao">
         <legend className="campo__rotulo">Declaração</legend>

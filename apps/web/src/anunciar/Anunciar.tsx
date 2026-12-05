@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import type { AnuncioDono } from '@balcao/shared/contratos';
 import { formatarReais } from '@balcao/shared/formatos';
+import { IA_MSG_INDISPONIVEL, type PecaIa, type SugestaoIa } from '@balcao/shared/dominio';
 import type { ErroApi, Resposta } from '../api/cliente';
 import { parametros } from '../rotas';
 import { useCaminho, navegar } from '../roteador';
@@ -14,6 +15,8 @@ import { AvisoSemContato } from '../conta/ContatoVenda';
 import { EtapaFotos, EtapaPeca, EtapaPreco, EtapaRevisar, Progresso, MAX_DETALHES } from './etapas';
 import { FOTOS_MAX, enviarComRepeticao, mensagemErroFoto } from './fotos';
 import { prepararFoto } from './reduzir';
+import { aplicarSugestao, camposParaConferencia, descricaoComLista, linhasSugestao, textoUsosRestantes, type AplicadosIa } from './ia';
+import { CabecaEstimativa, EsperaIa, ModalConsentimentoIa, NaoSabeIa, PinosLote, useIa } from './ia-ui';
 import {
   ETAPAS,
   FORM_VAZIO,
@@ -148,6 +151,15 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
   const [focoN, setFocoN] = useState(0);
   const travado = useRef(false);
   const mudou = useRef(false);
+  /* IA por foto (M2): sugestão vinda da foto da frente, campos aplicados, pinos do lote e conferência. */
+  const ia = useIa<{ sugestao: SugestaoIa }>('POST /ia/anuncio');
+  const [iaFoto, setIaFoto] = useState<string | null>(null);
+  const [aplicados, setAplicados] = useState<AplicadosIa | null>(null);
+  const [mantidos, setMantidos] = useState<number | null>(null);
+  const [pecas, setPecas] = useState<PecaIa[]>([]);
+  const [listaUsada, setListaUsada] = useState(false);
+  const [conferidoIa, setConferidoIa] = useState(false);
+  const [iaServidor, setIaServidor] = useState(false);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -199,6 +211,26 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
 
   const catalogo = carga.fase === 'pronta' ? carga.catalogo : [];
   const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
+  const anverso = fotoDe(f, 'anverso');
+  const anversoId = anverso?.estado === 'ok' ? (anverso.id ?? null) : null;
+  // O servidor guarda a sugestão junto da foto: enquanto ela estiver no anúncio, a conferência é obrigatória (A55).
+  const iaExigida = iaServidor || Boolean(iaFoto && f.fotos.some((x) => x.id === iaFoto));
+
+  useEffect(() => {
+    if (ia.estado.fase !== 'pronto' || ia.estado.fotoId === iaFoto) return;
+    setIaFoto(ia.estado.fotoId);
+    setPecas(ia.estado.dados.sugestao.pecas);
+    setListaUsada(false);
+    setMantidos(null);
+    setConferidoIa(false);
+  }, [ia.estado, iaFoto]);
+  // Trocou ou removeu a frente: a sugestão antiga não vale mais para a foto nova.
+  const faseIa = ia.estado.fase;
+  const fotoIa = 'fotoId' in ia.estado ? ia.estado.fotoId : null;
+  useEffect(() => {
+    if (fotoIa && fotoIa !== anversoId && faseIa !== 'consentir') ia.limpar();
+    if (iaFoto && iaFoto !== anversoId) setPecas([]);
+  }, [anversoId]);
 
   const set = (p: Partial<Formulario>) => {
     setSalvo(false);
@@ -215,6 +247,28 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
       return n;
     });
   };
+
+  function conferir(v: boolean) {
+    setConferidoIa(v);
+    setErros((e) => {
+      if (!e.conferencia_ia) return e;
+      const n = { ...e };
+      delete n.conferencia_ia;
+      return n;
+    });
+  }
+  function usarSugestoes() {
+    if (ia.estado.fase !== 'pronto') return;
+    const r = aplicarSugestao(f, ia.estado.dados.sugestao, catalogo);
+    setSalvo(false);
+    setF(r.form);
+    setAplicados((a) => ({ ...(a ?? {}), ...r.aplicados }));
+    setMantidos(r.mantidos);
+  }
+  function usarLista() {
+    set({ descricao: descricaoComLista(f.descricao, pecas) });
+    setListaUsada(true);
+  }
 
   /* ---------- Fotos ---------- */
   function atualizarFoto(chave: string, p: Partial<FotoForm>) {
@@ -286,6 +340,10 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
     const fl = falhaAnuncio(e);
     if (!fl) return null;
     setFalha(fl);
+    if (fl.campos.conferencia_ia) {
+      setIaServidor(true);
+      fl.campos.conferencia_ia = 'Marque que você conferiu os campos sugeridos pela IA para enviar.';
+    }
     if (Object.keys(fl.campos).length) {
       setErros(fl.campos);
       const alvo = etapaDoErro(Object.keys(fl.campos)[0] as string);
@@ -313,7 +371,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
       for (const k of ['replica', 'fotos.anverso', 'fotos.reverso']) delete e[k];
       for (const k of Object.keys(e)) if (k.startsWith('campo.')) delete e[k];
       if (f.precoModo === 'valor') Object.assign(e, validarPrecoEtapa(f));
-    }
+    } else if (iaExigida && !conferidoIa) e.conferencia_ia = 'Marque que você conferiu os campos sugeridos pela IA para enviar.';
     if (Object.keys(e).length) {
       setErros(e);
       setEtapa(etapaDoErro(Object.keys(e)[0] as string));
@@ -374,7 +432,22 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
       const ok = await guardar(true);
       if (!ok) return;
       const api = await carregarApi();
-      const r = await api.chamar<{ id: string }>('POST /meus-anuncios/:id/acoes', { params: { id: ok.id }, corpo: { acao: 'enviar', versao: ok.versao } });
+      let v = ok.versao;
+      if (iaExigida) {
+        // A55: registra a conferência dos campos sugeridos antes de enviar; nada sai de rascunho sem ela.
+        const c = await api.chamar('PUT /meus-anuncios/:id/conferencia-ia', { params: { id: ok.id }, corpo: { campos: camposParaConferencia(f, aplicados), conferido: true, versao: v } });
+        if (!c.ok) {
+          if (c.erro.tipo === 'api' && c.erro.codigo === 'VERSAO_ALTERADA') await aposVersaoAlterada(ok.id);
+          if (c.erro.tipo !== 'cancelada') mostrarErroApi(c.erro);
+          return;
+        }
+        const atual = await api.chamar<Anuncio>('GET /meus-anuncios/:id', { params: { id: ok.id } });
+        if (atual.ok) {
+          v = atual.dados.versao;
+          setVersao(v);
+        }
+      }
+      const r = await api.chamar<{ id: string }>('POST /meus-anuncios/:id/acoes', { params: { id: ok.id }, corpo: { acao: 'enviar', versao: v } });
       if (!r.ok) {
         if (r.erro.tipo === 'api' && r.erro.codigo === 'VERSAO_ALTERADA') await aposVersaoAlterada(ok.id);
         if (r.erro.tipo !== 'cancelada') mostrarErroApi(r.erro);
@@ -440,6 +513,82 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
   );
   const resumoErros = Object.keys(erros).length > 0 && falha?.tipo !== 'campos';
 
+  const est = ia.estado;
+  const blocoIa = anversoId ? (
+    <section className="ia" aria-labelledby="ia-titulo">
+      <div className="ia__topo">
+        <h3 id="ia-titulo">Identificar pela foto</h3>
+        <span className="campo__opcional">(opcional)</span>
+      </div>
+      {est.fase !== 'esperando' && est.fase !== 'pronto' && !(iaFoto === anversoId && pecas.length > 0) && (
+        <>
+          <p className="ia__texto">A IA olha a frente da peça e sugere o tipo, o título e os dados. Você confere tudo antes de enviar. Se preferir, preencha à mão.</p>
+          <div className="ia__acoes">
+            <button type="button" className="botao botao--secundario" onClick={() => ia.identificar(anversoId)}>
+              <Icone nome="lupaMais" tamanho={20} />
+              Identificar pela foto
+            </button>
+          </div>
+        </>
+      )}
+      {est.fase === 'esperando' && <EsperaIa lento={est.lento} aoCancelar={ia.cancelar} />}
+      {est.fase === 'indisponivel' && (
+        <Aviso tom="info" viva>
+          {IA_MSG_INDISPONIVEL}
+          {est.motivo ? ` (${est.motivo.replace(/[.\s]+$/, '')}.)` : ''}
+        </Aviso>
+      )}
+      {est.fase === 'falha' && (
+        <Aviso
+          tom={est.falha.tipo === 'limite' ? 'aviso' : 'erro'}
+          viva
+        >
+          {est.falha.mensagem}
+        </Aviso>
+      )}
+      {est.fase === 'pronto' && (
+        <div className="estimativa">
+          <CabecaEstimativa rotulo={est.dados.rotulo} />
+          {linhasSugestao(est.dados.sugestao).length > 0 ? (
+            <dl className="estimativa__dados">
+              {linhasSugestao(est.dados.sugestao).map((l) => (
+                <div key={l.campo}>
+                  <dt>{l.rotulo}</dt>
+                  <dd>{l.valor}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p>A IA não reconheceu os dados da peça. Preencha à mão na etapa Peça.</p>
+          )}
+          <NaoSabeIa itens={est.dados.nao_sabe} />
+          {linhasSugestao(est.dados.sugestao).length > 0 && (
+            <div className="estimativa__acoes" aria-live="polite">
+              {mantidos === null ? (
+                <>
+                  <Botao onClick={usarSugestoes}>Usar as sugestões</Botao>
+                  <button type="button" className="botao-texto" onClick={ia.limpar}>
+                    Descartar
+                  </button>
+                </>
+              ) : (
+                <Aviso tom="sucesso">
+                  Sugestões colocadas na etapa Peça, marcadas para você conferir.
+                  {mantidos > 0 ? ` ${mantidos === 1 ? 'Um campo que você já tinha preenchido ficou' : `${mantidos} campos que você já tinha preenchido ficaram`} como estava.` : ''}
+                </Aviso>
+              )}
+            </div>
+          )}
+          <p className="estimativa__usos">{textoUsosRestantes(est.dados.usos_restantes)}</p>
+        </div>
+      )}
+      {iaFoto === anversoId && (pecas.length > 0 || (est.fase === 'pronto' && est.dados.sugestao.pecas.length > 0)) && (
+        <PinosLote src={anverso?.url} pecas={pecas} aoRemover={(n) => setPecas((p) => p.filter((x) => x.n !== n))} aoUsarLista={usarLista} usada={listaUsada} />
+      )}
+      {est.fase === 'consentir' && <ModalConsentimentoIa denovo={est.denovo} enviando={est.enviando} erro={est.erro} aoAceitar={ia.aceitar} aoRecusar={ia.recusar} />}
+    </section>
+  ) : null;
+
   return (
     <FolhaConta legenda={legenda}>
       <div className="anunciar" ref={raiz}>
@@ -457,11 +606,11 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
               <Aviso tom="erro" viva>{falha.mensagem}</Aviso>
             )}
             {resumoErros && !falha && <Aviso tom="erro" viva>Falta algo nesta etapa. Confira os campos destacados.</Aviso>}
-            {etapa === 1 && <EtapaFotos f={f} erros={erros} aoEscolher={(p, a) => void escolherFoto(p, a)} aoRemover={removerFoto} />}
-            {etapa === 2 && <EtapaPeca f={f} erros={erros} catalogo={catalogo} set={set} />}
+            {etapa === 1 && <EtapaFotos f={f} erros={erros} aoEscolher={(p, a) => void escolherFoto(p, a)} aoRemover={removerFoto} ia={blocoIa} />}
+            {etapa === 2 && <EtapaPeca f={f} erros={erros} catalogo={catalogo} set={set} aplicados={aplicados} />}
             {etapa === 3 && <EtapaPreco f={f} erros={erros} set={set} />}
             {etapa === 4 && <AvisoSemContato />}
-            {etapa === 4 && <EtapaRevisar f={f} erros={erros} catalogo={catalogo} proibidos={proibidos} set={set} irPara={ir} />}
+            {etapa === 4 && <EtapaRevisar f={f} erros={erros} catalogo={catalogo} proibidos={proibidos} set={set} irPara={ir} iaExigida={iaExigida} conferidoIa={conferidoIa} aoConferir={conferir} />}
 
             <div aria-live="polite">
               {falha && falha.tipo !== 'campos' && (

@@ -13,12 +13,13 @@ import { protecoesDeEscrita, type LimitadorFluxo } from './protecoes.ts';
 import { corpoValidado } from './validar.ts';
 import type { ArmazemNonces, Contexto, IpConfiavel, ResolvedorSessao, Variaveis } from './tipos.ts';
 import { ipHmac } from './ip.ts';
-import type { ArmazenamentoPort, AuthPort, Banco, ProcessadorPort } from './portas.ts';
+import type { ArmazenamentoPort, AuthPort, Banco, IaPort, ProcessadorPort } from './portas.ts';
 import { registrarRotasContas } from './rotas-contas.ts';
 import { registrarRotasAnuncios } from './rotas-anuncios.ts';
 import { registrarRotasModeracao } from './rotas-moderacao.ts';
 import { registrarRotasNegociacao } from './rotas-negociacao.ts';
 import { registrarRotasBackup } from './rotas-backup.ts';
+import { registrarRotasIa } from './rotas-ia.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -34,6 +35,8 @@ export interface OpcoesApp {
   /** Anúncios (L3B1b): processador e Storage entram por portas (simulados até o L3B2). */
   processador?: ProcessadorPort;
   armazenamento?: ArmazenamentoPort;
+  /** IA por foto (M2). Padrão: o Gemini real, montado pela configuração (GOOGLE_GEMINI_API_KEY, GEMINI_MODELOS); os testes passam o simulado. */
+  ia?: IaPort;
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
   /** index.html da SPA (para o HTML de /anuncio/:codigo). */
@@ -127,6 +130,7 @@ export function criarApp(op: OpcoesApp) {
     registrarRotasModeracao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasNegociacao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasBackup(app, { banco: op.banco, agora, nonces, log: op.log ?? (() => undefined) });
+    registrarRotasIa(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), armazenamento: op.armazenamento, ...(op.ia ? { ia: op.ia } : {}) });
   }
 
   op.rotasExtras?.(app, {

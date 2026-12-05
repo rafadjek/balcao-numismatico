@@ -553,6 +553,8 @@ O frontend importa **só contratos, formatos e filtro de texto seguros** de `@ba
 
 ## 17. Critérios em conflito ou condicionados
 
+**Atualização 05/12/2026 (Rafael): C2, C3, C4 e C9 APROVADAS nas opções recomendadas** (podem ser implementadas e usadas para aprovar os critérios). **Facebook:** a Meta tirou a publicação automática em grupos (Graph API v19, abril de 2024); fica a página do projeto (F11) + catálogo do dia com texto pronto para o Rafael colar no grupo; testar quando houver página se uma página administradora do grupo ainda consegue postar nele (relato não confirmado). **Robô (D12):** Oracle Always Free piorou em 2026 (A1 cortado para 2 OCPU/12 GB, cadastros recusados, retomada de VM ociosa); recomendação ao Rafael: VM e2-micro gratuita do Google Cloud na conta dedicada (pede cartão, custo zero no limite gratuito). Aguardando a escolha dele; o M3 é feito e testado com simulador independentemente.
+
 **Situação em 01/12/2026:** **C6 e C7 aceitas pelo CTO**. **C8 e C11 bloqueadas até haver provas**. **C1 a C5, C9 e C10 pendentes com o Rafael, sem aprovação.** **Atualização 02/12/2026: C1 aprovada pelo Rafael na opção sugerida (telefone ou e-mail de contato) e implementada (migração 0180, contrato v5).** **C12 pendente com o CTO; bloqueia L2B1, mas não L1.** Os 96 critérios continuam. Nas pendentes, **prevalece o texto da spec**: a opção abaixo não pode ser implementada nem usada para aprovar o critério. O CTO leva ao Rafael só o que muda regra ou produto.
 
 | # | Critério e motivo | Opção recomendada |

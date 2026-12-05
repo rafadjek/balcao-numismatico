@@ -604,3 +604,35 @@ for (const t of TELAS) {
     }
   });
 }
+
+/* --------------------------------------------------------------- M2: identificação por foto em Privacidade (A59) */
+test('M2 Privacidade: mostra quando a identificação por foto foi ligada, desliga em um toque e avisa sobre o Google', async () => {
+  const dir = process.env.CAPTURAS_M2_DIR ?? 'D:/Temp/balcao-m2/capturas';
+  const item = (tipo: string, versao: string, acao: string, em: string) => ({ tipo, versao, acao, em });
+  const base = [item('termos', '2026-12-05', 'aceitou', '2026-12-05T15:00:00Z'), item('privacidade', '2026-12-05', 'aceitou', '2026-12-05T15:00:00Z')];
+  const ligado = [...base, item('ia', 'ia-2026-12-05', 'aceitou', '2026-12-05T16:00:00Z')];
+  for (const [w, h, tema] of [[1280, 800, 'light'], [1280, 800, 'dark'], [390, 844, 'light'], [390, 844, 'dark']] as const) {
+    const s = await abrir(w, h, tema, {
+      custom: {
+        'GET /conta/consentimentos': { status: 200, body: { itens: ligado } },
+        'POST /conta/consentimentos': { status: 201, body: { itens: [...ligado, item('ia', 'ia-2026-12-05', 'revogou', '2026-12-05T17:00:00Z')] } },
+      },
+    });
+    let corpo = '';
+    s.page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/conta/consentimentos')) corpo = r.postData() ?? ''; });
+    await ir(s, '/privacidade');
+    await expect(s.page.getByRole('heading', { name: 'Identificação por foto (IA)' })).toBeVisible();
+    await expect(s.page.getByText('Ligada em 05/12/2026, aviso de 05/12/2026')).toBeVisible();
+    await expect(s.page.getByText(/O que já foi enviado ao Google não pode ser retirado por nós/)).toBeVisible();
+    await s.page.getByRole('heading', { name: 'Identificação por foto (IA)' }).scrollIntoViewIfNeeded();
+    await s.page.screenshot({ path: `${dir}/privacidade-ia-${w}-${tema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
+    if (w === 390 && tema === 'light') expect(await axe(s.page)).toEqual([]);
+    await s.page.getByRole('button', { name: 'Desligar a identificação por foto' }).click();
+    await expect(s.page.getByText('Desligada em 05/12/2026')).toBeVisible();
+    expect(JSON.parse(corpo)).toEqual({ tipo: 'ia', versao: 'ia-2026-12-05', acao: 'revogou' });
+    await expect(s.page.getByRole('button', { name: 'Desligar a identificação por foto' })).toHaveCount(0);
+    await expect(s.page.getByText(/Para ligar de novo, use/)).toBeVisible();
+    await limpo(s.page);
+    await s.page.context().close();
+  }
+});

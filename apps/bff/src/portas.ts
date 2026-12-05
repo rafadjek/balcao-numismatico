@@ -18,6 +18,7 @@ export type FuncaoRpc =
   | 'contato_definir' | 'contato_remover' | 'email_troca_pedir' | 'email_troca_confirmar' | 'reservar_confirmacao' | 'canal_email_resultado'
   | 'exportacao_criar' | 'exportacao_ler' | 'exclusao_pedir' | 'exclusao_cancelar' | 'admin_saude' | 'canal_definir'
   | 'auditoria_listar' | 'config_definir' | 'dados_contato_pedir'
+  | 'ia_reservar' | 'ia_concluir' | 'ia_conferir'
   | FuncaoInterna;
 
 /**
@@ -92,4 +93,15 @@ export interface ArmazenamentoPort {
   gravar(chave: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean>;
   ler(chave: string): Promise<Uint8Array<ArrayBuffer> | null | 'erro'>;
   apagar(chave: string): Promise<boolean>;
+}
+
+/**
+ * IA por foto (M2, F7). O adaptador recebe SÓ a imagem já recodificada (WebP sem metadados) e o tipo do pedido; a instrução é
+ * fixa (packages/shared/src/dominio/ia.ts). Nenhum id, nome, e-mail, telefone ou localização entra aqui (A53).
+ * 'ok' = JSON já interpretado (ainda NÃO filtrado: quem filtra é a rota, pela lista branca); 'invalida' = resposta fora do JSON;
+ * 'indisponivel' = sem resposta útil (tecnica: timeout, 429, 5xx, rede; conta para o circuito do canal).
+ */
+export type ResultadoIa = { tipo: 'ok'; dados: unknown } | { tipo: 'invalida' } | { tipo: 'indisponivel'; tecnica: boolean };
+export interface IaPort {
+  identificar(imagem: Uint8Array, pedido: 'anuncio' | 'busca', sinal: AbortSignal): Promise<ResultadoIa>;
 }

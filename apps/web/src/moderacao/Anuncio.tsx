@@ -11,6 +11,8 @@ import { PainelSancao } from './Sancao';
 import { ITENS_CHECKLIST, MOTIVOS, PAUSAS_BLOQUEANTES, PAUSAS_CONFIRMAVEIS, TEXTO_PAUSA, type ChaveChecklist } from './regras';
 import { ROTULO_CAMPO } from '../anuncios/dados';
 import type { PropsCaso } from './Casos';
+import { Icone } from '../ui/Icone';
+import { ROTULO_CAMPO_IA } from '../anunciar/ia';
 
 /** Canal pelo qual o anúncio foi criado. */
 const ORIGEM: Record<string, string> = { web: 'Site', ia: 'Assistente de IA', robo: 'Robô do WhatsApp' };
@@ -160,6 +162,42 @@ export function CasoAnuncio({ d, eu, aoDecidir, aoConflito, aoRecarregar }: Prop
             </dl>
             <p className="mod-texto">{a.descricao}</p>
           </section>
+
+          {d.ia && (
+            <section className="mod-bloco" aria-labelledby="mod-ia-t">
+              <h3 id="mod-ia-t">Sugestões da IA</h3>
+              <p className="mod-mudo">
+                O vendedor usou a identificação por foto e marcou que conferiu os campos em {dataHoraBr(d.ia.conferido_em)}. A IA só sugere: confira a peça pelas fotos.
+              </p>
+              {d.ia.campos.length === 0 ? (
+                <p className="mod-mudo">Nenhum campo sugerido ficou no anúncio.</p>
+              ) : (
+                <table className="mod-ia">
+                  <thead>
+                    <tr>
+                      <th scope="col">Campo</th>
+                      <th scope="col">Sugerido pela IA</th>
+                      <th scope="col">Vendedor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.ia.campos.map((c) => (
+                      <tr key={c.campo}>
+                        <th scope="row">{ROTULO_CAMPO_IA[c.campo]}</th>
+                        <td className="quebra">{c.sugerido}</td>
+                        <td>
+                          <span className={`mod-ia__sit${c.alterado ? ' mod-ia__sit--alterado' : ''}`}>
+                            <Icone nome={c.alterado ? 'lapis' : 'marcado'} tamanho={18} />
+                            {c.alterado ? 'Alterado pelo vendedor' : 'Mantido'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          )}
 
           <section className="mod-bloco" aria-labelledby="mod-dono-t">
             <h3 id="mod-dono-t">Conta do vendedor</h3>

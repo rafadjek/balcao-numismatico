@@ -12,6 +12,7 @@ import { navegar, useConsulta } from '../roteador';
 import { UFS } from '../conta/ufs';
 import { AvisoFalha, carregarApi, traduzirErro, type Falha } from '../conta/comum';
 import { ROTULO_CONSERVACAO, type CartaoAnuncio } from './dados';
+import { BuscaPorFoto } from './BuscaPorFoto';
 
 const POR_PAGINA = 12;
 const TIPOS = [
@@ -164,8 +165,10 @@ export default function Inicio() {
   const chave = (() => {
     const p = new URLSearchParams(consulta);
     p.delete('cursor');
+    p.delete('por_foto'); // abrir a busca por foto não refaz a busca
     return p.toString();
   })();
+  const porFoto = params.get('por_foto') === '1';
   const nFiltros = contarFiltros(params);
   const tipo = params.get('tipo') ?? '';
   const q = params.get('q')?.trim() ?? '';
@@ -224,6 +227,23 @@ export default function Inicio() {
   return (
     <div className="inicio">
       <h1 className="so-leitor">Explorar peças</h1>
+
+      {porFoto && (
+        <BuscaPorFoto
+          aoFechar={() => {
+            const p = new URLSearchParams(consulta);
+            p.delete('por_foto');
+            irPara(p);
+            document.getElementById('busca-foto-abrir')?.focus();
+          }}
+          aoEscolherTermo={(t) => {
+            const p = new URLSearchParams(consulta);
+            p.delete('por_foto');
+            p.set('q', t);
+            irPara(p);
+          }}
+        />
+      )}
 
       <div className="inicio__barra">
         <div className="chips" role="group" aria-label="Tipo de peça">

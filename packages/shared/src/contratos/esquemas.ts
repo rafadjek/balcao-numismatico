@@ -116,7 +116,7 @@ export const ContaPropria = ContaResumo.extend({
   suspensao: Suspensao.nullable()
 });
 export const Consentimento = z.strictObject({
-  tipo: z.enum(['termos', 'privacidade', 'contato']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']), em: Instante
+  tipo: z.enum(['termos', 'privacidade', 'contato', 'ia']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']), em: Instante
 });
 export const Consentimentos = z.strictObject({ itens: z.array(Consentimento).max(200) });
 export const NegocioPendenteRevisao = z.strictObject({
@@ -230,6 +230,11 @@ export const ItemDenuncia = z.strictObject({
 export const ItemFilaDenuncia = ItemDenuncia.extend({ denuncias_no_alvo: z.number().int().min(1).max(10_000) });
 /** Canal de origem do anúncio (coluna `anuncio.origem` da 0120). */
 export const OrigemAnuncio = z.enum(['web', 'ia', 'robo']);
+export const CampoIa = z.enum(['tipo', 'titulo', 'pais', 'periodo', 'denominacao', 'ano', 'material', 'conservacao']);
+export const IaConferida = z.strictObject({
+  campos: z.array(z.strictObject({ campo: CampoIa, sugerido: z.string().max(200), alterado: z.boolean() })).max(8),
+  conferido_em: Instante
+});
 export const ItemFilaContestacao = z.strictObject({ id: Id, decisao_id: Id, criada_em: Instante });
 export const FilaAnuncios = pagina(ItemFilaAnuncio);
 export const FilaDenuncias = pagina(ItemFilaDenuncia);
@@ -244,7 +249,9 @@ export const DetalheModeracao = z.discriminatedUnion('tipo', [
     historico: z.array(EventoHistorico).max(100),
     historico_preco: z.array(z.strictObject({ em: Instante, preco_centavos: Centavos.nullable() })).max(100),
     /** v8 (A20): anúncios de OUTRAS contas com a mesma foto (até 5). Só avisa o moderador; não bloqueia. */
-    fotos_em_outras_contas: z.array(CodigoAnuncio).max(5)
+    fotos_em_outras_contas: z.array(CodigoAnuncio).max(5),
+    /** v9 (M2, A62): campos que vieram de sugestão da IA e se o vendedor os alterou. null = anúncio sem IA. */
+    ia: IaConferida.nullable()
   }),
   z.strictObject({
     tipo: z.literal('denuncias'), item: ItemDenuncia, texto: z.string().max(1000).nullable(), versao: z.number().int().min(1), historico: z.array(EventoHistorico).max(100)

@@ -8,6 +8,7 @@ import './csp-sem-eval'; // precisa vir antes dos esquemas: desliga o JIT do Zod
 import {
   EnvelopeErro,
   ROTAS_M1,
+  ROTAS_M2_M4,
   type CodigoErro,
   type EnvelopeErroT,
   type Rota,
@@ -44,7 +45,8 @@ export interface Opcoes {
 }
 
 const BASE = '/api';
-const rotas = new Map<string, Rota>(ROTAS_M1.map((r) => [r.id, r]));
+// M2 (IA por foto) já tem contrato definido; M3 e M4 seguem esqueletos e ficam fora do cliente.
+const rotas = new Map<string, Rota>([...ROTAS_M1, ...ROTAS_M2_M4.filter((r) => r.marco === 'M2')].map((r) => [r.id, r]));
 
 /* ---- Estado em memória (nunca em localStorage) ---- */
 let csrf: string | null = null;

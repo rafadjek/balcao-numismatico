@@ -24,16 +24,23 @@ interface PropsGrupo {
   ajuda?: string;
   erro?: string;
   colunas?: 2 | 3 | 1;
+  marca?: string;
   children: ReactNode;
 }
 
 /** Grupo de escolhas com legenda, ajuda e erro ligados (leitor de tela anuncia a legenda). */
-export function GrupoOpcoes({ legenda, ajuda, erro, colunas = 2, children }: PropsGrupo) {
+export function GrupoOpcoes({ legenda, ajuda, erro, colunas = 2, marca, children }: PropsGrupo) {
   const id = useId();
-  const descricao = [ajuda ? `${id}-ajuda` : '', erro ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined;
+  const descricao = [marca ? `${id}-marca` : '', ajuda ? `${id}-ajuda` : '', erro ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined;
   return (
     <fieldset className="grupo" role="radiogroup" aria-invalid={erro ? true : undefined} aria-describedby={descricao} tabIndex={erro ? -1 : undefined}>
       <legend className="campo__rotulo">{legenda}</legend>
+      {marca && (
+        <p className="marca-ia" id={`${id}-marca`}>
+          <Icone nome="info" tamanho={18} />
+          <span>{marca}</span>
+        </p>
+      )}
       {ajuda && (
         <p className="campo__ajuda" id={`${id}-ajuda`}>
           {ajuda}

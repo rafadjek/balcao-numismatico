@@ -4,6 +4,8 @@
  * (falha fechada, inclusive /api/saude). Auth real (L2B2) com a mesma chave; links dos e-mails voltam para SITE_ORIGIN.
  * Processador de fotos (L3B2): Edge Function `processar-foto`, só com PROCESSADOR_HMAC válida (hexadecimal, 32 bytes ou mais);
  * sem ela, o envio de foto responde 503 PROCESSADOR_INDISPONIVEL. PROCESSADOR_URL é opcional (padrão: a função do mesmo projeto).
+ * IA por foto (M2): o Gemini real é montado pelas rotas a partir de GOOGLE_GEMINI_API_KEY e GEMINI_MODELOS (config.ts); sem a chave,
+ * POST /api/ia/* responde 200 {disponivel:false}. A imagem enviada é o `{foto_id}/480.webp` do mesmo Storage (já sem metadados).
  */
 import { criarApp, type OpcoesApp } from './app.ts';
 import { criarArmazenamentoSupabase } from './armazenamento-supabase.ts';

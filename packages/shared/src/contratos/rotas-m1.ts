@@ -166,7 +166,7 @@ export const ROTAS_M1: Rota[] = [
   rota({ m: 'GET', p: '/conta/consentimentos', papel: 'U', saidas: { 200: S.Consentimentos } }),
   rota({
     m: 'POST', p: '/conta/consentimentos', papel: 'U', saidas: { 201: S.Consentimentos }, cab: IDEM,
-    corpo: z.strictObject({ tipo: z.enum(['termos', 'privacidade', 'contato']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']) })
+    corpo: z.strictObject({ tipo: z.enum(['termos', 'privacidade', 'contato', 'ia']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']) })
   }),
   rota({ m: 'GET', p: '/anuncios', papel: 'V', publica: true, query: FiltrosBusca, saidas: { 200: S.ListaAnuncios }, erros: ['LIMITE_ATINGIDO'] }),
   rota({ m: 'GET', p: '/anuncios/:codigo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-\d{4,9}$/) }), saidas: { 200: S.DetalheAnuncioPublico }, nota: '404 uniforme; o código na rota vai sem o #' }),

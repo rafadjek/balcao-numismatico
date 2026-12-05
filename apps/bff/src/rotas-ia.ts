@@ -1,0 +1,144 @@
+/**
+ * Rotas da IA por foto (M2, F7, A51 a A63): POST /api/ia/anuncio, POST /api/ia/busca e PUT /api/meus-anuncios/:id/conferencia-ia.
+ * Ordem: contrato → reserva no banco (consentimento, foto própria, canal, limites) → foto 480 do bucket (sem metadados, A53) →
+ * IA com 10 s NO TOTAL e até 2 respostas inválidas (A54) → lista branca (A56/A60) → conclusão da reserva.
+ * Qualquer falha da IA = 200 {disponivel:false} (A51), nunca 500; a reserva vira "falhou" e não conta no limite.
+ * Nada aqui registra a imagem, a resposta da IA ou a chave: o log só leva o evento e o tipo.
+ */
+import type { Hono } from 'hono';
+import { Aceito, CODIGOS_ERRO, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
+import {
+  IA_CONSENTIMENTO_VERSAO, IA_MSG_INDISPONIVEL, IA_MSG_LIMITE, IA_NAO_SABE, IA_ROTULO, IA_TEMPO_TOTAL_MS, IA_TENTATIVAS, filtrarSugestaoIa, filtrarTermosIa
+} from '@balcao/shared/dominio';
+import type { z } from 'zod';
+import type { Config, Env } from './config.ts';
+import { bytes, sha256Hex } from './cripto.ts';
+import { ErroApi } from './erros.ts';
+import { criarIaGemini, webpSemMetadados } from './ia-gemini.ts';
+import { ipHmac } from './ip.ts';
+import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, RespostaRpc } from './portas.ts';
+import { lerCookie } from './rotas-contas.ts';
+import { csrfDe, igualConstante } from './sessao.ts';
+import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
+import { corpoValidado } from './validar.ts';
+
+type App = Hono<{ Bindings: Env; Variables: Variaveis }>;
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export interface DepsIa {
+  banco: Banco;
+  ipConfiavel: IpConfiavel;
+  log: (e: Record<string, unknown>) => void;
+  armazenamento?: ArmazenamentoPort;
+  /** Porta fixa (testes). Sem ela, o adaptador real do Gemini é montado a partir da configuração (GOOGLE_GEMINI_API_KEY). */
+  ia?: IaPort;
+}
+
+const MSG: Partial<Record<CodigoErro, string>> = {
+  NAO_AUTENTICADO: 'Entre para continuar.', VALIDACAO: 'Dados inválidos. Confira os campos.', NAO_ENCONTRADO: 'Não encontrado.',
+  INDISPONIVEL: 'Serviço indisponível. Tente mais tarde.', VERSAO_ALTERADA: 'O anúncio mudou. Recarregue e tente de novo.',
+  CONSENTIMENTO_NECESSARIO: 'Para usar a identificação por foto, leia e aceite o aviso da IA.',
+  CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.', CONTA_BANIDA: 'Esta ação não está disponível para a sua conta.',
+  TRANSICAO_INVALIDA: 'Esta ação não vale para o estado atual do anúncio.',
+  CSRF_INVALIDO: 'Não foi possível confirmar a requisição.'
+};
+const rotaDe = (id: string) => {
+  const r = ROTAS_M2_M4.find((x) => x.id === id);
+  if (!r) throw new Error(`contrato sem rota: ${id}`);
+  return r;
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function registrarRotasIa(app: App, d: DepsIa): void {
+  let real: { chave: string; porta: IaPort } | null = null;
+  /** Porta da IA: a dos testes, ou a do Gemini montada uma vez por chave. null = sem chave (indisponível). */
+  const portaIa = (cfg: Config): IaPort | null => {
+    if (d.ia) return d.ia;
+    if (!cfg.ia) return null;
+    if (real?.chave !== cfg.ia.chave) real = { chave: cfg.ia.chave, porta: criarIaGemini(cfg.ia) };
+    return real.porta;
+  };
+  const rpc = async (fn: FuncaoRpc, hash: string, ctx: Record<string, unknown>, dados: Record<string, unknown>): Promise<RespostaRpc> => {
+    try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
+  };
+  const erroDe = (r: RespostaRpc): ErroApi => {
+    const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
+    if (r.status === 429) {
+      const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
+      return new ErroApi('LIMITE_ATINGIDO', IA_MSG_LIMITE, undefined, espera);
+    }
+    if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.'); }
+    return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+  };
+  async function dono(c: Contexto) {
+    const token = lerCookie(c);
+    if (!token) throw new ErroApi('NAO_AUTENTICADO', MSG.NAO_AUTENTICADO as string);
+    if (!igualConstante(await csrfDe(token), c.req.header('x-csrf') ?? '')) throw new ErroApi('CSRF_INVALIDO', MSG.CSRF_INVALIDO as string);
+    return { hash: await sha256Hex(bytes(token)), ctx: { req_id: c.get('reqId'), ip_hmac: await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave) } };
+  }
+
+  /** Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS. */
+  async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean }> {
+    const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
+    for (let i = 0; i < IA_TENTATIVAS; i++) {
+      if (sinal.aborted) return { tecnica: true };
+      const x = await ia.identificar(imagem, tipo, sinal).catch((): { tipo: 'indisponivel'; tecnica: boolean } => ({ tipo: 'indisponivel', tecnica: true }));
+      if (x.tipo === 'indisponivel') return { tecnica: x.tecnica };
+      if (x.tipo === 'ok') {
+        const v = tipo === 'anuncio' ? filtrarSugestaoIa(x.dados) : filtrarTermosIa(x.dados);
+        if (v) return { valor: v };
+      }
+    }
+    return { tecnica: false };
+  }
+
+  for (const tipo of ['anuncio', 'busca'] as const) {
+    const rota = rotaDe(`POST /ia/${tipo}`);
+    const Saida = rota.saidas[200] as z.ZodType;
+    app.post(`/api/ia/${tipo}`, async (c) => {
+      const { hash, ctx } = await dono(c);
+      const b = corpoValidado(c, rota.entrada.corpo as z.ZodType) as { foto_id: string; consentimento_versao: string };
+      // A52/A59: só a versão vigente do aviso vale; o banco confere se ela é a última aceita (revogou = pede de novo).
+      if (b.consentimento_versao !== IA_CONSENTIMENTO_VERSAO) throw new ErroApi('CONSENTIMENTO_NECESSARIO', MSG.CONSENTIMENTO_NECESSARIO as string);
+      const indisponivel = () => c.json(Saida.parse({ disponivel: false, motivo: IA_MSG_INDISPONIVEL }));
+      const r = await rpc('ia_reservar', hash, ctx, { tipo, foto_id: b.foto_id.toLowerCase(), consentimento_versao: b.consentimento_versao });
+      if (r.status !== 200) throw erroDe(r);
+      if (r.corpo.disponivel !== true || typeof r.corpo.reserva_id !== 'string') return indisponivel();
+      const reserva = r.corpo.reserva_id;
+      const falhou = async (tecnica: boolean, motivo: string): Promise<Response> => {
+        d.log({ evento: 'ia_indisponivel', tipo, motivo });
+        try { await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'falhou', falha_tecnica: tecnica }); } catch { /* a reserva vence em 2 min */ }
+        return indisponivel();
+      };
+      try {
+        const ia = portaIa(c.get('config'));
+        if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave');
+        const img = await d.armazenamento.ler(`${b.foto_id.toLowerCase()}/480.webp`);
+        // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia.
+        if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem');
+        const p = await perguntar(ia, img, tipo);
+        if (!('valor' in p)) return await falhou(p.tecnica, p.tecnica ? 'tecnica' : 'resposta_invalida');
+        const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });
+        if (fim.status !== 200) return indisponivel();
+        const restantes = typeof fim.corpo.usos_restantes === 'number' ? fim.corpo.usos_restantes : 0;
+        const saida = tipo === 'anuncio'
+          ? { disponivel: true, sugestao: p.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: restantes }
+          : { disponivel: true, termos: p.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: restantes };
+        const ok = Saida.safeParse(saida);
+        return ok.success ? c.json(ok.data as Obj) : indisponivel();
+      } catch {
+        return await falhou(true, 'erro');   // A51: qualquer falha da IA vira "indisponível", nunca 500
+      }
+    });
+  }
+
+  const rotaConf = rotaDe('PUT /meus-anuncios/:id/conferencia-ia');
+  app.put('/api/meus-anuncios/:id/conferencia-ia', async (c) => {
+    const { hash, ctx } = await dono(c);
+    const id = c.req.param('id') ?? '';
+    if (!UUID.test(id)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const b = corpoValidado(c, rotaConf.entrada.corpo as z.ZodType) as Obj;
+    const r = await rpc('ia_conferir', hash, ctx, { id: id.toLowerCase(), campos: b.campos, conferido: b.conferido, versao: b.versao });
+    if (r.status !== 200) throw erroDe(r);
+    return c.json(Aceito.parse({ aceito: true }));
+  });
+}

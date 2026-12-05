@@ -53,6 +53,13 @@ const rotaDe = (id: string) => {
 const corpoDe = (id: string): z.ZodType => rotaDe(id).entrada.corpo as z.ZodType;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** M2 (A55): o 422 do envio pode trazer `campos` do banco (hoje só `conferencia_ia`). Só chave a-z_ e texto curto passam. */
+function camposDoBanco(c: CodigoErro, v: unknown): Record<string, string> | undefined {
+  if (c !== 'VALIDACAO_INCOMPLETA' || !v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => /^[a-z_]{1,40}$/.test(k) && typeof x === 'string' && x.length <= 300).slice(0, 10)) as Record<string, string>;
+  return Object.keys(out).length ? out : undefined;
+}
+
 function canonico(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
   if (v !== null && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico((v as Obj)[k])}`).join(',')}}`;
@@ -72,7 +79,7 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
     if (r.status === 429) return new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, espera);
     if (cod === 'FOTO_REPETIDA') return erroFotoRepetida(r.corpo);
-    if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.'); }
+    if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.', camposDoBanco(c, r.corpo.campos)); }
     return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
   };
   const ok = (r: RespostaRpc, ...s: number[]): Obj => { if (!s.includes(r.status)) throw erroDe(r); return r.corpo; };

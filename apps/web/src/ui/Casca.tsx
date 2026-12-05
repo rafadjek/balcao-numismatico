@@ -69,6 +69,14 @@ function FormBusca({ interceptar }: { interceptar: boolean }) {
   const [texto, setTexto] = useState(atual);
   useEffect(() => setTexto(atual), [atual]);
 
+  // Busca por foto (M2): abre o painel na página inicial, mantendo a busca atual.
+  const linkFoto = (() => {
+    const p = interceptar ? new URLSearchParams(consulta) : new URLSearchParams();
+    p.delete('cursor');
+    p.set('por_foto', '1');
+    return `/?${p}`;
+  })();
+
   function enviar(e: FormEvent) {
     if (!interceptar) return;
     e.preventDefault();
@@ -97,6 +105,9 @@ function FormBusca({ interceptar }: { interceptar: boolean }) {
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
+      <Link id="busca-foto-abrir" href={linkFoto} className="busca__foto" aria-label="Buscar por foto" title="Buscar por foto">
+        <Icone nome="camera" />
+      </Link>
       <button type="submit" className="busca__botao" aria-label="Buscar">
         <Icone nome="busca" />
       </button>

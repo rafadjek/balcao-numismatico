@@ -10,7 +10,7 @@ import { PRECO_MINIMO_CENTAVOS } from '../formatos';
 import { validarTextoPublico } from '../texto';
 
 /** v4 = saúde com prazos/operação e backup (L7); v5 = contato por telefone OU e-mail (decisão C1); v6 = canais da saúde com versão, última checagem e código do erro (L8); v7 = senha na troca de e-mail (L2B2, Auth real); v8 = A20: FOTO_REPETIDA e fotos_em_outras_contas na moderação. */
-export const CONTRATO_VERSAO = 8;
+export const CONTRATO_VERSAO = 9;
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
@@ -97,6 +97,8 @@ export const CODIGOS_API = {
   /** v8 (A20): a mesma foto já está em outro anúncio aberto da conta; `campos.fotos` traz o código dele. */
   FOTO_REPETIDA: 409,
   ULTIMO_ADMIN: 409,
+  /** v9 (M2, A52): a IA por foto exige o consentimento "ia" vigente; nada é enviado sem ele. */
+  CONSENTIMENTO_NECESSARIO: 409,
   CONTENT_LENGTH_OBRIGATORIO: 411,
   CORPO_GRANDE: 413,
   TIPO_NAO_SUPORTADO: 415,

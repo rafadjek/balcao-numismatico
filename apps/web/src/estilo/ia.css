@@ -1,0 +1,403 @@
+/* ---------- IA por foto (M2): identificar no Anunciar, busca por foto, privacidade e moderação ---------- */
+
+/* Bloco "Identificar pela foto" na etapa Fotos */
+.ia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding-top: var(--e-4);
+  border-top: 1px dashed var(--linha);
+  min-width: 0;
+}
+.ia__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e-2);
+}
+.ia__topo h3 {
+  font-size: 1.125rem;
+}
+.ia__texto {
+  color: var(--texto-2);
+  max-width: 62ch;
+}
+.ia__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Espera: a janela da cartela respira (sem círculo girando) */
+.ia-espera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  border: 1px dashed var(--borda-campo);
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+}
+.ia-espera__janela {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--primaria-texto);
+  background: var(--primaria-tinta);
+  animation: respirar 1.6s ease-in-out infinite;
+}
+.ia-espera__texto {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-width: 0;
+}
+.ia-espera__texto span {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+@keyframes respirar {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ia-espera__janela { animation: none; }
+}
+
+/* Painel da estimativa: papel solto sobre a cartela, com a etiqueta "Estimativa" */
+.estimativa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  padding: var(--e-4);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  min-width: 0;
+}
+.estimativa__rotulo {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--e-2);
+  padding: var(--e-1) var(--e-2);
+  background: var(--primaria-tinta);
+  color: var(--primaria-texto);
+  border-radius: var(--raio-etiqueta);
+  font-weight: 600;
+}
+.estimativa__rotulo svg { flex: none; }
+.estimativa__dados {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+}
+.estimativa__dados > div {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 var(--e-3);
+  min-width: 0;
+}
+.estimativa__dados dt {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+.estimativa__dados dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 480px) {
+  .estimativa__dados > div { grid-template-columns: 11rem minmax(0, 1fr); }
+}
+.estimativa__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+}
+.estimativa__acoes > .faixa { flex: 1 1 100%; }
+.estimativa__usos {
+  font-size: 0.875rem;
+  color: var(--texto-2);
+}
+
+.nao-sabe {
+  padding-top: var(--e-3);
+  border-top: 1px dashed var(--linha);
+}
+.nao-sabe h4,
+.lote-ia h4 {
+  margin: 0;
+}
+.nao-sabe h4 {
+  font-family: var(--fonte-texto);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.nao-sabe ul {
+  margin: var(--e-1) 0 0;
+  padding-left: var(--e-5);
+  color: var(--texto-2);
+}
+.nao-sabe li + li { margin-top: 2px; }
+
+/* Marca "Sugestão da IA, confira" sob o rótulo do campo */
+.marca-ia {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--e-1);
+  margin-bottom: 2px;
+  padding: 2px var(--e-2);
+  background: var(--primaria-tinta);
+  color: var(--primaria-texto);
+  border-radius: var(--raio-etiqueta);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.marca-ia svg { flex: none; }
+.grupo--ia {
+  padding: var(--e-4);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.grupo--ia > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e-2);
+}
+.grupo--ia > legend + * { clear: both; }
+
+/* Lote: foto com pinos numerados e a lista equivalente */
+.lote-ia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+}
+.lote-ia h4 {
+  font-family: var(--fonte-texto);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.lote-ia__foto {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+  background: var(--tapete);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.pino__disco {
+  fill: #1f3ab5;
+  stroke: #ffffff;
+}
+.pino__numero {
+  fill: #ffffff;
+  font-family: var(--fonte-texto);
+  font-weight: 600;
+}
+.lote-ia__lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lote-ia__lista li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-3);
+  padding-block: var(--e-1);
+  border-top: 1px dashed var(--linha);
+}
+.lote-ia__n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1f3ab5;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.lote-ia__desc {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lote-ia__sem {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--texto-2);
+}
+.lote-ia__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+.lote-ia__ok {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  color: var(--sucesso-texto);
+  font-weight: 600;
+}
+
+/* Diálogo do consentimento */
+.modal-ia {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.modal-ia__texto ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding-left: var(--e-5);
+}
+.modal-ia__nota {
+  margin-bottom: var(--e-3);
+  font-weight: 600;
+  color: var(--aviso-texto);
+}
+.modal-ia .faixa { margin-top: var(--e-4); }
+.modal-ia__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-top: var(--e-5);
+}
+@media (max-width: 479px) {
+  .modal-ia { padding: var(--e-4); }
+  .modal-ia__acoes,
+  .modal-ia__acoes .botao-grupo,
+  .modal-ia__acoes .botao { width: 100%; }
+}
+
+/* Busca por foto: botão da câmera na faixa azul e o painel na página inicial */
+.busca__foto {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--altura-controle);
+  height: var(--altura-controle);
+  background: #ffffff;
+  color: #1f3ab5;
+  border-left: 1px solid #d3d8df;
+}
+.busca__foto:hover { background: #e6eafb; }
+.busca-foto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  margin-bottom: var(--e-4);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .busca-foto { padding: var(--e-5); }
+}
+.busca-foto__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+.busca-foto__topo h2 {
+  font-size: 1.375rem;
+  outline-offset: 4px;
+}
+.busca-foto__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+}
+.busca-foto__texto {
+  color: var(--texto-2);
+  max-width: 62ch;
+}
+.busca-foto__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+.busca-foto__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+.busca-foto__previa {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  background: var(--tapete);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.busca-foto__h3 {
+  font-family: var(--fonte-texto);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.termos-ia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin: calc(-1 * var(--e-2)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.termos-ia__termo span:not(.so-leitor) {
+  overflow-wrap: anywhere;
+}
+
+/* Privacidade */
+.consentimento__nota {
+  font-size: 0.9375rem;
+  color: var(--texto-2);
+}
+
+/* Moderação: campos que vieram da IA */
+.mod-ia {
+  width: 100%;
+  margin-top: var(--e-2);
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.mod-ia th,
+.mod-ia td {
+  padding: var(--e-2);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--linha);
+}
+.mod-ia thead th {
+  color: var(--texto-2);
+  font-weight: 600;
+}
+.mod-ia tbody th { font-weight: 600; }
+.mod-ia th:first-child,
+.mod-ia td:first-child { padding-left: 0; }
+.mod-ia__sit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+.mod-ia__sit svg { flex: none; }
+.mod-ia__sit--alterado {
+  color: var(--aviso-texto);
+  font-weight: 600;
+}

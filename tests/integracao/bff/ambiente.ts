@@ -16,7 +16,7 @@ import * as authSim from '../../simuladores/auth/servidor.ts';
 import * as procSim from '../../simuladores/processador/servidor.ts';
 import * as storSim from '../../simuladores/storage/servidor.ts';
 import { criarArmazenamentoSimulado, criarProcessadorSimulado } from '../../../apps/bff/src/adaptadores-simulados.ts';
-import type { ArmazenamentoPort, ProcessadorPort } from '../../../apps/bff/src/portas.ts';
+import type { ArmazenamentoPort, IaPort, ProcessadorPort } from '../../../apps/bff/src/portas.ts';
 
 export const ORIGEM = 'https://balcao.exemplo.test';
 export const sha = (s: string): string => crypto.createHash('sha256').update(s).digest('hex');
@@ -69,7 +69,7 @@ export interface Ambiente {
   auth: { url: string; simulador: Awaited<ReturnType<typeof authSim.iniciarSimulador>> };
   env: Record<string, unknown>;
   /** Instância do BFF. `ip` vem do cabeçalho de TESTE x-ip-teste (só nestas instâncias; em produção nunca se confia em cabeçalho). */
-  criarBff: (o?: { auth?: AuthPort; banco?: Banco; authTimeoutMs?: number; tempoMinimoMs?: number; env?: Record<string, unknown>; processador?: ProcessadorPort; armazenamento?: ArmazenamentoPort; agora?: () => number; buscaPorMinuto?: number; modeloHtml?: () => Promise<string | null> }) => Promise<Bff>;
+  criarBff: (o?: { auth?: AuthPort; banco?: Banco; authTimeoutMs?: number; tempoMinimoMs?: number; env?: Record<string, unknown>; processador?: ProcessadorPort; armazenamento?: ArmazenamentoPort; agora?: () => number; buscaPorMinuto?: number; modeloHtml?: () => Promise<string | null>; ia?: IaPort }) => Promise<Bff>;
   /** Storage e processador simulados (L3B1b). */
   storage: { url: string; objetos: () => string[]; porta: ArmazenamentoPort };
   processador: { url: string; porta: ProcessadorPort };
@@ -135,7 +135,8 @@ export async function montarAmbiente(): Promise<Ambiente> {
         armazenamento: o.armazenamento ?? storagePorta,
         ...(o.agora ? { agora: o.agora } : {}),
         ...(o.buscaPorMinuto ? { buscaPorMinuto: o.buscaPorMinuto } : {}),
-        ...(o.modeloHtml ? { modeloHtml: o.modeloHtml } : {})
+        ...(o.modeloHtml ? { modeloHtml: o.modeloHtml } : {}),
+        ...(o.ia ? { ia: o.ia } : {})
       });
       bffs.push(srv);
       return { url: srv.url, log, srv };

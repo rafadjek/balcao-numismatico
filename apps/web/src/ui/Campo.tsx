@@ -9,13 +9,15 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'aria
   opcional?: boolean;
   /** Controle ao lado do campo (por exemplo, mostrar a senha). */
   acao?: ReactNode;
+  /** Marca curta sob o rótulo, por exemplo "Sugestão da IA, confira" (lida junto com o campo). */
+  marca?: string;
 }
 
-export function Campo({ rotulo, ajuda, erro, opcional = false, acao, className, ...resto }: Props) {
+export function Campo({ rotulo, ajuda, erro, opcional = false, acao, marca, className, ...resto }: Props) {
   const id = useId();
   const idAjuda = `${id}-ajuda`;
   const idErro = `${id}-erro`;
-  const descricao = [ajuda ? idAjuda : '', erro ? idErro : ''].filter(Boolean).join(' ') || undefined;
+  const descricao = [marca ? `${id}-marca` : '', ajuda ? idAjuda : '', erro ? idErro : ''].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className="campo">
@@ -23,6 +25,12 @@ export function Campo({ rotulo, ajuda, erro, opcional = false, acao, className, 
         {rotulo}
         {opcional && <span className="campo__opcional"> (opcional)</span>}
       </label>
+      {marca && (
+        <p className="marca-ia" id={`${id}-marca`}>
+          <Icone nome="info" tamanho={18} />
+          <span>{marca}</span>
+        </p>
+      )}
       <div className={acao ? 'campo__linha' : undefined}>
         <input
           {...resto}

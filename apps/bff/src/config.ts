@@ -39,7 +39,10 @@ const Esquema = z.object({
   EMAIL_CIFRA_CHAVES: z.string().max(2000).optional(),
   // Contato (L2B1c): chaves PRÓPRIAS, separadas das do e-mail. Cifra AES-256-GCM (base64 de 32 bytes) e HMAC do telefone.
   CONTATO_CHAVES: z.string().max(2000).optional(),
-  TELEFONE_HMAC_CHAVES: z.string().max(2000).optional()
+  TELEFONE_HMAC_CHAVES: z.string().max(2000).optional(),
+  // IA por foto (M2). Opcionais: ausentes ou fora do formato = IA indisponível (A51), sem derrubar o resto do site.
+  GOOGLE_GEMINI_API_KEY: z.unknown().optional(),
+  GEMINI_MODELOS: z.unknown().optional()
 });
 
 export interface Config {
@@ -56,6 +59,23 @@ export interface Config {
   contas?: { emailHmacChave: string; cifraAtual: number; cifra: Record<number, string> };
   /** Chaves do telefone; ausentes = rotas de contato respondem 503. */
   contato?: { cifraAtual: number; cifra: Record<number, string>; hmacAtual: number; hmac: Record<number, string> };
+  /** IA por foto (M2): chave do Gemini e modelos em ordem de tentativa. Ausente = rotas da IA respondem "indisponível". */
+  ia?: { chave: string; modelos: string[] };
+}
+
+/** Modelos padrão (prova de cota gratuita do M2-K): o seguinte é tentado em 404, 429 ou 5xx. */
+export const GEMINI_MODELOS_PADRAO = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+
+/** Chave e lista de modelos da IA; null se faltar ou estiver fora do formato (nunca lança nem devolve o motivo com o valor). */
+export function configIa(chave: unknown, modelos: unknown): { chave: string; modelos: string[] } | null {
+  if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(chave)) return null;
+  let lista = GEMINI_MODELOS_PADRAO;
+  if (modelos !== undefined && modelos !== '') {
+    if (typeof modelos !== 'string' || modelos.length > 500) return null;
+    lista = modelos.split(',').map((m) => m.trim()).filter(Boolean);
+    if (lista.length === 0 || lista.length > 5 || !lista.every((m) => /^[a-z0-9][a-z0-9.-]{1,80}$/.test(m))) return null;
+  }
+  return { chave, modelos: lista };
 }
 
 export type ResultadoConfig = { ok: true; config: Config } | { ok: false; motivo: string };
@@ -118,6 +138,8 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     }
     config.backup = { hmac: d.BACKUP_HMAC, nomesHmac: d.BACKUP_NOMES_HMAC };
   }
+  const ia = configIa(d.GOOGLE_GEMINI_API_KEY, d.GEMINI_MODELOS);
+  if (ia) config.ia = ia;
   return { ok: true, config };
 }
 

@@ -77,7 +77,7 @@ function anuncio(n: number, over: Json = {}): Json {
     pausas_abertas: [], decisao_recente: null, versao: 3, criado_em: iso(4), atualizado_em: iso(3), ...over,
   };
 }
-interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[]; origem?: string; repetidas?: string[] }
+interface CasoA { a: Json; enviado: string; dono: Json; historico?: Json[]; origem?: string; repetidas?: string[]; ia?: Json | null }
 const dono = (n: number, nova = false) => ({ id: U(50 + n), nome: `Vendedor ${n}`, uf: 'MG', conta_nova: nova });
 const HIST = [
   { em: iso(30), tipo: 'anuncio_aprovado', resumo: 'Anúncio #NUM-0990 aprovado (cédula 1 mil réis).' },
@@ -159,7 +159,7 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
       if (tipo === 'anuncios') {
         const x = plano.anuncios.find((y) => y.a.id === id);
         if (!x) return resp(naoAchou);
-        return json(200, { tipo, anuncio: x.a, origem: x.origem ?? 'web', dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }], fotos_em_outras_contas: x.repetidas ?? [] });
+        return json(200, { tipo, anuncio: x.a, origem: x.origem ?? 'web', dono: x.dono, historico: x.historico ?? [], historico_preco: [{ em: iso(4), preco_centavos: 6000 }, { em: iso(3), preco_centavos: 4500 }], fotos_em_outras_contas: x.repetidas ?? [], ia: x.ia ?? null });
       }
       if (tipo === 'denuncias') {
         const d = plano.denuncias.find((y) => y.id === id);
@@ -657,3 +657,44 @@ for (const [larg, alt] of [[768, 1024], [390, 844], [360, 740]] as const) {
     await p.context().close();
   });
 }
+
+/* ------------------------------------------------------------ M2: sugestões da IA na análise (A62) */
+test('M2: a análise mostra os campos que vieram da IA e quais o vendedor alterou; sem IA, a seção não aparece', async () => {
+  const dir = process.env.CAPTURAS_M2_DIR ?? 'D:/Temp/balcao-m2/capturas';
+  const ia = {
+    campos: [
+      { campo: 'tipo', sugerido: 'moeda', alterado: false },
+      { campo: 'titulo', sugerido: 'Moeda 500 réis 1908', alterado: true },
+      { campo: 'pais', sugerido: 'Brasil', alterado: false },
+      { campo: 'conservacao', sugerido: 'MBC', alterado: true },
+    ],
+    conferido_em: iso(0, 2),
+  };
+  for (const [w, h, tema] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']] as const) {
+    const plano = planoPadrao();
+    plano.anuncios[0] = { ...plano.anuncios[0]!, origem: 'ia', ia };
+    const s = await abrir(w, h, tema, plano);
+    await ir(s, '/moderacao');
+    await abrirCaso(s.page, /\(1\)/);
+    await expect(s.page.getByRole('heading', { name: 'Sugestões da IA' })).toBeVisible();
+    await expect(s.page.getByText('Assistente de IA')).toBeVisible();
+    const linhas = s.page.locator('table.mod-ia tbody tr');
+    await expect(linhas).toHaveCount(4);
+    await expect(linhas.nth(1)).toContainText('Título');
+    await expect(linhas.nth(1)).toContainText('Moeda 500 réis 1908');
+    await expect(linhas.nth(1)).toContainText('Alterado pelo vendedor');
+    await expect(linhas.nth(2)).toContainText('Mantido');
+    await expect(linhas.nth(3)).toContainText('Conservação (estimativa)');
+    await s.page.locator('table.mod-ia').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await s.page.evaluate(() => window.scrollBy(0, -120));
+    await s.page.screenshot({ path: `${dir}/moderacao-sugestoes-ia-${w}-${tema === 'light' ? 'claro' : 'escuro'}.png` });
+    if (w === 1280 && tema === 'light') expect(await axe(s.page)).toEqual([]);
+    await limpo(s.page);
+    if (w === 1280) {
+      await abrirCaso(s.page, /\(2\)/);
+      await expect(s.page.getByRole('heading', { level: 2, name: /\(2\)/ })).toBeVisible();
+      await expect(s.page.getByRole('heading', { name: 'Sugestões da IA' })).toHaveCount(0);
+    }
+    await s.page.context().close();
+  }
+});

@@ -5,18 +5,25 @@ interface Props extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'ar
   rotulo: string;
   ajuda?: string;
   erro?: string;
+  marca?: string;
   children: ReactNode;
 }
 
 /** Lista de escolha nativa (boa no celular), com o mesmo rótulo, ajuda e erro do Campo. */
-export function Selecao({ rotulo, ajuda, erro, children, ...resto }: Props) {
+export function Selecao({ rotulo, ajuda, erro, marca, children, ...resto }: Props) {
   const id = useId();
-  const descricao = [ajuda ? `${id}-ajuda` : '', erro ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined;
+  const descricao = [marca ? `${id}-marca` : '', ajuda ? `${id}-ajuda` : '', erro ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined;
   return (
     <div className="campo">
       <label className="campo__rotulo" htmlFor={id}>
         {rotulo}
       </label>
+      {marca && (
+        <p className="marca-ia" id={`${id}-marca`}>
+          <Icone nome="info" tamanho={18} />
+          <span>{marca}</span>
+        </p>
+      )}
       <select {...resto} id={id} className="campo__entrada campo__selecao" aria-invalid={erro ? true : undefined} aria-describedby={descricao}>
         {children}
       </select>

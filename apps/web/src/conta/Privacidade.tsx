@@ -8,6 +8,7 @@ import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, carregarApi, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useFocoApos, type Falha } from './comum';
 import { ModalReautenticar } from './Reautenticar';
+import { IA_CONSENTIMENTO_VERSAO } from '@balcao/shared/dominio';
 
 type Item = z.infer<typeof Consentimento>;
 type Tipo = Item['tipo'];
@@ -17,9 +18,18 @@ const TIPOS: { tipo: Tipo; titulo: string; descricao: string; pagina?: string }[
   { tipo: 'termos', titulo: 'Termos de uso', descricao: 'As regras para anunciar e negociar no Balcão.', pagina: '/termos' },
   { tipo: 'privacidade', titulo: 'Política de privacidade', descricao: 'Como guardamos e usamos os seus dados.', pagina: '/politica-de-privacidade' },
   { tipo: 'contato', titulo: 'Contato para compradores', descricao: 'Deixa o seu telefone ou e-mail de contato aparecer só para quem pedir contato em um anúncio seu.' },
+  {
+    tipo: 'ia',
+    titulo: 'Identificação por foto (IA)',
+    descricao: 'Envia só a foto escolhida, reduzida e sem dados do aparelho, ao Google Gemini, para sugerir os dados da peça ou palavras de busca. Nas cotas gratuitas, o Google pode usar e revisar o que recebe.',
+  },
 ];
+const AVISO_IA = 'Desligar vale para os próximos usos. O que já foi enviado ao Google não pode ser retirado por nós.';
 
-const versaoBr = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v);
+const versaoBr = (v: string) => {
+  const d = /^(?:ia-)?(\d{4}-\d{2}-\d{2})$/.exec(v)?.[1];
+  return d ? d.split('-').reverse().join('/') : v;
+};
 
 function atual(itens: Item[], tipo: Tipo): Item | undefined {
   let achado: Item | undefined;
@@ -58,7 +68,9 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
   const a = atual(itens, tipo);
   const ativo = a?.acao === 'aceitou';
   // Aceitou uma versão que não é mais a vigente (ex.: rascunho-1 depois da 2026-12-05).
-  const desatualizado = ativo && a && vigente !== undefined && a.versao !== vigente;
+  const ehIa = tipo === 'ia';
+  const desatualizado = !ehIa && ativo && a && vigente !== undefined && a.versao !== vigente;
+  const iaAntiga = ehIa && ativo && a && a.versao !== IA_CONSENTIMENTO_VERSAO;
 
   async function aceitarNova() {
     if (enviando || nova.enviando) return;   // um envio por vez nesta linha (aceitar a nova × revogar)
@@ -77,6 +89,8 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
     if (enviando || nova.enviando) return;
     setFalha(null);
     const r = await executar(async (api) => {
+      // IA (M2): só se desliga por aqui; ligar é no primeiro uso, junto do aviso completo.
+      if (ehIa) return api.chamar<{ itens: Item[] }>('POST /conta/consentimentos', { corpo: { tipo, versao: a?.versao ?? IA_CONSENTIMENTO_VERSAO, acao: 'revogou' }, idempotencyKey: crypto.randomUUID() });
       // A versão vem sempre do texto vigente (o consentimento de contato segue a Política de privacidade).
       const t = await api.chamar<{ versao: string }>('GET /textos/:tipo', { params: { tipo: tipo === 'contato' ? 'privacidade' : tipo } });
       if (!t.ok) return t;
@@ -98,8 +112,19 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
         <p>{descricao}</p>
         <p className={`consentimento__estado${ativo ? ' consentimento__estado--ativo' : ''}`}>
           <Icone nome={ativo ? 'certo' : 'errado'} tamanho={20} />
-          <span>{a ? `${ativo ? 'Aceito' : 'Revogado'} em ${dataBr(a.em)}, versão ${versaoBr(a.versao)}` : 'Ainda não aceito'}</span>
+          <span>
+            {ehIa
+              ? a
+                ? `${ativo ? 'Ligada' : 'Desligada'} em ${dataBr(a.em)}${ativo ? `, aviso de ${versaoBr(a.versao)}` : ''}`
+                : 'Desligada. Você decide no primeiro uso de “Identificar pela foto”.'
+              : a
+                ? `${ativo ? 'Aceito' : 'Revogado'} em ${dataBr(a.em)}, versão ${versaoBr(a.versao)}`
+                : 'Ainda não aceito'}
+          </span>
         </p>
+        {ehIa && <p className="consentimento__nota">{AVISO_IA}</p>}
+        {ehIa && !ativo && a && <p className="consentimento__nota">Para ligar de novo, use “Identificar pela foto” ao anunciar ou na busca: o aviso aparece antes.</p>}
+        {iaAntiga && <Aviso tom="aviso">O aviso da identificação por foto mudou. No próximo uso, ele aparece de novo para você aceitar.</Aviso>}
         {desatualizado && (
           <Aviso tom="aviso">
             Há uma versão nova, de {versaoBr(vigente)}.{' '}
@@ -120,9 +145,17 @@ function LinhaConsentimento({ tipo, titulo, descricao, pagina, vigente, itens, a
             Aceitar a versão nova<span className="so-leitor"> {tipo === 'termos' ? 'dos termos de uso' : 'da política de privacidade'}</span>
           </Botao>
         )}
-        <Botao variante="secundario" carregando={enviando} textoCarregando="Enviando…" onClick={trocar}>
-          {ativo ? `Revogar ${titulo.toLowerCase()}` : `Aceitar ${titulo.toLowerCase()}`}
-        </Botao>
+        {ehIa ? (
+          ativo && (
+            <Botao variante="secundario" carregando={enviando} textoCarregando="Desligando…" onClick={trocar}>
+              Desligar a identificação por foto
+            </Botao>
+          )
+        ) : (
+          <Botao variante="secundario" carregando={enviando} textoCarregando="Enviando…" onClick={trocar}>
+            {ativo ? `Revogar ${titulo.toLowerCase()}` : `Aceitar ${titulo.toLowerCase()}`}
+          </Botao>
+        )}
       </div>
     </li>
   );
@@ -332,7 +365,7 @@ export default function Privacidade() {
         </p>
         <ul className="consentimentos">
           {TIPOS.map((t) => (
-            <LinhaConsentimento key={t.tipo} {...t} vigente={t.tipo === 'contato' ? undefined : vigentes[t.tipo]} itens={itens} aoMudar={(n) => cons.definir({ itens: n })} />
+            <LinhaConsentimento key={t.tipo} {...t} vigente={t.tipo === 'termos' || t.tipo === 'privacidade' ? vigentes[t.tipo] : undefined} itens={itens} aoMudar={(n) => cons.definir({ itens: n })} />
           ))}
         </ul>
       </CartelaConta>
