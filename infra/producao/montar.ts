@@ -448,6 +448,9 @@ function exigirGitLimpo(): void {
 interface Segredos { [k: string]: string }
 function segredos(): Segredos {
   if (!existe('segredos.json')) {
+    // Produção já montada (chaves.json existe) e sem segredos.json = pasta copiada pela metade. Gerar chaves novas
+    // trocaria as do site e deixaria ilegíveis os e-mails e contatos já cifrados: recusa.
+    if (existe('chaves.json')) throw new Error('segredos.json ausente em uma produção já montada: copie a pasta inteira de D:/Backups/balcao/producao; nunca gere chaves novas aqui.');
     gravar('segredos.json', {
       LIMITE_HMAC_CHAVE: hex(32), TICK_HMAC: hex(32), MIDIA_HMAC_CHAVE: hex(32), PROCESSADOR_HMAC: hex(32), BACKUP_HMAC: hex(32), BACKUP_NOMES_HMAC: hex(32),
       EMAIL_HMAC_CHAVES: `1:${hex(32)}`, EMAIL_CIFRA_CHAVES: `1:${b64()}`, CONTATO_CHAVES: `1:${b64()}`, TELEFONE_HMAC_CHAVES: `1:${hex(32)}`
