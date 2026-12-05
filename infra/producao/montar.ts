@@ -381,6 +381,42 @@ const etapas: Record<string, () => Promise<void>> = {
     console.log('backup: papel com senha, chaves age, prazos e ambiente "backup" (só producao) com 6 segredos');
   },
 
+  /**
+   * Senha de disparo do backup diário (token fino do GitHub: só o repositório, Actions leitura e escrita), também para a
+   * renovação. Lê `disparo-token.txt`, instala no Worker agendador e grava a data de vencimento para os avisos do painel.
+   * Data: DISPARO_VENCE=AAAA-MM-DD; sem ela, 1 ano a partir de hoje (o token pode não vencer; a data vira lembrete de troca).
+   */
+  async disparo() {
+    const REPO = 'rafadjek/balcao-numismatico';
+    const token = fs.readFileSync(path.join(DIR, 'disparo-token.txt'), 'utf8').trim();
+    if (!/^github_pat_[A-Za-z0-9_]{20,280}$/.test(token)) throw new Error('disparo-token.txt não parece um token fino do GitHub (github_pat_...)');
+    const vence = process.env.DISPARO_VENCE ? new Date(`${process.env.DISPARO_VENCE}T12:00:00Z`) : new Date(Date.now() + 365 * 86_400_000);
+    if (Number.isNaN(vence.getTime()) || vence.getTime() < Date.now() + 31 * 86_400_000) throw new Error('DISPARO_VENCE inválida ou a menos de 31 dias');
+    const h = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'balcao-montar' };
+    const wf = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/backup.yml`, { headers: h });
+    await wf.arrayBuffer();
+    if (wf.status !== 200) throw new Error(`o token não enxerga o backup.yml (${wf.status})`);
+    const arqEnv = path.join('D:/Temp/balcao-producao', 'env-disparo.json');
+    fs.writeFileSync(arqEnv, JSON.stringify({ GITHUB_DISPATCH_TOKEN: token, GITHUB_REPO: REPO }));
+    try { sh('npx.cmd', ['wrangler', 'secret', 'bulk', arqEnv, '--name', 'balcao-agendador'], { cwd: path.join(RAIZ, 'apps', 'agendador') }); } finally { fs.rmSync(arqEnv, { force: true }); }
+    const m = clientePostgres();
+    await m.connect();
+    try {
+      const dono = (await m.query<{ d: string }>(`SELECT pg_get_userbyid(relowner) AS d FROM pg_class WHERE oid = 'balcao.operacao'::regclass`)).rows[0]?.d as string;
+      await m.query('BEGIN');
+      await m.query(`GRANT ${m.escapeIdentifier(dono)} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE`);
+      await m.query(`SET LOCAL ROLE ${m.escapeIdentifier(dono)}`);
+      await m.query('UPDATE balcao.operacao SET prazo_token_disparo = $1, alterada_em = clock_timestamp() WHERE id', [vence.toISOString()]);
+      await m.query('RESET ROLE');
+      await m.query(`REVOKE ${m.escapeIdentifier(dono)} FROM CURRENT_USER GRANTED BY CURRENT_USER`);
+      await m.query('COMMIT');
+    } finally {
+      await m.query('ROLLBACK').catch(() => {});
+      await m.end().catch(() => {});
+    }
+    console.log(`disparo: token instalado no agendador; aviso de troca marcado para ${vence.toISOString().slice(0, 10)}`);
+  },
+
   /** Conferência rápida do que está no ar. */
   async conferir() {
     const rotas = ['/', '/api/saude', '/buscar', '/api/anuncios', '/robots.txt', '/nao-existe-xyz'];
