@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { Id, Instante, VersaoTexto } from './base';
-import { Aceito, CampoIa, Canal, Conservacao, EstadoCanal, TipoPeca } from './esquemas';
+import { Aceito, CampoIa, Canal, EstadoCanal, SugestaoIaS, TipoPeca } from './esquemas';
 import { rota, type Rota } from './rota';
 
 const IdParam = z.strictObject({ id: Id });
@@ -16,21 +16,6 @@ const Lista = (max: number) => z.strictObject({ itens: z.array(Json).max(max) })
 const CorpoIa = z.strictObject({ foto_id: Id, consentimento_versao: VersaoTexto });
 const NaoSabe = z.array(z.string().min(1).max(120)).min(1).max(8);
 const Restantes = z.number().int().min(0).max(1000);
-/** Sugestão já filtrada (A56: lista branca de `@balcao/shared/dominio` filtrarSugestaoIa). Caixa [ymin,xmin,ymax,xmax] de 0 a 1000 (A61). */
-export const SugestaoIaS = z.strictObject({
-  tipo: TipoPeca.optional(),
-  titulo: z.string().min(1).max(120).optional(),
-  campos: z.strictObject({
-    pais: z.string().min(1).max(60).optional(), periodo: z.string().min(1).max(60).optional(), denominacao: z.string().min(1).max(80).optional(),
-    ano: z.number().int().min(1).max(2100).optional(), material: z.string().min(1).max(60).optional()
-  }),
-  conservacao: Conservacao.optional(),
-  pecas: z.array(z.strictObject({
-    n: z.number().int().min(1).max(20), descricao: z.string().min(1).max(120),
-    caixa: z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable()
-  })).max(20)
-});
-
 export const ROTAS_M2_M4: Rota[] = [
   rota({
     marco: 'M2', m: 'POST', p: '/ia/anuncio', papel: 'U', ativo: true, corpo: CorpoIa, erros: ['LIMITE_ATINGIDO', 'NAO_ENCONTRADO', 'CONSENTIMENTO_NECESSARIO'],

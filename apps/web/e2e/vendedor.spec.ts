@@ -113,6 +113,7 @@ function dimsJpeg(b: Buffer): { w: number; h: number } | null {
 const U = (n: number) => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const USUARIO = {
   visitante: false,
+  ia_disponivel: true,
   conta: { id: U(1), nome: 'Colecionador Sul', uf: 'RS', email: 'sul@exemplo.com.br', email_confirmado: true, estado: 'ativa' },
   suspensao: null,
   papeis: ['usuario'],
@@ -225,7 +226,7 @@ async function abrir(largura: number, altura: number, esquema: 'light' | 'dark',
 
     switch (chave) {
       case 'GET /sessao':
-        return json(200, plano.visitante ? { visitante: true } : USUARIO);
+        return json(200, plano.visitante ? { visitante: true, ia_disponivel: true } : USUARIO);
       case 'GET /tipos-peca':
         return json(200, CATALOGO);
       case 'GET /textos/:tipo':
@@ -1098,6 +1099,30 @@ test('M2 Anunciar: lote com pinos numerados, lista acessível, remover e usar a 
     await expect(p.getByText('A IA não reconheceu os dados da peça. Preencha à mão na etapa Peça.')).toBeVisible();
     await p.locator('.lote-ia').scrollIntoViewIfNeeded();
     await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-pinos-${w}-${tema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
+    // A61: ajustar o pino pelo teclado (setas; Enter conclui e o foco volta ao botão)
+    const svg = p.locator('svg.lote-ia__foto');
+    const pino1 = svg.locator('g.pino').first();
+    const antes = await pino1.getAttribute('transform');
+    await p.getByRole('button', { name: 'Ajustar a posição da peça 1' }).click();
+    await expect(p.getByRole('group', { name: 'Posição da peça 1 na foto' })).toBeFocused();
+    await expect(p.getByRole('status').filter({ hasText: 'Peça 1: toque na foto' })).toBeVisible();
+    await expect(pino1).toHaveClass(/pino--ativo/);
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Shift+ArrowDown');
+    expect(await pino1.getAttribute('transform')).not.toBe(antes);
+    await p.keyboard.press('Enter');
+    await expect(p.getByRole('button', { name: 'Ajustar a posição da peça 1' })).toBeFocused();
+    await expect(pino1).not.toHaveClass(/pino--ativo/);
+    // peça sem posição ganha pino tocando na foto
+    await p.getByRole('button', { name: 'Marcar na foto a posição da peça 4' }).click();
+    const q = await svg.boundingBox();
+    if (!q) throw new Error('foto do lote sem tamanho');
+    await p.mouse.click(q.x + q.width * 0.8, q.y + q.height * 0.8);
+    await expect(svg.locator('g.pino')).toHaveCount(4);
+    await expect(lista.nth(3)).not.toContainText('Sem posição marcada');
+    if (w === 390) await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-ajuste-${w}.png`, fullPage: true });
+    await p.getByRole('button', { name: 'Concluir a posição da peça 4' }).click();
+    await expect(p.getByRole('button', { name: 'Ajustar a posição da peça 4' })).toBeFocused();
     await p.getByRole('button', { name: 'Remover a peça 4' }).click();
     await expect(lista).toHaveCount(3);
     await p.getByRole('button', { name: 'Usar lista na descrição' }).click();
@@ -1138,6 +1163,26 @@ test('M2 Anunciar: o servidor recusa o envio sem conferência (422 conferencia_i
   expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')[0]?.body.campos).toEqual(['tipo', 'titulo', 'pais', 'material']);
   await limpo(p);
   await p.context().close();
+});
+
+test('M2 IA desligada (sem chave ou canal desligado): nem a câmera da busca nem o "Identificar pela foto" aparecem', async () => {
+  for (const visitante of [true, false]) {
+    const s = await abrir(390, 844, 'light', {
+      visitante,
+      custom: { 'GET /sessao': { status: 200, body: visitante ? { visitante: true, ia_disponivel: false } : { ...USUARIO, ia_disponivel: false } } },
+    });
+    await ir(s, '/');
+    await expect(s.page.getByRole('searchbox')).toBeVisible();
+    await expect(s.page.getByRole('link', { name: 'Buscar por foto' })).toHaveCount(0);
+    if (!visitante) {
+      await ir(s, '/anunciar');
+      await etapaFotos(s);
+      await expect(s.page.getByRole('button', { name: 'Identificar pela foto' })).toHaveCount(0);
+      expect(chamadas(s, 'POST /ia/anuncio')).toHaveLength(0);
+    }
+    await limpo(s.page);
+    await s.page.context().close();
+  }
 });
 
 test('M2 Busca por foto: visitante é levado a entrar; conta logada recebe palavras clicáveis, sem prometer peça igual (A60)', async () => {

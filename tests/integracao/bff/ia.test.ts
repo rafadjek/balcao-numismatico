@@ -268,4 +268,19 @@ describe('M2: IA por foto', () => {
     expect((await ia(x, fx)).json.erro?.codigo).toBe('CONTA_SUSPENSA');
     expect(req()).toBe(0);
   });
+
+  it('v10: a sessão diz se a IA pode ser oferecida (chave no servidor e, logado, canal ligado)', async () => {
+    const p = await pessoa('Sessao Ia Ficticia');
+    const sessao = async (bff: Bff, quem: Pessoa | null) => (await h('GET', '/api/sessao', quem, undefined, bff)).json as Record<string, unknown>;
+    expect(await sessao(semChave, null)).toEqual({ visitante: true, ia_disponivel: false });
+    expect(await sessao(A, null)).toEqual({ visitante: true, ia_disponivel: true });
+    await ligarIa();
+    expect((await sessao(A, p)).ia_disponivel).toBe(true);
+    expect((await sessao(semChave, p)).ia_disponivel).toBe(false);   // canal ligado, mas sem chave
+    await a.adm.query(`UPDATE balcao.canal SET ligado = false, estado = 'desligado' WHERE nome = 'ia'`);
+    expect((await sessao(A, p)).ia_disponivel).toBe(false);
+    await a.adm.query(`UPDATE balcao.canal SET ligado = true, estado = 'degradado', aberto_ate = now() + interval '10 minutes' WHERE nome = 'ia'`);
+    expect((await sessao(A, p)).ia_disponivel).toBe(false);          // circuito aberto
+    await ligarIa();
+  });
 });

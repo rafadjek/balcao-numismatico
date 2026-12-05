@@ -1,5 +1,5 @@
 {
- "contrato_versao": 9,
+ "contrato_versao": 10,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2011,7 +2011,31 @@
        "acao": "aceitou",
        "em": "2026-12-01T15:00:00Z"
       }
-     ]
+     ],
+     "ia": {
+      "usos": [
+       {
+        "dia": "2026-12-01",
+        "tipo": "anuncio",
+        "resultado": "ok",
+        "em": "2026-12-01T14:00:00Z"
+       }
+      ],
+      "sugestoes": [
+       {
+        "foto_id": "a0000000-0000-4000-8000-000000000009",
+        "sugestao": {
+         "tipo": "moeda",
+         "campos": {
+          "pais": "Brasil",
+          "ano": 1925
+         },
+         "pecas": []
+        },
+        "em": "2026-12-01T14:00:01Z"
+       }
+      ]
+     }
     }
    },
    "invalido": {
@@ -2354,8 +2378,16 @@
       "fotos_em_outras_contas": [],
       "ia": {
        "campos": [
-        { "campo": "denominacao", "sugerido": "1 Real", "alterado": false },
-        { "campo": "ano", "sugerido": "1994", "alterado": true }
+        {
+         "campo": "denominacao",
+         "sugerido": "1 Real",
+         "alterado": false
+        },
+        {
+         "campo": "ano",
+         "sugerido": "1994",
+         "alterado": true
+        }
        ],
        "conferido_em": "2026-12-01T14:00:00Z"
       }
@@ -2897,6 +2929,10 @@
      "operacao": {
       "restaurado": false,
       "cadastro_fechado": false
+     },
+     "ia": {
+      "chamadas_hoje": 12,
+      "teto_dia": 200
      }
     }
    },

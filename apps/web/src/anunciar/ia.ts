@@ -140,6 +140,20 @@ export function centroPino(caixa: PecaIa['caixa']): { x: number; y: number } | n
   return { x: (x0 + x1) / 2000, y: (y0 + y1) / 2000 };
 }
 
+/**
+ * A61: o vendedor ajusta o pino. Caixa nova com o centro em (x, y) (fração da imagem, 0 a 1), mantendo o tamanho da caixa antiga
+ * (sem caixa válida: 12% da foto) e sempre inteira dentro de 0 a 1000.
+ */
+export function moverCaixa(caixa: PecaIa['caixa'], x: number, y: number): [number, number, number, number] {
+  const valida = centroPino(caixa) && caixa ? caixa : null;
+  const meiaA = valida ? Math.max(1, Math.round((valida[2] - valida[0]) / 2)) : 60;
+  const meiaL = valida ? Math.max(1, Math.round((valida[3] - valida[1]) / 2)) : 60;
+  const limita = (v: number, meia: number) => Math.min(1000 - meia, Math.max(meia, Math.round((Number.isFinite(v) ? v : 0.5) * 1000)));
+  const cy = limita(y, meiaA);
+  const cx = limita(x, meiaL);
+  return [cy - meiaA, cx - meiaL, cy + meiaA, cx + meiaL];
+}
+
 /** Lista numerada do lote para a descrição, cortada para caber no limite junto do texto que já existe. */
 export function descricaoComLista(descricao: string, pecas: readonly { descricao: string }[]): string {
   const base = descricao.trimEnd();

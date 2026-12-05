@@ -119,7 +119,7 @@ export function criarApp(op: OpcoesApp) {
   });
 
   if (op.banco && op.auth) {
-    registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined), agora });
+    registrarRotasContas(app, { banco: op.banco, auth: op.auth, ipConfiavel: op.ipConfiavel, tempoMinimoMs: op.tempoMinimoMs ?? 300, log: op.log ?? (() => undefined), agora, iaFixa: Boolean(op.ia) });
   }
 
   if (op.banco) {

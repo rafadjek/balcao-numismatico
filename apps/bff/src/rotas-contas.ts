@@ -33,6 +33,8 @@ export interface DepsContas {
   /** Eventos sem dado pessoal (nunca corpo, cookie, e-mail ou token). */
   log: (e: Record<string, unknown>) => void;
   agora?: () => number;
+  /** M2: porta da IA injetada (testes). Com ela ou com a chave do Gemini na configuração, a IA pode ser oferecida. */
+  iaFixa?: boolean;
 }
 
 const MSG_CREDENCIAL = 'E-mail ou senha incorretos.';
@@ -109,6 +111,7 @@ function erroDe(r: RespostaRpc): ErroApi {
 }
 
 export function registrarRotasContas(app: App, d: DepsContas): void {
+  const temChaveIa = (c: Contexto): boolean => Boolean(d.iaFixa || c.get('config').ia);
   const rpc = async (fn: FuncaoRpc, hash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown> = {}): Promise<RespostaRpc> => {
     try {
       return await d.banco.chamar(fn, hash, ctx, dados);
@@ -174,7 +177,9 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const suspensao = suspensaoDe(v);
     return Sessao.parse({
       visitante: false, conta, suspensao, papeis: ['usuario', ...papeis], escopo: 'completo',
-      csrf: await csrfDe(token), reautenticado_ate: (v.reautenticado_ate as string | null) ?? null
+      csrf: await csrfDe(token), reautenticado_ate: (v.reautenticado_ate as string | null) ?? null,
+      // M2: só oferece a IA com a chave no servidor e o canal ligado no banco
+      ia_disponivel: temChaveIa(c) && v.ia_ligada === true
     });
   }
 
@@ -211,10 +216,12 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
   // ---------------------------------------------------------------- GET /sessao
   app.get('/api/sessao', async (c) => {
     const token = lerCookie(c);
-    if (!token) return c.json(Sessao.parse({ visitante: true }));
+    // M2: para o visitante, só a chave decide (sem ir ao banco); depois de entrar vale também o canal
+    const visitante = Sessao.parse({ visitante: true, ia_disponivel: temChaveIa(c) });
+    if (!token) return c.json(visitante);
     const hash = await sha256Hex(bytes(token));
     const r = await rpc('sessao_conta', hash, await ctxDe(c), {});
-    if (r.status === 401) return c.json(Sessao.parse({ visitante: true })); // inclusive sessão restrita (cadastro ou recuperação)
+    if (r.status === 401) return c.json(visitante); // inclusive sessão restrita (cadastro ou recuperação)
     exigirOk(r, 200);
     return c.json(await sessaoCompleta(c, r.corpo, token));
   });
@@ -583,7 +590,9 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
       fotos: await Promise.all((a.fotos as Array<Record<string, unknown>>).map(async (f) => ({ ...f, url_privada: (await montarLink(chave, f.id as string, '1600', 'd', agora, s.hash)).url })))
     })));
     const arquivo = Exportacao.safeParse({
-      gerada_em: r.corpo.gerada_em, perfil, anuncios, interesses: dados.interesses, avaliacoes: dados.avaliacoes, consentimentos: dados.consentimentos
+      gerada_em: r.corpo.gerada_em, perfil, anuncios, interesses: dados.interesses, avaliacoes: dados.avaliacoes, consentimentos: dados.consentimentos,
+      // exportação gerada antes da 0242 (vale 24 h) não tem o bloco: nada da IA guardado nela
+      ia: dados.ia ?? { usos: [], sugestoes: [] }
     });
     if (!arquivo.success) {
       d.log({ evento: 'exportacao_fora_do_contrato' });

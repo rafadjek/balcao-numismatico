@@ -5,6 +5,7 @@ import {
   aplicarSugestao,
   camposParaConferencia,
   centroPino,
+  moverCaixa,
   consentimentoIaVigente,
   descricaoComLista,
   DESCRICAO_MAX,
@@ -105,6 +106,12 @@ describe('painel e lote (A57, A61)', () => {
     expect(centroPino(null)).toBeNull();
     expect(centroPino([500, 0, 400, 100])).toBeNull();
     expect(centroPino([0, 0, 1200, 100])).toBeNull();
+    // A61: ajustar mantém o tamanho, centra no ponto e nunca sai da imagem
+    expect(moverCaixa([100, 200, 300, 600], 0.5, 0.5)).toEqual([400, 300, 600, 700]);
+    expect(centroPino(moverCaixa([100, 200, 300, 600], 0.5, 0.5))).toEqual({ x: 0.5, y: 0.5 });
+    expect(moverCaixa([100, 200, 300, 600], 0, 1)).toEqual([800, 0, 1000, 400]);
+    expect(moverCaixa(null, 0.25, 0.75)).toEqual([690, 190, 810, 310]);
+    expect(moverCaixa(null, Number.NaN, 2)).toEqual([880, 440, 1000, 560]);
   });
   it('lista numerada no fim da descrição, sem passar de 2.000 caracteres', () => {
     expect(descricaoComLista('Lote de moedas.', [{ descricao: '1 Real' }, { descricao: '50 centavos' }])).toBe('Lote de moedas.\n\nPeças na foto:\n1. 1 Real\n2. 50 centavos');

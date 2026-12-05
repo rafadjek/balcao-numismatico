@@ -401,3 +401,32 @@
   color: var(--aviso-texto);
   font-weight: 600;
 }
+
+/* A61: ajuste da posição do pino (tocar na foto ou setas) */
+.lote-ia__quadro {
+  max-width: 30rem;
+  border-radius: var(--raio);
+}
+.lote-ia__quadro--ajuste {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.lote-ia__quadro:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.pino--ativo .pino__disco {
+  fill: #b45309;
+}
+.lote-ia__dica {
+  padding: var(--e-2) var(--e-3);
+  border-left: 3px solid #b45309;
+  background: var(--superficie-2);
+  font-size: 0.9375rem;
+}
+.lote-ia__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--e-1) var(--e-3);
+}

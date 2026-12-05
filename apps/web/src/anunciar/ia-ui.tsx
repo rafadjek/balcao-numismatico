@@ -1,11 +1,11 @@
 /** Peças de tela da IA por foto (M2), usadas no Anunciar e na busca: consentimento, espera, "O que a IA não sabe" e pinos de lote. */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { IA_CONSENTIMENTO_VERSAO, IA_MSG_LIMITE, IA_TEXTO_CONSENTIMENTO, type PecaIa } from '@balcao/shared/dominio';
 import { Botao } from '../ui/Botao';
 import { Aviso } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
 import { carregarApi } from '../conta/comum';
-import { centroPino, consentimentoIaVigente, falhaIa, type FalhaIa } from './ia';
+import { centroPino, consentimentoIaVigente, falhaIa, moverCaixa, type FalhaIa } from './ia';
 
 type Indisponivel = { disponivel: false; motivo: string };
 type Comum = { disponivel: true; rotulo: string; nao_sabe: string[]; usos_restantes: number };
@@ -186,32 +186,95 @@ function useDimensoes(src: string | undefined) {
   return d;
 }
 
-/** Lote (A61): foto com pinos numerados e a lista equivalente, acessível. A pessoa remove o que não for peça. */
-export function PinosLote({ src, pecas, aoRemover, aoUsarLista, usada }: { src?: string; pecas: PecaIa[]; aoRemover: (n: number) => void; aoUsarLista: () => void; usada: boolean }) {
+/** Lote (A61): foto com pinos numerados e a lista equivalente, acessível. A pessoa ajusta a posição ou remove o que não for peça. */
+export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }: {
+  src?: string; pecas: PecaIa[]; aoRemover: (n: number) => void; aoMover: (n: number, caixa: [number, number, number, number]) => void; aoUsarLista: () => void; usada: boolean;
+}) {
   const d = useDimensoes(src);
   const id = useId();
+  const [movendo, setMovendo] = useState<number | null>(null);
+  const quadro = useRef<HTMLDivElement>(null);
+  const botoes = useRef(new Map<number, HTMLButtonElement>());
   const semPosicao = pecas.filter((p) => !centroPino(p.caixa)).length;
   const r = d ? Math.max(d.w, d.h) * 0.032 : 0;
+  const indice = movendo === null ? -1 : pecas.findIndex((p) => p.n === movendo);
+  const alvo = indice >= 0 ? pecas[indice] : undefined;
+  useEffect(() => {
+    if (movendo !== null) quadro.current?.focus();
+  }, [movendo]);
+  useEffect(() => {
+    if (movendo !== null && !alvo) setMovendo(null);   // a peça em ajuste foi removida
+  }, [movendo, alvo]);
+  const concluir = () => {
+    const n = movendo;
+    setMovendo(null);
+    if (n !== null) requestAnimationFrame(() => botoes.current.get(n)?.focus());
+  };
+  const levarPara = (x: number, y: number) => {
+    if (alvo) aoMover(alvo.n, moverCaixa(alvo.caixa, x, y));
+  };
+  const aoClicar = (e: MouseEvent<HTMLDivElement>) => {
+    if (!alvo) return;
+    const svg = quadro.current?.querySelector('svg');
+    if (!svg) return;
+    const q = svg.getBoundingClientRect();
+    if (q.width <= 0 || q.height <= 0) return;
+    levarPara((e.clientX - q.left) / q.width, (e.clientY - q.top) / q.height);
+  };
+  const aoTecla = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!alvo) return;
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault();
+      concluir();
+      return;
+    }
+    const passo = e.shiftKey ? 0.1 : 0.02;
+    const dx = e.key === 'ArrowLeft' ? -passo : e.key === 'ArrowRight' ? passo : 0;
+    const dy = e.key === 'ArrowUp' ? -passo : e.key === 'ArrowDown' ? passo : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    const c = centroPino(alvo.caixa) ?? { x: 0.5, y: 0.5 };
+    levarPara(c.x + dx, c.y + dy);
+  };
   return (
     <section className="lote-ia" aria-labelledby={`${id}-t`}>
       <h4 id={`${id}-t`}>Peças encontradas na foto ({pecas.length})</h4>
-      <p className="campo__ajuda">Os números na foto são os mesmos da lista. Remova o que não for peça do lote.</p>
+      <p className="campo__ajuda">Os números na foto são os mesmos da lista. Ajuste a posição de um número ou remova o que não for peça do lote.</p>
+      {alvo && (
+        <p className="lote-ia__dica" id={`${id}-dica`} role="status">
+          Peça {indice + 1}: toque na foto onde ela está ou use as setas (com Shift, passo maior). Enter ou “Concluir” termina.
+        </p>
+      )}
       {src && d && (
-        <svg className="lote-ia__foto" viewBox={`0 0 ${d.w} ${d.h}`} role="img" aria-label={`Foto do lote com ${pecas.length - semPosicao} pinos numerados. A lista abaixo traz as mesmas peças.`}>
-          <image href={src} width={d.w} height={d.h} />
-          {pecas.map((p, i) => {
-            const c = centroPino(p.caixa);
-            if (!c) return null;
-            return (
-              <g key={p.n} className="pino" transform={`translate(${c.x * d.w} ${c.y * d.h})`}>
-                <circle r={r} className="pino__disco" strokeWidth={r * 0.18} />
-                <text className="pino__numero" textAnchor="middle" dominantBaseline="central" fontSize={r * 1.05}>
-                  {i + 1}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+        <div
+          ref={quadro}
+          className={`lote-ia__quadro${alvo ? ' lote-ia__quadro--ajuste' : ''}`}
+          tabIndex={alvo ? 0 : undefined}
+          aria-label={alvo ? `Posição da peça ${indice + 1} na foto` : undefined}
+          aria-describedby={alvo ? `${id}-dica` : undefined}
+          role={alvo ? 'group' : undefined}
+          onClick={aoClicar}
+          onKeyDown={aoTecla}
+        >
+          <svg className="lote-ia__foto" viewBox={`0 0 ${d.w} ${d.h}`} role="img" aria-label={`Foto do lote com ${pecas.length - semPosicao} pinos numerados. A lista abaixo traz as mesmas peças.`}>
+            <image href={src} width={d.w} height={d.h} />
+            {pecas.map((p, i) => {
+              const c = centroPino(p.caixa);
+              if (!c) return null;
+              // o disco inteiro fica dentro da foto, mesmo com a peça encostada na borda
+              const x = Math.min(d.w - r, Math.max(r, c.x * d.w));
+              const y = Math.min(d.h - r, Math.max(r, c.y * d.h));
+              return (
+                <g key={p.n} className={`pino${p.n === movendo ? ' pino--ativo' : ''}`} transform={`translate(${x} ${y})`}>
+                  <circle r={r} className="pino__disco" strokeWidth={r * 0.18} />
+                  <text className="pino__numero" textAnchor="middle" dominantBaseline="central" fontSize={r * 1.05}>
+                    {i + 1}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
       )}
       {pecas.length === 0 ? (
         <p className="campo__ajuda">Você removeu todas as peças da lista.</p>
@@ -227,9 +290,26 @@ export function PinosLote({ src, pecas, aoRemover, aoUsarLista, usada }: { src?:
                 {p.descricao}
                 {!centroPino(p.caixa) && <span className="lote-ia__sem"> Sem posição marcada: vale a foto inteira.</span>}
               </span>
-              <button type="button" className="botao-texto" onClick={() => aoRemover(p.n)}>
-                Remover<span className="so-leitor"> a peça {i + 1}</span>
-              </button>
+              <span className="lote-ia__botoes">
+                {src && d && (
+                  <button
+                    type="button"
+                    className="botao-texto"
+                    aria-pressed={p.n === movendo}
+                    ref={(b) => {
+                      if (b) botoes.current.set(p.n, b);
+                      else botoes.current.delete(p.n);
+                    }}
+                    onClick={() => (p.n === movendo ? concluir() : setMovendo(p.n))}
+                  >
+                    {p.n === movendo ? 'Concluir' : centroPino(p.caixa) ? 'Ajustar' : 'Marcar na foto'}
+                    <span className="so-leitor"> a posição da peça {i + 1}</span>
+                  </button>
+                )}
+                <button type="button" className="botao-texto" onClick={() => aoRemover(p.n)}>
+                  Remover<span className="so-leitor"> a peça {i + 1}</span>
+                </button>
+              </span>
             </li>
           ))}
         </ol>

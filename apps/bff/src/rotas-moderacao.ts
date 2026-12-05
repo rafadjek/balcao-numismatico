@@ -74,6 +74,11 @@ export function estadoCanal(k: { ligado?: unknown; estado?: unknown; ultima_chec
   return 'degradado';
 }
 const percentual = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null);
+/** Inteiro >= 0 de um objeto do banco (ausente ou inválido = 0). */
+const inteiro = (o: unknown, k: string): number => {
+  const v = o && typeof o === 'object' ? (o as Obj)[k] : undefined;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
+};
 const dataBr = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** Título e texto do aviso. Só entram valores conhecidos (motivo da lista, data ISO): nada livre do banco chega à tela. */
@@ -305,7 +310,8 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
         const alerta = typeof p?.alerta === 'string' && ['ok', '30', '14', '7', '1', 'vencido', 'sem_dado'].includes(p.alerta) ? p.alerta : 'sem_dado';
         return { nome, alerta, vence_em: alerta !== 'sem_dado' && typeof p?.vence_em === 'string' ? p.vence_em : null };
       }),
-      operacao: { restaurado: r.restaurado === true, cadastro_fechado: r.cadastro_fechado === true }
+      operacao: { restaurado: r.restaurado === true, cadastro_fechado: r.cadastro_fechado === true },
+      ia: { chamadas_hoje: inteiro(r.ia, 'chamadas_hoje'), teto_dia: inteiro(r.ia, 'teto_dia') }
     }));
   });
   app.patch('/api/admin/canais/:nome', async (c) => {

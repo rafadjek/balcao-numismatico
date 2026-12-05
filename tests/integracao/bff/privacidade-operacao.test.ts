@@ -72,6 +72,10 @@ describe('exportação (A35)', () => {
     await reaut(exp);
     const tel = await h(A, 'PUT', '/api/conta/contato', exp, { tipo: 'telefone', telefone: TEL, consentimento_versao: '2026-12-05' });
     expect(tel.status, tel.texto).toBe(200);
+    // M2 (0242): consentimento da IA, um uso e uma sugestão guardada entram no arquivo; os de outra pessoa não
+    await a.adm.query(`INSERT INTO balcao.consentimento (conta_id, tipo, versao, acao) VALUES ($1, 'ia', '2026-12-05', 'aceitou')`, [exp.id]);
+    await a.adm.query(`INSERT INTO balcao.uso_ia (conta_id, dia, tipo, estado, foto_id, concluido_em) VALUES ($1, current_date, 'anuncio', 'ok', $2, now()), ($3, current_date, 'busca', 'falhou', NULL, now())`, [exp.id, f1, outro.id]);
+    await a.adm.query(`INSERT INTO balcao.sugestao_ia (conta_id, foto_id, sugestao) VALUES ($1, $2, '{"tipo":"moeda","campos":{"pais":"Brasil"},"pecas":[]}')`, [exp.id, f1]);
     expect((await h(A, 'POST', '/api/conta/exportacoes', exp, undefined, { csrf: false })).json.erro?.codigo).toBe('CSRF_INVALIDO');
     expect((await h(A, 'POST', '/api/conta/exportacoes', null)).status).toBe(401);
     const g = await h(A, 'POST', '/api/conta/exportacoes', exp);
@@ -97,6 +101,9 @@ describe('exportação (A35)', () => {
     expect(JSON.stringify([...A.log, ...B.log])).not.toContain(token);
     expect(B.log.some((e) => e.rota === '/api/conta/exportacoes/:token')).toBe(true);
     expect(d.consentimentos.length).toBeGreaterThan(0);
+    expect(d.consentimentos.some((k) => k.tipo === 'ia' && k.acao === 'aceitou')).toBe(true);
+    expect(d.ia.usos).toEqual([expect.objectContaining({ tipo: 'anuncio', resultado: 'ok' })]);
+    expect(d.ia.sugestoes).toEqual([expect.objectContaining({ foto_id: f1, sugestao: { tipo: 'moeda', campos: { pais: 'Brasil' }, pecas: [] } })]);
     // o arquivo guardado no banco não tem e-mail (nem cifrado)
     const blob = JSON.stringify((await a.q(`SELECT dados FROM balcao.exportacao WHERE conta_id = $1`, [exp.id]))[0]);
     expect(blob).not.toContain(exp.email);
@@ -219,6 +226,8 @@ describe('saúde e canais do admin (A46/A47)', () => {
       { nome: 'whatsapp', estado: 'aguardando_credencial', versao: 1, ultima_checagem: null, erro_codigo: 'AGUARDANDO_CREDENCIAL' }
     ]);
     expect(v.uso).toEqual({ banco_percentual: 85, arquivos_percentual: null });
+    expect(v.ia.teto_dia).toBeGreaterThan(0);   // M2 (0242): chamadas à IA hoje contra o teto global
+    expect(v.ia.chamadas_hoje).toBeGreaterThanOrEqual(0);
     expect(v.ultimo_backup).toEqual({ estado: 'sem_dado', em: null });
     // ligar exige reautenticação (o banco confere)
     expect((await h(A, 'PATCH', '/api/admin/canais/ia', admin, { ligado: true, versao: 1 })).json.erro?.codigo).toBe('REAUTENTICACAO_NECESSARIA');

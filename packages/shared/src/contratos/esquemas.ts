@@ -94,9 +94,11 @@ export const ContaResumo = z.strictObject({
 export const PapelConta = z.enum(['usuario', 'moderador', 'admin']);
 export const Escopo = z.enum(['completo', 'cadastro', 'recuperacao']);
 export const Sessao = z.discriminatedUnion('visitante', [
-  z.strictObject({ visitante: z.literal(true) }),
+  /** v10 (M2): `ia_disponivel` = a IA por foto pode ser oferecida (chave no servidor e, logado, canal ligado). Ausente = não. */
+  z.strictObject({ visitante: z.literal(true), ia_disponivel: z.boolean().optional() }),
   z.strictObject({
     visitante: z.literal(false),
+    ia_disponivel: z.boolean().optional(),
     conta: ContaResumo,
     suspensao: Suspensao.nullable(),
     papeis: z.array(PapelConta).min(1).max(3),
@@ -207,6 +209,20 @@ export const Notificacao = z.strictObject({
 });
 export const ListaNotificacoes = pagina(Notificacao);
 export const Exclusao = z.strictObject({ executar_em: Instante });
+/** Sugestão já filtrada (A56: lista branca de `@balcao/shared/dominio` filtrarSugestaoIa). Caixa [ymin,xmin,ymax,xmax] de 0 a 1000 (A61). */
+export const SugestaoIaS = z.strictObject({
+  tipo: TipoPeca.optional(),
+  titulo: z.string().min(1).max(120).optional(),
+  campos: z.strictObject({
+    pais: z.string().min(1).max(60).optional(), periodo: z.string().min(1).max(60).optional(), denominacao: z.string().min(1).max(80).optional(),
+    ano: z.number().int().min(1).max(2100).optional(), material: z.string().min(1).max(60).optional()
+  }),
+  conservacao: Conservacao.optional(),
+  pecas: z.array(z.strictObject({
+    n: z.number().int().min(1).max(20), descricao: z.string().min(1).max(120),
+    caixa: z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable()
+  })).max(20)
+});
 export const LinkExportacao = z.strictObject({ link: z.string().regex(/^\/api\/conta\/exportacoes\//).max(300), expira_em: Instante });
 export const Exportacao = z.strictObject({
   gerada_em: Instante,
@@ -214,7 +230,14 @@ export const Exportacao = z.strictObject({
   anuncios: z.array(AnuncioDono),
   interesses: z.array(z.strictObject({ anuncio_codigo: CodigoAnuncio, desde: Instante })),
   avaliacoes: z.array(Avaliacao),
-  consentimentos: z.array(Consentimento)
+  consentimentos: z.array(Consentimento),
+  /** v10 (M2): o que a IA guardou da pessoa (30 dias). A foto enviada nunca é guardada. Sugestão = a já filtrada pela lista branca. */
+  ia: z.strictObject({
+    usos: z.array(z.strictObject({
+      dia: Dia, tipo: z.enum(['anuncio', 'busca']), resultado: z.enum(['reservado', 'ok', 'falhou', 'nao_enviado']), em: Instante
+    })).max(5000),
+    sugestoes: z.array(z.strictObject({ foto_id: Id, sugestao: SugestaoIaS, em: Instante })).max(2000)
+  })
 });
 
 /* ---------- Moderação ---------- */
@@ -300,7 +323,9 @@ export const SaudeAdmin = z.strictObject({
     alerta: z.enum(['ok', '30', '14', '7', '1', 'vencido', 'sem_dado']),
     vence_em: Instante.nullable()
   })).max(5),
-  operacao: z.strictObject({ restaurado: z.boolean(), cadastro_fechado: z.boolean() })
+  operacao: z.strictObject({ restaurado: z.boolean(), cadastro_fechado: z.boolean() }),
+  /** v10 (M2): chamadas à IA hoje (dia de Brasília; ok, falha e reserva aberta, como o teto global) contra o teto do dia. */
+  ia: z.strictObject({ chamadas_hoje: z.number().int().min(0), teto_dia: z.number().int().min(0) })
 });
 export const PapelAdmin = z.enum(['moderador', 'admin']);
 export const PapelConcedido = z.strictObject({ conta_id: Id, papel: PapelAdmin, concedido: z.boolean(), concedido_em: Instante.nullable() });

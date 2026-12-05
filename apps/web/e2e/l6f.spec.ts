@@ -74,7 +74,7 @@ interface Sessao {
   plano: Plano;
 }
 const saudePadrao = (): Json => ({ canais: CANAIS_PADRAO, uso: { banco_percentual: 50, arquivos_percentual: 85 }, ultimo_backup: { estado: 'ok', em: iso(0, 5) },
-  prazos: [{ nome: 'oauth_drive', alerta: 'ok', vence_em: iso(-90, 0) }, { nome: 'disparo', alerta: 'ok', vence_em: iso(-120, 0) }], operacao: { restaurado: false, cadastro_fechado: false } });
+  prazos: [{ nome: 'oauth_drive', alerta: 'ok', vence_em: iso(-90, 0) }, { nome: 'disparo', alerta: 'ok', vence_em: iso(-120, 0) }], operacao: { restaurado: false, cadastro_fechado: false }, ia: { chamadas_hoje: 12, teto_dia: 200 } });
 
 async function abrir(largura: number, altura: number, esquema: 'light' | 'dark', parcial: Partial<Plano> = {}): Promise<Sessao> {
   const plano: Plano = { papeis: ['usuario'], estadoConta: 'ativa', exportacao: 'ok', cancelar: 'ok', saude: saudePadrao(), papelAtual: false, ...parcial };
@@ -402,6 +402,24 @@ test('cotas: 50% ok, 85% aviso, 97% bloqueio e sem dado, sempre com texto', asyn
   await expect(v.page.getByText('Sem dado', { exact: true })).toHaveCount(3); // 2 cotas + cópia completa
   await expect(v.page.getByText(/Nenhum backup registrado ainda/)).toBeVisible();
   await fim(v);
+});
+
+test('contador da IA por foto: dentro, perto e no teto do dia, sempre com texto', async () => {
+  const casos: [number, number, RegExp, RegExp][] = [
+    [12, 200, /12 de 200 hoje/, /Dentro do teto do dia/],
+    [170, 200, /170 de 200 hoje/, /Perto do teto do dia/],
+    [200, 200, /200 de 200 hoje/, /Teto do dia atingido/],
+    [0, 0, /0 de 0 hoje/, /Teto do dia atingido/]
+  ];
+  for (const [chamadas, teto, numero, texto] of casos) {
+    const s = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), ia: { chamadas_hoje: chamadas, teto_dia: teto } } });
+    await ir(s, '/admin');
+    const ia = s.page.locator('.adm-cota').filter({ hasText: 'IA por foto' });
+    await expect(ia).toContainText(numero);
+    await expect(ia).toContainText(texto);
+    await expect(ia.getByRole('meter')).toHaveAttribute('aria-label', /IA por foto: \d+ de \d+ hoje/);
+    await fim(s);
+  }
 });
 
 test('backup: 26 h sem cópia, prazos 30/14/1/sem data, restaurado e cadastro fechado, sempre com texto', async () => {

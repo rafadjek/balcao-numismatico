@@ -8,12 +8,13 @@ import { FaixaSuspensa } from '../conta/comum';
 
 /** Sessão para a casca: carrega o cliente da API depois da primeira tela e acompanha entradas e saídas. Sem resposta, vale como visitante. */
 type SessaoCasca = Extract<DadosSessao, { visitante: false }> | null;
-function useSessaoCasca(): SessaoCasca {
-  const [s, setS] = useState<SessaoCasca>(null);
+/** `ia`: a busca por foto só aparece quando o servidor diz que a IA está disponível (M2). */
+function useSessaoCasca(): { sessao: SessaoCasca; ia: boolean } {
+  const [s, setS] = useState<{ sessao: SessaoCasca; ia: boolean }>({ sessao: null, ia: false });
   useEffect(() => {
     let vivo = true;
     let sair = () => {};
-    const aplicar = (d: DadosSessao | null) => vivo && setS(d && !d.visitante ? d : null);
+    const aplicar = (d: DadosSessao | null) => vivo && setS({ sessao: d && !d.visitante ? d : null, ia: d?.ia_disponivel === true });
     import('../api/cliente')
       .then(async (api) => {
         if (!vivo) return;
@@ -63,7 +64,7 @@ function atual(href: string, caminho: string): 'page' | undefined {
 }
 
 /** Campo de busca da faixa azul. Na página inicial a busca troca só a URL (sem recarregar) e mantém os filtros; fora dela é um GET comum. */
-function FormBusca({ interceptar }: { interceptar: boolean }) {
+function FormBusca({ interceptar, ia }: { interceptar: boolean; ia: boolean }) {
   const consulta = useConsulta();
   const atual = new URLSearchParams(consulta).get('q') ?? '';
   const [texto, setTexto] = useState(atual);
@@ -105,9 +106,11 @@ function FormBusca({ interceptar }: { interceptar: boolean }) {
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
-      <Link id="busca-foto-abrir" href={linkFoto} className="busca__foto" aria-label="Buscar por foto" title="Buscar por foto">
-        <Icone nome="camera" />
-      </Link>
+      {ia && (
+        <Link id="busca-foto-abrir" href={linkFoto} className="busca__foto" aria-label="Buscar por foto" title="Buscar por foto">
+          <Icone nome="camera" />
+        </Link>
+      )}
       <button type="submit" className="busca__botao" aria-label="Buscar">
         <Icone nome="busca" />
       </button>
@@ -115,7 +118,7 @@ function FormBusca({ interceptar }: { interceptar: boolean }) {
   );
 }
 
-export function Cabecalho({ caminho, faixaBusca = false, sessao = null }: { caminho: string; faixaBusca?: boolean; sessao?: SessaoCasca }) {
+export function Cabecalho({ caminho, faixaBusca = false, sessao = null, ia = false }: { caminho: string; faixaBusca?: boolean; sessao?: SessaoCasca; ia?: boolean }) {
   return (
     <header>
       <div className="cabecalho">
@@ -157,7 +160,7 @@ export function Cabecalho({ caminho, faixaBusca = false, sessao = null }: { cami
       {faixaBusca && (
         <div className="faixa-busca">
           <div className="pagina">
-            <FormBusca interceptar={caminho === '/'} />
+            <FormBusca interceptar={caminho === '/'} ia={ia} />
             <p className="faixa-busca__apoio">Compre e venda entre colecionadores. A negociação é direta.</p>
           </div>
         </div>
@@ -206,13 +209,13 @@ interface PropsCasca {
 }
 
 export function Casca({ caminho, faixaBusca, children }: PropsCasca) {
-  const sessao = useSessaoCasca();
+  const { sessao, ia } = useSessaoCasca();
   return (
     <div className="app">
       <a className="pular" href="#conteudo">
         Pular para o conteúdo
       </a>
-      <Cabecalho caminho={caminho} faixaBusca={faixaBusca} sessao={sessao} />
+      <Cabecalho caminho={caminho} faixaBusca={faixaBusca} sessao={sessao} ia={ia} />
       <main id="conteudo" className="app__conteudo" tabIndex={-1}>
         <div className="pagina">
           {sessao?.suspensao && !['/anunciar', '/conta'].includes(caminho) && (

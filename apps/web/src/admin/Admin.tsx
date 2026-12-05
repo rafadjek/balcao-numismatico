@@ -165,6 +165,31 @@ function Cota({ rotulo, pct }: { rotulo: string; pct: number | null }) {
   );
 }
 
+/** Chamadas à IA por foto hoje contra o teto global do dia (zera à meia-noite de Brasília). */
+function CotaIa({ ia }: { ia: Saude['ia'] }) {
+  const pct = ia.teto_dia > 0 ? Math.min(100, (ia.chamadas_hoje / ia.teto_dia) * 100) : 100;
+  const nivel: NivelCota = ia.chamadas_hoje >= ia.teto_dia ? 'bloqueio' : nivelDaCota(pct);
+  const texto =
+    nivel === 'bloqueio' ? 'Teto do dia atingido. A IA responde “indisponível” e volta à meia-noite.'
+      : nivel === 'aviso' ? 'Perto do teto do dia. Ao chegar nele, a IA para até a meia-noite.'
+        : 'Dentro do teto do dia.';
+  const icone: NomeIcone = nivel === 'bloqueio' ? 'errado' : nivel === 'aviso' ? 'alerta' : 'certo';
+  const numero = `${ia.chamadas_hoje.toLocaleString('pt-BR')} de ${ia.teto_dia.toLocaleString('pt-BR')} hoje`;
+  return (
+    <div className={`adm-cota adm-cota--${nivel}`}>
+      <div className="adm-cota__linha">
+        <h3>IA por foto</h3>
+        <p className="adm-cota__numero">{numero}</p>
+      </div>
+      <meter className="adm-meter" min={0} max={100} low={79.99} high={94.99} optimum={0} value={pct} aria-label={`IA por foto: ${numero}`} />
+      <p className="adm-cota__estado">
+        <Icone nome={icone} tamanho={20} />
+        <span>{texto}</span>
+      </p>
+    </div>
+  );
+}
+
 /* ---------- Backup ---------- */
 /** Último backup completo. "falhou" = nenhum completo concluído nas últimas 26 h (o servidor decide; sem execução = sem dado). */
 function Backup({ b }: { b: Saude['ultimo_backup'] }) {
@@ -409,7 +434,8 @@ function Painel() {
         <CartelaConta icone="pasta" titulo="Uso do plano gratuito" nivel={2} id="uso">
           <Cota rotulo="Banco de dados" pct={s.uso.banco_percentual} />
           <Cota rotulo="Arquivos e fotos" pct={s.uso.arquivos_percentual} />
-          <p className="adm-nota">A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança.</p>
+          <CotaIa ia={s.ia} />
+          <p className="adm-nota">A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança. O teto da IA protege a cota gratuita do Google e zera à meia-noite.</p>
         </CartelaConta>
         <CartelaConta icone="baixar" titulo="Backup" nivel={2} id="backup">
           <Backup b={s.ultimo_backup} />

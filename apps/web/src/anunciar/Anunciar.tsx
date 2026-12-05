@@ -129,7 +129,7 @@ function primeiroFoco(raiz: HTMLElement | null) {
 let contador = 0;
 const novaChave = () => `f${Date.now().toString(36)}${(contador++).toString(36)}`;
 
-function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () => void }) {
+function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null; aoNovo: () => void; iaDisponivel: boolean }) {
   const [carga, setCarga] = useState<Carga>({ fase: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
   const [f, setF] = useState<Formulario>(FORM_VAZIO);
@@ -514,7 +514,9 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
   const resumoErros = Object.keys(erros).length > 0 && falha?.tipo !== 'campos';
 
   const est = ia.estado;
-  const blocoIa = anversoId ? (
+  // M2: o bloco só aparece com a IA disponível (chave no servidor e canal ligado); um uso já em andamento continua visível
+  const mostrarIa = iaDisponivel || est.fase !== 'ocioso' || pecas.length > 0;
+  const blocoIa = anversoId && mostrarIa ? (
     <section className="ia" aria-labelledby="ia-titulo">
       <div className="ia__topo">
         <h3 id="ia-titulo">Identificar pela foto</h3>
@@ -583,7 +585,7 @@ function Editor({ idInicial, aoNovo }: { idInicial: string | null; aoNovo: () =>
         </div>
       )}
       {iaFoto === anversoId && (pecas.length > 0 || (est.fase === 'pronto' && est.dados.sugestao.pecas.length > 0)) && (
-        <PinosLote src={anverso?.url} pecas={pecas} aoRemover={(n) => setPecas((p) => p.filter((x) => x.n !== n))} aoUsarLista={usarLista} usada={listaUsada} />
+        <PinosLote src={anverso?.url} pecas={pecas} aoRemover={(n) => setPecas((p) => p.filter((x) => x.n !== n))} aoMover={(n, caixa) => setPecas((p) => p.map((x) => (x.n === n ? { ...x, caixa } : x)))} aoUsarLista={usarLista} usada={listaUsada} />
       )}
       {est.fase === 'consentir' && <ModalConsentimentoIa denovo={est.denovo} enviando={est.enviando} erro={est.erro} aoAceitar={ia.aceitar} aoRecusar={ia.recusar} />}
     </section>
@@ -675,5 +677,5 @@ export default function Anunciar() {
       </FolhaConta>
     );
   }
-  return <Editor key={`${id ?? 'novo'}-${rodada}`} idInicial={id} aoNovo={() => { setRodada((x) => x + 1); if (id) navegar('/anunciar'); }} />;
+  return <Editor key={`${id ?? 'novo'}-${rodada}`} idInicial={id} iaDisponivel={s.ia_disponivel === true} aoNovo={() => { setRodada((x) => x + 1); if (id) navegar('/anunciar'); }} />;
 }
