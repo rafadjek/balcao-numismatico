@@ -121,7 +121,8 @@ async function aguardarExecucao(desde: number, ramo: string): Promise<Record<str
     const run = (runs.workflow_runs ?? []).find((r) => Date.parse(r.created_at) >= desde - 5000);
     if (!run || run.status !== 'completed') continue;
     const jobs = JSON.parse(gh(['api', `repos/${REPO}/actions/runs/${run.id}/jobs`]).saida || '{}') as { jobs?: { name: string; conclusion: string | null }[] };
-    return Object.fromEntries((jobs.jobs ?? []).map((j) => [j.name, String(j.conclusion)]));
+    if (!jobs.jobs?.length || jobs.jobs.some((j) => j.conclusion === null)) continue; // a execução termina um instante antes dos jobs
+    return Object.fromEntries(jobs.jobs.map((j) => [j.name, String(j.conclusion)]));
   }
   return null;
 }
