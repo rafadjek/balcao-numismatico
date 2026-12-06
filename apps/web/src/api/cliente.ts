@@ -45,8 +45,8 @@ export interface Opcoes {
 }
 
 const BASE = '/api';
-// M2 (IA por foto) e M3 (alertas e WhatsApp) têm contrato definido; M4 segue esqueleto e fica fora do cliente. Rotas internas (VM) nunca entram.
-const rotas = new Map<string, Rota>([...ROTAS_M1, ...ROTAS_M2_M4.filter((r) => (r.marco === 'M2' || r.marco === 'M3') && r.papel !== 'I')].map((r) => [r.id, r]));
+// M2 (IA por foto), M3 (alertas e WhatsApp) e M4 (referência, catálogo e Facebook). Rotas internas (VM, tick) nunca entram.
+const rotas = new Map<string, Rota>([...ROTAS_M1, ...ROTAS_M2_M4.filter((r) => r.papel !== 'I')].map((r) => [r.id, r]));
 
 /* ---- Estado em memória (nunca em localStorage) ---- */
 let csrf: string | null = null;
