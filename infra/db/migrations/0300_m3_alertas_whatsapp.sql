@@ -690,7 +690,7 @@ END $f$;
 CREATE OR REPLACE FUNCTION api.robo_responder(p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_num text; t jsonb; n integer := 0; v_hora integer; v_dia integer;
+DECLARE v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_num text; t jsonb; n integer := 0; v_hora integer; v_dia integer; v_todos integer;
 BEGIN
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
   IF NOT interno.chaves_ok(p_dados, ARRAY['numero_hmac','estado','contexto','textos']) OR NOT interno.wa_num_ok(p_dados, 'numero_hmac')
@@ -712,8 +712,11 @@ BEGIN
   SELECT pg_catalog.count(*) FILTER (WHERE criado_em > pg_catalog.clock_timestamp() - interval '1 hour'), pg_catalog.count(*)
     INTO v_hora, v_dia FROM balcao.wa_envio
    WHERE numero_hmac = v_num AND tipo = 'resposta' AND estado IN ('reservado','enviado','incerto','falhou') AND criado_em > pg_catalog.clock_timestamp() - interval '24 hours';
+  -- 30% da cota diária do chip fica para os avisos: respostas de todos juntos param em 70% de wa_por_dia.
+  SELECT pg_catalog.count(*) INTO v_todos FROM balcao.wa_envio
+   WHERE tipo = 'resposta' AND estado IN ('reservado','enviado','incerto','falhou','pendente') AND criado_em > pg_catalog.clock_timestamp() - interval '24 hours';
   FOR t IN SELECT x FROM pg_catalog.jsonb_array_elements(p_dados -> 'textos') x LOOP
-    EXIT WHEN v_hora + n >= 20 OR v_dia + n >= 60;
+    EXIT WHEN v_hora + n >= 20 OR v_dia + n >= 60 OR (v_todos + n) * 10 >= interno.cfg('wa_por_dia') * 7;
     INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto) VALUES (v_num, 'resposta', t #>> '{}');
     n := n + 1;
   END LOOP;
