@@ -232,7 +232,8 @@ describe('canais e saúde (A47, F13)', () => {
     }
     expect(s.corpo.cotas.map((x: { recurso: string }) => x.recurso)).toEqual(['arquivos', 'banco', 'ia', 'trafego']);
     expect(s.corpo.backup.estado).toBe('sem_dado');
-    expect(Object.keys(s.corpo).sort()).toEqual(['backup', 'cadastro_fechado', 'canais', 'cotas', 'exclusoes', 'fila', 'prazos', 'restaurado']);
+    expect(Object.keys(s.corpo).sort()).toEqual(['backup', 'cadastro_fechado', 'canais', 'cotas', 'exclusoes', 'fila', 'ia', 'prazos', 'restaurado']);
+    expect(s.corpo.ia).toEqual({ chamadas_hoje: 0, teto_dia: 200 });   // 0242: contador da IA do dia contra o teto global
     expect(JSON.stringify(s.corpo)).not.toMatch(/token|senha|segredo|chave_api/i);
     expect((await R('admin_saude', comum.hash)).status).toBe(403);
     expect((await R('admin_saude', null)).status).toBe(401);

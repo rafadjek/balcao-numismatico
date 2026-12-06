@@ -157,7 +157,8 @@ describe('exportação (A35)', () => {
     const lido = await R('exportacao_ler', A.hash, { token });
     expect(lido.status).toBe(200);
     const d = lido.corpo.dados;
-    expect(Object.keys(d).sort()).toEqual(['anuncios', 'avaliacoes', 'consentimentos', 'interesses', 'perfil']);
+    expect(Object.keys(d).sort()).toEqual(['anuncios', 'avaliacoes', 'consentimentos', 'ia', 'interesses', 'perfil']);
+    expect(d.ia).toEqual({ usos: [], sugestoes: [] });   // 0242: sem uso da IA, blocos vazios (o caso com dados está na integração)
     expect(d.perfil.id).toBe(A.id);
     expect(d.anuncios.map((x: { id: string }) => x.id)).toContain(adA);
     expect(d.anuncios.every((x: { id: string }) => x.id !== c.adAtivo)).toBe(true);
