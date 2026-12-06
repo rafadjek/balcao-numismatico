@@ -179,7 +179,7 @@ interface Sessao {
 const erroApi = (codigo: string, mensagem: string, extra: Json = {}) => ({ erro: { codigo, mensagem, ...extra }, requisicao_id: U(999) });
 const STATUS: Record<string, number> = { VALIDACAO_INCOMPLETA: 422, VERSAO_ALTERADA: 409, LIMITE_ANUNCIOS: 409, LIMITE_ATINGIDO: 429, INDISPONIVEL: 503, NAO_AUTENTICADO: 401, TIPO_NAO_SUPORTADO: 415, COTA_ARMAZENAMENTO: 507, PROCESSADOR_INDISPONIVEL: 503, IMAGEM_INVALIDA: 422, CORPO_GRANDE: 413, PRAZO_DESFAZER_EXPIRADO: 409, COMPRADOR_JA_CONFIRMOU: 409 };
 const falha = (codigo: string, extra: Json = {}, mensagem = 'Erro simulado.'): Resp => ({ status: STATUS[codigo] ?? 409, body: erroApi(codigo, mensagem, extra) });
-const NOVO_ESTADO: Record<string, string> = { enviar: 'pendente', pausar: 'pausado', reativar: 'ativo', vender: 'vendido', desfazer: 'ativo', remover: 'removido', descartar: 'removido', retirar: 'rascunho', corrigir: 'rascunho' };
+const NOVO_ESTADO: Record<string, string> = { enviar: 'ativo', pausar: 'pausado', reativar: 'ativo', vender: 'vendido', desfazer: 'ativo', remover: 'removido', descartar: 'removido', retirar: 'rascunho', corrigir: 'rascunho' };
 
 function normalizar(caminho: string): string {
   return caminho
@@ -316,82 +316,82 @@ async function axe(page: Page) {
   });
   return v.filter((x) => x.impacto === 'serious' || x.impacto === 'critical');
 }
+const fotos = (page: Page, arquivos: { buffer: Buffer; nome?: string; mimeType?: string }[]) =>
+  page.locator('input[data-slot="fotos"]').setInputFiles(arquivos.map((a, i) => ({ name: a.nome ?? `foto${i + 1}.png`, mimeType: a.mimeType ?? 'image/png', buffer: a.buffer })));
 const foto = (page: Page, slot: string, buffer: Buffer, nome = 'foto.png', mimeType = 'image/png') => page.locator(`input[data-slot="${slot}"]`).setInputFiles({ name: nome, mimeType, buffer });
+const prontas = (page: Page) => page.locator('.foto-n[data-estado="ok"]');
 const continuar = (page: Page) => page.getByRole('button', { name: 'Continuar' }).click();
-const etapa = (page: Page, n: number, nome: string) => expect(page.getByText(`Etapa ${n} de 4: ${nome}`)).toBeVisible();
+const etapa = (page: Page, n: number, nome: string) => expect(page.getByText(`Etapa ${n} de 3: ${nome}`)).toBeVisible();
 
 async function etapaFotos(s: Sessao, grande = false) {
-  await foto(s.page, 'anverso-camera', grande ? PNG_GRANDE : PNG_PEQUENO, 'frente.png');
-  await foto(s.page, 'reverso-arquivo', PNG_PEQUENO, 'verso.png');
-  await expect(s.page.locator('.slot__pronta')).toHaveCount(2, { timeout: 15_000 }); // a redução da foto grande demora com a máquina carregada
+  await fotos(s.page, [{ buffer: grande ? PNG_GRANDE : PNG_PEQUENO, nome: 'um.png' }, { buffer: PNG_PEQUENO, nome: 'dois.png' }]);
+  await expect(prontas(s.page)).toHaveCount(2, { timeout: 15_000 }); // a redução da foto grande demora com a máquina carregada
 }
+/** Dados da peça na etapa 1: as linhas vazias e obrigatórias já vêm abertas; as opcionais abrem pelo lápis. */
 async function etapaPeca(s: Sessao, tipo = 'Moeda') {
   const p = s.page;
-  await p.getByRole('radio', { name: tipo, exact: true }).check();
-  await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925 prata');
-  await p.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso. Sem limpeza.');
+  await p.getByLabel('Tipo', { exact: true }).selectOption({ label: tipo });
+  await p.getByLabel('Título', { exact: true }).fill('Moeda Brasil 1000 réis 1925 prata');
   if (tipo === 'Moeda') {
-    await p.getByLabel('País').fill('Brasil');
+    await p.getByLabel('País', { exact: true }).fill('Brasil');
+    await p.getByLabel('Material', { exact: true }).selectOption('prata');
+    await p.getByRole('button', { name: 'Editar peso' }).click();
     await p.getByLabel(/^Peso/).fill('9,5');
-    await p.getByLabel('Material').selectOption('prata');
+    await p.getByLabel(/^Peso/).press('Enter');
   }
-  await p.getByRole('radio', { name: 'Não, é original' }).check();
 }
-async function etapaPreco(s: Sessao, valor = '25,90') {
-  await s.page.getByRole('radio', { name: 'Informar o valor' }).check();
-  await s.page.getByLabel(/^Valor/).fill(valor);
+async function etapaDescricaoPreco(s: Sessao, valor = '25,90') {
+  await s.page.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso. Sem limpeza.');
+  await s.page.getByLabel(/^Preço/).fill(valor);
 }
-async function ateRevisao(s: Sessao) {
+async function atePublicar(s: Sessao) {
   await ir(s, '/anunciar');
   await etapaFotos(s);
-  await continuar(s.page);
   await etapaPeca(s);
   await continuar(s.page);
-  await etapaPreco(s);
+  await etapaDescricaoPreco(s);
   await continuar(s.page);
-  await etapa(s.page, 4, 'Revisar');
+  await etapa(s.page, 3, 'Publicar');
 }
-const marcarDeclaracao = (page: Page) => page.getByRole('checkbox', { name: /Declaro/ }).check();
-const enviarAnuncio = (page: Page) => page.getByRole('button', { name: 'Enviar para análise' }).click();
+const marcarDeclaracao = (page: Page) => page.getByRole('checkbox', { name: /Conferi os dados e declaro/ }).check();
+const publicar = (page: Page) => page.getByRole('button', { name: 'Publicar anúncio' }).click();
 const chamadas = (s: Sessao, chave: string) => s.chamadas.filter((c) => c.chave === chave);
 
 /* ====================================================================== Anunciar */
-test('Anunciar: as quatro etapas até enviar, com redução, câmera, pedidos conferidos e capturas (390 claro)', async () => {
+test('Anunciar: três etapas até publicar, com redução, fotos numeradas, pedidos conferidos e capturas (390)', async () => {
   test.setTimeout(120_000);
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
   await expect(p.getByRole('heading', { level: 1, name: 'Anunciar uma peça' })).toBeVisible();
   await etapa(p, 1, 'Fotos');
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-vazio-claro-390.png`, fullPage: true });
-  // Câmera: o campo abre a câmera traseira no celular.
-  await expect(p.locator('input[data-slot="anverso-camera"]')).toHaveAttribute('capture', 'environment');
+  await expect(p.getByText(/frente|verso|anverso|detalhe/i)).toHaveCount(0);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-vazio-390.png`, fullPage: true });
   await etapaFotos(s, true);
   // Reduzida no navegador: a foto de 1800x1200 sai com no máximo 1600 px, em JPEG.
   expect(s.fotos).toHaveLength(2);
   const grande = s.fotos.find((f) => f.dims?.w === 1600);
   expect(grande?.tipo).toBe('image/jpeg');
   expect(grande?.dims).toEqual({ w: 1600, h: 1067 });
-  await expect(p.getByText(/o servidor confere de novo/)).toBeVisible();
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-cheio-claro-390.png`, fullPage: true });
-  await continuar(p);
-  await etapa(p, 2, 'Peça');
+  await expect(p.locator('.foto-n__numero')).toHaveText(['1', '2']);
   await etapaPeca(s);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-claro-390.png`, fullPage: true });
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-dados-390.png`, fullPage: true });
   await continuar(p);
-  await etapa(p, 3, 'Preço');
-  await etapaPreco(s);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-3-preco-claro-390.png`, fullPage: true });
+  await etapa(p, 2, 'Descrição e preço');
+  await etapaDescricaoPreco(s);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-2-descricao-preco-390.png`, fullPage: true });
   await continuar(p);
-  await etapa(p, 4, 'Revisar');
-  await expect(p.getByText('R$ 25,90')).toBeVisible();
-  await p.getByText('Ver a lista de itens proibidos').click();
+  await etapa(p, 3, 'Publicar');
+  await expect(p.locator('.previa-anuncio')).toContainText('R$ 25,90');
+  await expect(p.locator('.previa-anuncio')).toContainText('Moeda Brasil 1000 réis 1925 prata');
+  await p.getByText('Itens proibidos').click();
   await expect(p.getByText(/Peça roubada ou sob disputa/)).toBeVisible();
   await marcarDeclaracao(p);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-claro-390.png`, fullPage: true });
-  await enviarAnuncio(p);
-  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-5-enviado-claro-390.png`, fullPage: true });
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-3-publicar-390.png`, fullPage: true });
+  await publicar(p);
+  await expect(p.getByRole('heading', { name: 'Anúncio publicado' })).toBeVisible();
+  await expect(p.getByText('Sua peça já está na vitrine.')).toBeVisible();
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-4-publicado-390.png`, fullPage: true });
 
   const criar = chamadas(s, 'POST /meus-anuncios');
   expect(criar).toHaveLength(1);
@@ -403,36 +403,34 @@ test('Anunciar: as quatro etapas até enviar, com redução, câmera, pedidos co
   expect(put.replica).toBe(false);
   expect(put.campos_dominio).toEqual({ pais: 'Brasil', peso: 9.5, material: 'prata' });
   expect(put.fotos.map((f: Json) => f.papel)).toEqual(['anverso', 'reverso']);
-  expect(put.fotos[0].alt).toMatch(/^Frente da peça: /);
+  expect(put.fotos[0].alt).toMatch(/^Foto 1 da peça: /);
   expect(chamadas(s, 'POST /meus-anuncios/:id/acoes')[0]?.body).toEqual({ acao: 'enviar', versao: 2 });
   await limpo(p);
   await p.context().close();
 });
 
-test('Anunciar: voltar não perde nada (fotos, peça e preço)', async () => {
+test('Anunciar: voltar não perde nada; remover a foto 1 faz a 2 virar capa', async () => {
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
   await etapaFotos(s);
-  await continuar(p);
   await etapaPeca(s);
   await continuar(p);
-  await etapaPreco(s, '40');
-  await p.getByRole('button', { name: 'Voltar' }).click();
-  await etapa(p, 2, 'Peça');
-  await expect(p.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925 prata');
-  await expect(p.getByLabel('País')).toHaveValue('Brasil');
-  await expect(p.getByLabel(/^Peso/)).toHaveValue('9,5');
-  await expect(p.getByLabel('Material')).toHaveValue('prata');
-  await expect(p.getByRole('radio', { name: 'Moeda', exact: true })).toBeChecked();
-  await expect(p.getByRole('radio', { name: 'Não, é original' })).toBeChecked();
-  await continuar(p);
-  await expect(p.getByLabel(/^Valor/)).toHaveValue('40');
-  await p.getByRole('button', { name: 'Voltar' }).click();
+  await etapaDescricaoPreco(s, '40');
   await p.getByRole('button', { name: 'Voltar' }).click();
   await etapa(p, 1, 'Fotos');
-  await expect(p.locator('.slot__pronta')).toHaveCount(2);
+  await expect(p.locator('.dado-linha').filter({ hasText: 'Título' })).toContainText('Moeda Brasil 1000 réis 1925 prata');
+  await expect(p.locator('.dado-linha').filter({ hasText: 'Peso' })).toContainText('9,5 g');
+  await continuar(p);
+  await expect(p.getByLabel(/^Preço/)).toHaveValue('40');
+  await p.getByRole('button', { name: 'Voltar' }).click();
+  await expect(prontas(p)).toHaveCount(2);
   expect(s.fotos).toHaveLength(2); // nada foi enviado de novo
+  const segunda = await p.locator('.foto-n img').nth(1).getAttribute('src');
+  await p.getByRole('button', { name: 'Remover a foto 1' }).click();
+  await expect(p.locator('.foto-n')).toHaveCount(1);
+  expect(await p.locator('.foto-n img').first().getAttribute('src')).toBe(segunda);
+  await expect.poll(() => chamadas(s, 'DELETE /fotos/:id').length).toBe(1);
   await p.context().close();
 });
 
@@ -442,71 +440,70 @@ test('Anunciar: validações de cada etapa dizem o problema e a saída, e o foco
   await ir(s, '/anunciar');
   const p = s.page;
   await continuar(p);
-  await expect(p.getByText('Falta a frente da peça. Tire a foto do anverso.')).toBeVisible();
-  await expect(p.getByText('Falta o verso da peça. Tire a foto do reverso.')).toBeVisible();
-  expect(await p.evaluate(() => document.activeElement?.getAttribute('data-slot'))).toBe('anverso');
-  await etapaFotos(s);
+  await expect(p.getByText('Adicione pelo menos 2 fotos da peça.')).toBeVisible();
+  await expect(p.getByText('Escolha o tipo da peça.')).toBeVisible();
+  expect(await p.evaluate(() => document.activeElement?.classList.contains('fotos-anuncio'))).toBe(true);
+  await fotos(p, [{ buffer: PNG_PEQUENO }]);
+  await expect(prontas(p)).toHaveCount(1, { timeout: 15_000 });
   await continuar(p);
-  // Peça
-  await continuar(p);
-  for (const t of ['Escolha o tipo da peça.', 'Diga se a peça é uma réplica: Sim ou Não.']) await expect(p.getByText(t)).toBeVisible();
-  await expect(p.getByLabel('Título')).toHaveAttribute('aria-invalid', 'true');
-  await expect(p.getByLabel('Descrição')).toHaveAttribute('aria-invalid', 'true');
-  await etapaPeca(s);
-  await p.getByLabel('Descrição').fill('Me chame no (11) 91234-5678 para combinar');
-  await p.getByLabel('Título').fill('abc');
+  await expect(p.getByText('Falta 1 foto: o mínimo é 2.')).toBeVisible();
+  await fotos(p, [{ buffer: PNG_PEQUENO }]);
+  await expect(prontas(p)).toHaveCount(2, { timeout: 15_000 });
+  await p.getByLabel('Tipo', { exact: true }).selectOption({ label: 'Moeda' });
+  await p.getByLabel('Título', { exact: true }).fill('abc');
   await continuar(p);
   await expect(p.getByText(/pelo menos 5 letras/)).toBeVisible();
-  await expect(p.getByLabel('Descrição')).toHaveAttribute('aria-invalid', 'true');
-  await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925');
-  await p.getByLabel('Descrição').fill('Marcas de uso normais para a idade.');
-  await p.getByLabel('Material').selectOption('');
-  await continuar(p);
+  await expect(p.getByText('Preencha país.')).toBeVisible();
   await expect(p.getByText('Escolha material.')).toBeVisible();
-  await p.getByLabel('Material').selectOption('bronze');
+  await expect(p.getByLabel('Título', { exact: true })).toBeFocused();
+  await etapaPeca(s);
   await continuar(p);
-  // Preço
+  // Descrição e preço
   await continuar(p);
-  await expect(p.getByText('Escolha: informar o valor ou deixar a combinar.')).toBeVisible();
-  await etapaPreco(s, '0,50');
+  await expect(p.getByText('Escreva pelo menos 10 letras sobre a peça.')).toBeVisible();
+  await expect(p.getByText(/Informe o valor em reais/)).toBeVisible();
+  await p.getByLabel('Descrição').fill('Me chame no (11) 91234-5678 para combinar');
+  await p.getByLabel(/^Preço/).fill('0,50');
   await continuar(p);
+  await expect(p.getByLabel('Descrição')).toHaveAttribute('aria-invalid', 'true');
   await expect(p.getByText(/valor mínimo é R\$ 1,00/).first()).toBeVisible();
-  await p.getByLabel(/^Valor/).fill('abc');
+  await p.getByLabel('Descrição').fill('Marcas de uso normais para a idade.');
+  await p.getByLabel(/^Preço/).fill('abc');
   await continuar(p);
   await expect(p.getByText(/Não entendemos este valor/)).toBeVisible();
-  await p.getByRole('radio', { name: 'A combinar' }).check();
+  await p.getByRole('checkbox', { name: 'A combinar' }).check();
+  await expect(p.getByLabel(/^Preço/)).toBeDisabled();
   await continuar(p);
-  await etapa(p, 4, 'Revisar');
-  await expect(p.getByText('A combinar').first()).toBeVisible();
-  await enviarAnuncio(p);
-  await expect(p.getByText('Marque a declaração para enviar o anúncio para análise.')).toBeVisible();
+  await etapa(p, 3, 'Publicar');
+  await expect(p.locator('.previa-anuncio')).toContainText('A combinar');
+  await publicar(p);
+  await expect(p.getByText('Marque a declaração para publicar.')).toBeVisible();
   expect(chamadas(s, 'POST /meus-anuncios')).toHaveLength(0);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-erro-claro-390.png`, fullPage: true });
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-3-publicar-erro-390.png`, fullPage: true });
   await p.context().close();
 });
 
-test('Anunciar: HEIC e arquivos que não são foto são recusados com orientação; erros do servidor mantêm os campos', async () => {
+test('Anunciar: HEIC e arquivos que não são foto são recusados com orientação; erros do servidor no envio da foto', async () => {
   test.setTimeout(120_000);
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
-  await foto(p, 'anverso-arquivo', HEIC, 'IMG_0001.HEIC', 'image/heic');
+  await fotos(p, [{ buffer: HEIC, nome: 'IMG_0001.HEIC', mimeType: 'image/heic' }, { buffer: Buffer.from('<html><script>alert(1)</script></html>'), nome: 'verso.jpg', mimeType: 'image/jpeg' }]);
   await expect(p.getByText(/Tire a foto de novo em JPEG/)).toBeVisible();
-  await foto(p, 'reverso-arquivo', Buffer.from('<html><script>alert(1)</script></html>'), 'verso.jpg', 'image/jpeg');
   await expect(p.getByText(/não é uma foto JPEG, PNG ou WebP/)).toBeVisible();
   expect(s.fotos).toHaveLength(0);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-heic-claro-390.png`, fullPage: true });
-  await continuar(p); // sem fotos prontas, segue bloqueado
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-heic-390.png`, fullPage: true });
+  await continuar(p); // fotos com erro seguem bloqueando
+  await expect(p.getByText('Uma foto não foi enviada. Remova ou troque a foto marcada.')).toBeVisible();
   await etapa(p, 1, 'Fotos');
   await p.context().close();
 
-  // Erros do servidor no envio da foto (códigos do contrato)
   for (const [codigo, texto] of [['TIPO_NAO_SUPORTADO', /só aceita JPEG, PNG ou WebP/], ['COTA_ARMAZENAMENTO', /espaço para fotos do Balcão está cheio/], ['PROCESSADOR_INDISPONIVEL', /fora do ar/], ['IMAGEM_INVALIDA', /não conseguiu abrir esta imagem/]] as const) {
     const t = await abrir(390, 844, 'light', { custom: { 'POST /fotos': falha(codigo) } });
     await ir(t, '/anunciar');
-    await foto(t.page, 'anverso-camera', PNG_PEQUENO);
+    await fotos(t.page, [{ buffer: PNG_PEQUENO }]);
     await expect(t.page.getByText(texto)).toBeVisible();
-    await expect(t.page.locator('.slot__pronta')).toHaveCount(0);
+    await expect(prontas(t.page)).toHaveCount(0);
     if (codigo === 'PROCESSADOR_INDISPONIVEL') expect(t.chamadas.filter((c) => c.chave === 'POST /fotos')).toHaveLength(2); // repetiu uma vez só
     await t.page.context().close();
   }
@@ -516,11 +513,10 @@ test('Anunciar: HEIC e arquivos que não são foto são recusados com orientaç�
   for (const [espera, texto, proibido] of [[45_000, /sendo preparadas agora\. Tente de novo em 1 minuto/, /Limite/], [10 * 3_600_000, /Limite de fotos atingido\. Volte a enviar a partir de \d{2}\/\d{2} às \d{2}:\d{2}\./, /preparadas agora/]] as const) {
     const t = await abrir(390, 844, 'light', { custom: { 'POST /fotos': falha('LIMITE_ATINGIDO', { tentar_em: iso(espera) }) } });
     await ir(t, '/anunciar');
-    await foto(t.page, 'anverso-camera', PNG_PEQUENO);
+    await fotos(t.page, [{ buffer: PNG_PEQUENO }]);
     await expect(t.page.getByText(texto)).toBeVisible();
     await expect(t.page.getByText(proibido)).toHaveCount(0);
     expect(t.chamadas.filter((c) => c.chave === 'POST /fotos')).toHaveLength(1); // limite não é repetido
-    await t.page.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-limite-${espera < 60_000 ? 'simultaneo' : 'dia'}-390.png`, fullPage: true });
     await t.page.context().close();
   }
 
@@ -528,100 +524,106 @@ test('Anunciar: HEIC e arquivos que não são foto são recusados com orientaç�
   let envios = 0;
   const frio = await abrir(390, 844, 'light', { custom: { 'POST /fotos': () => (++envios === 1 ? falha('PROCESSADOR_INDISPONIVEL') : (undefined as unknown as Resp)) } });
   await ir(frio, '/anunciar');
-  await foto(frio.page, 'anverso-camera', PNG_PEQUENO);
-  await expect(frio.page.locator('.slot__pronta')).toHaveCount(1, { timeout: 10_000 });
+  await fotos(frio.page, [{ buffer: PNG_PEQUENO }]);
+  await expect(prontas(frio.page)).toHaveCount(1, { timeout: 10_000 });
   await expect(frio.page.getByText(/fora do ar/)).toHaveCount(0);
   expect(envios).toBe(2);
   await frio.page.context().close();
 });
 
-test('Anunciar: campos por tipo (Moeda, Cédula, Selo, Medalha, Outros) e lote com preço por peça rotulado', async () => {
+test('Anunciar: campos por tipo, limite de 8 fotos e lote com preço por peça', async () => {
+  test.setTimeout(120_000);
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
-  await etapaFotos(s);
-  await continuar(p);
-  for (const nome of ['Moeda', 'Cédula', 'Selo', 'Medalha', 'Outros']) await expect(p.getByRole('radio', { name: nome, exact: true })).toBeVisible();
-  const rotulos = async () => p.locator('fieldset.grupo--dados .campo__rotulo').allInnerTexts();
-  await p.getByRole('radio', { name: 'Moeda', exact: true }).check();
-  expect(await rotulos()).toEqual(expect.arrayContaining(['País', 'Material']));
-  await p.getByRole('radio', { name: 'Selo', exact: true }).check();
+  const tipo = p.getByLabel('Tipo', { exact: true });
+  expect(await tipo.locator('option').allInnerTexts()).toEqual(['Escolha…', 'Moeda', 'Cédula', 'Selo', 'Medalha', 'Outros']);
+  const rotulos = async () => (await p.locator('.dados-peca .dado-linha__rotulo, .dados-peca .campo__rotulo').allInnerTexts()).map((t) => t.trim());
+  await tipo.selectOption({ label: 'Moeda' });
+  expect(await rotulos()).toEqual(expect.arrayContaining(['País', 'Material', 'Peso']));
+  await tipo.selectOption({ label: 'Selo' });
   expect(await rotulos()).toEqual(expect.arrayContaining(['Goma']));
   expect(await rotulos()).not.toContain('País');
-  await p.getByRole('radio', { name: 'Medalha', exact: true }).check();
+  await tipo.selectOption({ label: 'Medalha' });
   expect((await rotulos()).filter((r) => r === 'Material')).toHaveLength(1);
-  await p.getByRole('radio', { name: 'Outros', exact: true }).check();
-  expect(await rotulos()).toEqual(['Dados da peça', 'Conservação (opcional)']);
+  await tipo.selectOption({ label: 'Outros' });
+  expect(await rotulos()).toEqual(['Tipo', 'Título', 'Conservação', 'Anúncio', 'Réplica']);
+  // Até 8 fotos: o botão de adicionar some no limite.
+  await fotos(p, Array.from({ length: 9 }, () => ({ buffer: PNG_PEQUENO })));
+  await expect(prontas(p)).toHaveCount(8, { timeout: 30_000 });
+  await expect(p.getByRole('button', { name: /Mais fotos|Adicionar fotos/ })).toHaveCount(0);
+  await expect(p.getByText('Limite de 8 fotos.')).toBeVisible();
+  await expect(p.locator('.foto-n__numero')).toHaveText(['1', '2', '3', '4', '5', '6', '7', '8']);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-oito-fotos-390.png`, fullPage: true });
   // Lote
-  await etapaPeca(s, 'Outros');
-  await p.getByRole('radio', { name: 'Lote', exact: true }).check();
-  await expect(p.getByLabel('Quantidade de peças no lote')).toBeVisible();
-  await p.getByLabel('Quantidade de peças no lote').fill('2');
+  await p.getByLabel('Título', { exact: true }).fill('Lote de moedas antigas do Brasil');
+  await p.getByRole('button', { name: 'Editar anúncio' }).click();
+  await p.getByLabel('Anúncio', { exact: true }).selectOption({ label: 'Lote' });
+  await p.getByLabel('Quantas peças').fill('2');
   await continuar(p);
-  await etapaPreco(s, '25,00');
+  await p.getByLabel('Descrição').fill('Duas moedas com marcas de uso.');
+  await p.getByLabel(/^Preço do lote/).fill('25,00');
   await expect(p.getByText('R$ 12,50 por peça (preço total ÷ 2)')).toBeVisible();
-  await expect(p.getByText('Preço por peça:')).toBeVisible();
   expect(await p.evaluate(() => document.body.innerText)).not.toMatch(/margem|lucro|revenda/i);
-  await p.getByText('Dicas de guarda e envio').click();
-  await expect(p.getByText(/Nunca guarde em PVC/)).toBeVisible();
   await p.context().close();
 });
 
 test('Anunciar: erros do servidor (422 com campos, 409 de versão, 429, 503, limite de anúncios)', async () => {
   test.setTimeout(180_000);
   // 422: os campos voltam para a etapa certa, e o que foi digitado fica
-  let s = await abrir(390, 844, 'light', { custom: { 'PUT /meus-anuncios/:id': falha('VALIDACAO_INCOMPLETA', { campos: { titulo: 'O título parece genérico demais para a moderação.' } }, 'Faltam dados.') } });
-  await ateRevisao(s);
+  let s = await abrir(390, 844, 'light', { custom: { 'PUT /meus-anuncios/:id': falha('VALIDACAO_INCOMPLETA', { campos: { titulo: 'O título parece genérico demais.' } }, 'Faltam dados.') } });
+  await atePublicar(s);
   await marcarDeclaracao(s.page);
-  await enviarAnuncio(s.page);
-  await etapa(s.page, 2, 'Peça');
-  await expect(s.page.getByText('O título parece genérico demais para a moderação.')).toBeVisible();
-  await expect(s.page.getByLabel('Título')).toHaveAttribute('aria-invalid', 'true');
+  await publicar(s.page);
+  await etapa(s.page, 1, 'Fotos');
+  await expect(s.page.getByText('O título parece genérico demais.')).toBeVisible();
+  await expect(s.page.getByLabel('Título', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await s.page.screenshot({ path: `${CAPTURAS}/anunciar-1-erro-422-390.png`, fullPage: true });
+  await s.page.getByLabel('Título', { exact: true }).fill('Moeda Brasil 1000 réis 1925 prata, bem conservada');
+  await continuar(s.page);
   await expect(s.page.getByLabel('Descrição')).toHaveValue('Pátina natural e leves marcas de uso. Sem limpeza.');
-  await s.page.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-erro-422-claro-390.png`, fullPage: true });
   await s.page.context().close();
 
   // 409 VERSAO_ALTERADA: pega a versão atual e preserva o que foi digitado
   s = await abrir(390, 844, 'light', { custom: { 'PUT /meus-anuncios/:id': falha('VERSAO_ALTERADA') } });
-  await ateRevisao(s);
+  await atePublicar(s);
   await marcarDeclaracao(s.page);
-  await enviarAnuncio(s.page);
+  await publicar(s.page);
   await expect(s.page.getByText(/mudou desde que você o abriu/)).toBeVisible();
   expect(chamadas(s, 'GET /meus-anuncios/:id').length).toBeGreaterThanOrEqual(1);
-  await expect(s.page.getByRole('checkbox', { name: /Declaro/ })).toBeChecked();
+  await expect(s.page.getByRole('checkbox', { name: /Conferi os dados/ })).toBeChecked();
   await s.page.context().close();
 
   // 429 com tentar_em
   const tentarEm = new Date(Date.now() + 90_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('LIMITE_ATINGIDO', { tentar_em: tentarEm }) } });
-  await ateRevisao(s);
+  await atePublicar(s);
   await marcarDeclaracao(s.page);
-  await enviarAnuncio(s.page);
+  await publicar(s.page);
   await expect(s.page.getByText(/Muitas tentativas por aqui/)).toBeVisible();
   await expect(s.page.getByText(/Volta em 1:/)).toBeVisible();
   await s.page.context().close();
 
   // 503
   s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('INDISPONIVEL') } });
-  await ateRevisao(s);
+  await atePublicar(s);
   await marcarDeclaracao(s.page);
-  await enviarAnuncio(s.page);
+  await publicar(s.page);
   await expect(s.page.getByText(/serviço está fora do ar agora/)).toBeVisible();
-  await expect(s.page.getByRole('checkbox', { name: /Declaro/ })).toBeChecked();
+  await expect(s.page.getByRole('checkbox', { name: /Conferi os dados/ })).toBeChecked();
   await s.page.context().close();
 
   // 409 LIMITE_ANUNCIOS
   s = await abrir(390, 844, 'light', { custom: { 'POST /meus-anuncios/:id/acoes': falha('LIMITE_ANUNCIOS') } });
-  await ateRevisao(s);
+  await atePublicar(s);
   await marcarDeclaracao(s.page);
-  await enviarAnuncio(s.page);
-  await expect(s.page.getByText(/limite de anúncios ativos e em análise/)).toBeVisible();
+  await publicar(s.page);
+  await expect(s.page.getByText(/limite de anúncios ativos/)).toBeVisible();
   await expect(s.page.getByRole('link', { name: 'Meus anúncios' }).first()).toBeVisible();
-  await s.page.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-limite-claro-390.png`, fullPage: true });
   await s.page.context().close();
 });
 
-test('Anunciar: salvar rascunho (só com título e descrição) e retomar pelo endereço /anunciar/:id', async () => {
+test('Anunciar: salvar rascunho (com tipo, título e descrição) e retomar pelo endereço /anunciar/:id', async () => {
   test.setTimeout(120_000);
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
@@ -629,8 +631,9 @@ test('Anunciar: salvar rascunho (só com título e descrição) e retomar pelo e
   await etapaFotos(s);
   await p.getByRole('button', { name: 'Salvar rascunho' }).click();
   await expect(p.getByText(/preencha o tipo, o título e a descrição/)).toBeVisible();
-  await etapa(p, 2, 'Peça');
   await etapaPeca(s);
+  await continuar(p);
+  await p.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso.');
   await p.getByRole('button', { name: 'Salvar rascunho' }).click();
   await expect(p.getByText(/Rascunho salvo/)).toBeVisible();
   expect(chamadas(s, 'POST /meus-anuncios')).toHaveLength(1);
@@ -646,12 +649,11 @@ test('Anunciar: salvar rascunho (só com título e descrição) e retomar pelo e
   const rascunho = anuncioDono({ id: U(120), preco_centavos: 1800, preco_formatado: 'R$ 18,00', replica: true });
   const t = await abrir(390, 844, 'light', { anuncios: [rascunho] });
   await ir(t, `/anunciar/${rascunho.id}`);
-  await expect(t.page.locator('.slot__pronta')).toHaveCount(2);
+  await expect(prontas(t.page)).toHaveCount(2);
+  await expect(t.page.locator('.dado-linha').filter({ hasText: 'Título' })).toContainText('Moeda Brasil 1000 réis 1925 prata');
+  await expect(t.page.locator('.dado-linha').filter({ hasText: 'Réplica' })).toContainText('Sim, é réplica');
   await continuar(t.page);
-  await expect(t.page.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925 prata');
-  await expect(t.page.getByRole('radio', { name: 'Sim, é réplica' })).toBeChecked();
-  await continuar(t.page);
-  await expect(t.page.getByLabel(/^Valor/)).toHaveValue('18,00');
+  await expect(t.page.getByLabel(/^Preço/)).toHaveValue('18,00');
   await t.page.context().close();
 
   // Anúncio que não é rascunho não abre no editor
@@ -876,47 +878,49 @@ test('Confirmar: a troca de e-mail usa a saída própria do contrato v2', async 
 });
 
 /* ====================================================================== Acessibilidade e largura */
-test('Axe sem violação séria nas quatro etapas, nos dois temas', async () => {
+test('Axe sem violação séria nas três etapas', async () => {
   test.setTimeout(180_000);
-  for (const esquema of ['light', 'dark'] as const) {
-    const s = await abrir(390, 844, esquema);
-    await ir(s, '/anunciar');
-    const p = s.page;
-    expect(await axe(p), `etapa 1 ${esquema}`).toEqual([]);
-    await etapaFotos(s);
-    expect(await axe(p), `etapa 1 cheia ${esquema}`).toEqual([]);
-    await continuar(p);
-    await continuar(p); // erros visíveis também passam no axe
-    expect(await axe(p), `etapa 2 com erros ${esquema}`).toEqual([]);
-    await etapaPeca(s);
-    if (esquema === 'dark') await p.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-escuro-390.png`, fullPage: true });
-    await continuar(p);
-    expect(await axe(p), `etapa 3 ${esquema}`).toEqual([]);
-    await etapaPreco(s);
-    await continuar(p);
-    await p.getByText('Ver a lista de itens proibidos').click();
-    expect(await axe(p), `etapa 4 ${esquema}`).toEqual([]);
-    if (esquema === 'dark') await p.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-escuro-390.png`, fullPage: true });
-    await p.context().close();
-  }
+  const s = await abrir(390, 844, 'dark');
+  await ir(s, '/anunciar');
+  const p = s.page;
+  expect(await axe(p), 'etapa 1 vazia').toEqual([]);
+  await continuar(p); // erros visíveis também passam no axe
+  expect(await axe(p), 'etapa 1 com erros').toEqual([]);
+  await etapaFotos(s);
+  await etapaPeca(s);
+  expect(await axe(p), 'etapa 1 cheia').toEqual([]);
+  await continuar(p);
+  await continuar(p);
+  expect(await axe(p), 'etapa 2 com erros').toEqual([]);
+  await etapaDescricaoPreco(s);
+  await continuar(p);
+  await p.getByText('Itens proibidos').click();
+  expect(await axe(p), 'etapa 3').toEqual([]);
+  await p.context().close();
 });
 
-test('Teclado: o Continuar e as opções funcionam sem mouse e o título da etapa recebe o foco', async () => {
+test('Teclado: lápis de cada linha, Continuar e foco no título da etapa', async () => {
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
   await etapaFotos(s);
+  await etapaPeca(s);
+  // O lápis abre a linha com o foco no campo; Escape fecha só a linha e devolve o foco ao lápis.
+  await p.getByRole('button', { name: 'Editar conservação' }).focus();
+  await p.keyboard.press('Enter');
+  await expect(p.getByLabel('Conservação', { exact: true })).toBeFocused();
+  await p.getByLabel('Conservação', { exact: true }).selectOption('MBC');
+  await p.keyboard.press('Escape');
+  await expect(p.getByRole('button', { name: 'Editar conservação' })).toBeFocused();
+  await expect(p.locator('.dado-linha').filter({ hasText: 'Conservação' })).not.toContainText('—');
   await p.getByRole('button', { name: 'Continuar' }).focus();
   await p.keyboard.press('Enter');
-  await etapa(p, 2, 'Peça');
+  await etapa(p, 2, 'Descrição e preço');
   expect(await p.evaluate(() => document.activeElement?.id)).toBe('etapa-titulo');
-  await p.getByRole('radio', { name: 'Moeda', exact: true }).focus();
-  await p.keyboard.press('Space');
-  await expect(p.getByRole('radio', { name: 'Moeda', exact: true })).toBeChecked();
   await p.context().close();
 });
 
-test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas quatro etapas e meus anúncios)', async () => {
+test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas três etapas e meus anúncios)', async () => {
   test.setTimeout(240_000);
   for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1280, 800]] as const) {
     const s = await abrir(w, h, 'light', { lista: LISTA_ESTADOS, anuncios: LISTA_ESTADOS });
@@ -925,17 +929,16 @@ test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas quatro etapas e 
     await ir(s, '/anunciar');
     await limpo(s.page);
     await etapaFotos(s);
-    await limpo(s.page);
-    await continuar(s.page);
     await etapaPeca(s);
     await limpo(s.page);
-    if (w === 1280) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-2-peca-claro-1280.png`, fullPage: true });
+    if (w === 1280) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-1-fotos-dados-1280.png`, fullPage: true });
     await continuar(s.page);
-    await etapaPreco(s);
+    await etapaDescricaoPreco(s);
     await limpo(s.page);
+    if (w === 1280) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-2-descricao-preco-1280.png`, fullPage: true });
     await continuar(s.page);
     await limpo(s.page);
-    if (w === 360) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-4-revisar-claro-360.png`, fullPage: true });
+    if (w === 360 || w === 1280) await s.page.screenshot({ path: `${CAPTURAS}/anunciar-3-publicar-${w}.png`, fullPage: true });
     await s.page.context().close();
   }
 });
@@ -958,13 +961,11 @@ const LOTE = {
 mkdirSync(CAPTURAS_M2, { recursive: true });
 const identificar = (p: Page) => p.getByRole('button', { name: 'Identificar pela foto' }).click();
 
-test('M2 Anunciar: consentimento, estimativa, campos marcados, conferência obrigatória e envio (390 e 1280, claro e escuro)', async () => {
+test('M2 Anunciar: consentimento, dados preenchidos pela foto com lápis, conferência junto da declaração e publicação (390 e 1280)', async () => {
   test.setTimeout(240_000);
-  const variantes = [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, 'light'], [1280, 900, 'dark']] as const;
-  for (const [w, h, tema] of variantes) {
-    const nome = `${w}-${tema === 'light' ? 'claro' : 'escuro'}`;
+  for (const [w, h] of [[390, 844], [1280, 900]] as const) {
     let consentido = false;
-    const s = await abrir(w, h, tema, {
+    const s = await abrir(w, h, 'dark', {
       custom: {
         'GET /conta/consentimentos': () => ({ status: 200, body: consentido ? CONSENT_OK : { itens: [] } }),
         'POST /conta/consentimentos': () => {
@@ -977,7 +978,7 @@ test('M2 Anunciar: consentimento, estimativa, campos marcados, conferência obri
     });
     const p = s.page;
     await ir(s, '/anunciar');
-    // A51: sem a frente enviada não há botão; o formulário manual segue igual.
+    // A51: sem a foto 1 enviada não há botão; o formulário manual segue igual.
     await expect(p.getByRole('button', { name: 'Identificar pela foto' })).toHaveCount(0);
     await etapaFotos(s);
     await identificar(p);
@@ -985,48 +986,33 @@ test('M2 Anunciar: consentimento, estimativa, campos marcados, conferência obri
     await expect(dlg).toBeVisible();
     await expect(dlg.getByText(/o Google pode usar e revisar/)).toBeVisible();
     expect(chamadas(s, 'POST /ia/anuncio'), 'A52: nada sai antes do aceite').toHaveLength(0);
-    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-consentimento-${nome}.png` });
-    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
+    if (w === 390) expect(await axe(p)).toEqual([]);
     await dlg.getByRole('button', { name: 'Aceitar e identificar' }).click();
-    await expect(p.getByText(ROTULO_IA)).toBeVisible();
-    await expect(p.getByRole('heading', { name: 'O que a IA não sabe' })).toBeVisible();
-    await expect(p.getByText('Restam 7 identificações por foto hoje.')).toBeVisible();
-    await expect(p.getByText('Conservação (estimativa)')).toBeVisible();
+    // Os dados entram direto nas linhas, fechadas, com o lápis ao lado; sem textos da IA na tela.
+    const linha = (rotulo: string) => p.locator('.dado-linha').filter({ has: p.locator('.dado-linha__rotulo', { hasText: new RegExp(`^${rotulo}$`) }) });
+    await expect(linha('Título')).toContainText('Moeda Brasil 1000 réis 1925');
+    await expect(linha('Tipo')).toContainText('Moeda');
+    await expect(linha('País')).toContainText('Brasil');
+    await expect(linha('Material')).toContainText('prata');
+    await expect(linha('Conservação')).not.toContainText('—');
+    await expect(p.getByText(/O que a IA não sabe|Estimativa da IA|identificações por foto/)).toHaveCount(0);
+    await expect(p.getByRole('button', { name: 'Identificar pela foto' })).toHaveCount(0);
     expect(chamadas(s, 'POST /conta/consentimentos')[0]?.body).toEqual({ tipo: 'ia', versao: 'ia-2026-12-05', acao: 'aceitou' });
-    const pedido = chamadas(s, 'POST /ia/anuncio')[0];
-    expect(pedido?.body).toEqual({ foto_id: U(301), consentimento_versao: 'ia-2026-12-05' });
-    await p.getByRole('heading', { name: 'Identificar pela foto' }).scrollIntoViewIfNeeded();
-    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-estimativa-${nome}.png`, fullPage: true });
-    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
-    await p.getByRole('button', { name: 'Usar as sugestões' }).click();
-    await expect(p.getByText(/Sugestões colocadas na etapa Peça/)).toBeVisible();
+    expect(chamadas(s, 'POST /ia/anuncio')[0]?.body).toEqual({ foto_id: U(301), consentimento_versao: 'ia-2026-12-05' });
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-dados-da-foto-${w}.png`, fullPage: true });
+    if (w === 390) expect(await axe(p)).toEqual([]);
+    // Corrigir pelo lápis
+    await p.getByRole('button', { name: 'Editar título' }).click();
+    await p.getByLabel('Título', { exact: true }).fill('Moeda Brasil 1000 réis 1925 prata');
+    await p.getByRole('button', { name: 'Concluir título' }).click();
+    await expect(linha('Título')).toContainText('1925 prata');
     await continuar(p);
-    await etapa(p, 2, 'Peça');
-    // A55: tipo, título, país, material e conservação marcados; denominação e ano não existem no catálogo deste teste.
-    await expect(p.locator('.marca-ia')).toHaveCount(5);
-    await expect(p.getByLabel('Título')).toHaveValue('Moeda Brasil 1000 réis 1925');
-    await expect(p.getByLabel('Material')).toHaveValue('prata');
-    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-peca-marcada-${nome}.png`, fullPage: true });
-    if (w === 390 && tema === 'light') expect(await axe(p)).toEqual([]);
-    await p.getByLabel('Título').fill('Moeda Brasil 1000 réis 1925 prata');
-    await expect(p.locator('.marca-ia')).toHaveCount(4);
-    await p.getByLabel('Descrição').fill('Pátina natural e leves marcas de uso. Sem limpeza.');
-    await p.getByRole('radio', { name: 'Não, é original' }).check();
+    await etapaDescricaoPreco(s);
     await continuar(p);
-    await etapaPreco(s);
-    await continuar(p);
-    await etapa(p, 4, 'Revisar');
+    await etapa(p, 3, 'Publicar');
     await marcarDeclaracao(p);
-    await enviarAnuncio(p);
-    // Sem marcar a conferência, não envia nada e leva à caixa.
-    const caixa = p.getByRole('checkbox', { name: 'Conferi todos os campos sugeridos pela IA' });
-    await expect(caixa).toBeFocused();
-    await expect(p.getByText('Marque que você conferiu os campos sugeridos pela IA para enviar.')).toBeVisible();
-    expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')).toHaveLength(0);
-    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-revisar-conferencia-${nome}.png`, fullPage: true });
-    await caixa.check();
-    await enviarAnuncio(p);
-    await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+    await publicar(p);
+    await expect(p.getByRole('heading', { name: 'Anúncio publicado' })).toBeVisible();
     const ordem = s.chamadas.map((c) => c.chave).filter((c) => /^(PUT|POST) \/meus-anuncios/.test(c));
     expect(ordem).toEqual(['POST /meus-anuncios', 'PUT /meus-anuncios/:id', 'PUT /meus-anuncios/:id/conferencia-ia', 'POST /meus-anuncios/:id/acoes']);
     expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')[0]?.body).toEqual({ campos: ['tipo', 'titulo', 'pais', 'material', 'conservacao'], conferido: true, versao: 2 });
@@ -1056,22 +1042,20 @@ test('M2 Anunciar: "Agora não" não envia nada; indisponível, limite e consent
 
   await identificar(p);
   await p.getByRole('dialog').getByRole('button', { name: 'Aceitar e identificar' }).click();
-  await expect(p.getByText(/Identificação por foto indisponível agora\. Preencha os campos à mão\. \(A cota gratuita de hoje acabou\.\)/)).toBeVisible();
-  await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-indisponivel-390-claro.png`, fullPage: true });
-  // o formulário manual continua: segue para a etapa Peça normalmente
+  await expect(p.getByText(/Identificação por foto indisponível agora/)).toBeVisible();
+  // o formulário manual continua
+  await etapaPeca(s);
   await continuar(p);
-  await etapa(p, 2, 'Peça');
-  await expect(p.locator('.marca-ia')).toHaveCount(0);
+  await etapa(p, 2, 'Descrição e preço');
   await p.getByRole('button', { name: 'Voltar' }).click();
 
   resposta = { status: 429, body: erroApi('LIMITE_ATINGIDO', 'Limite.', { tentar_em: iso(-1) }) };
   await identificar(p); // já consentiu nesta tela: não pergunta de novo
   await expect(p.getByText('Você chegou ao limite de identificações por foto de hoje. Amanhã libera de novo.')).toBeVisible();
-  await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-limite-390-claro.png`, fullPage: true });
 
+  // Tirou a foto 1: a 2 vira capa e a identificação recomeça por ela.
   resposta = { status: 409, body: erroApi('CONSENTIMENTO_NECESSARIO', 'Consentimento.') };
-  await p.locator('input[data-slot="anverso-arquivo"]').setInputFiles({ name: 'f2.png', mimeType: 'image/png', buffer: PNG_PEQUENO });
-  await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 15_000 });
+  await p.getByRole('button', { name: 'Remover a foto 1' }).click();
   await identificar(p);
   await expect(p.getByRole('dialog').getByText('O seu aceite não está valendo agora. Para continuar, aceite de novo.')).toBeVisible();
   expect(await axe(p)).toEqual([]);
@@ -1079,10 +1063,10 @@ test('M2 Anunciar: "Agora não" não envia nada; indisponível, limite e consent
   await p.context().close();
 });
 
-test('M2 Anunciar: lote com pinos numerados, lista acessível, remover e usar a lista na descrição (A61)', async () => {
+test('M2 Anunciar: lote com pinos que se arrastam, lista acessível, remover e usar a lista na descrição (A61)', async () => {
   test.setTimeout(120_000);
-  for (const [w, h, tema] of [[390, 844, 'light'], [1280, 900, 'dark']] as const) {
-    const s = await abrir(w, h, tema, {
+  for (const [w, h] of [[390, 844], [1280, 900]] as const) {
+    const s = await abrir(w, h, 'dark', {
       custom: { 'GET /conta/consentimentos': { status: 200, body: CONSENT_OK }, 'POST /ia/anuncio': respIa(LOTE, 1) },
     });
     const p = s.page;
@@ -1095,39 +1079,48 @@ test('M2 Anunciar: lote com pinos numerados, lista acessível, remover e usar a 
     const lista = p.locator('.lote-ia__lista li');
     await expect(lista).toHaveCount(4);
     await expect(lista.nth(3)).toContainText('Sem posição marcada: vale a foto inteira.');
-    await expect(p.getByText('Resta 1 identificação por foto hoje.')).toBeVisible();
-    await expect(p.getByText('A IA não reconheceu os dados da peça. Preencha à mão na etapa Peça.')).toBeVisible();
+    await expect(p.getByText('Arraste cada número até a peça. Remova o que não for peça.')).toBeVisible();
     await p.locator('.lote-ia').scrollIntoViewIfNeeded();
-    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-pinos-${w}-${tema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
-    // A61: ajustar o pino pelo teclado (setas; Enter conclui e o foco volta ao botão)
+    await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-pinos-${w}.png`, fullPage: true });
+    // Arrastar o pino 2 com o mouse (no celular, com o dedo)
     const svg = p.locator('svg.lote-ia__foto');
+    const pino2 = svg.locator('g.pino').nth(1);
+    const antes2 = await pino2.getAttribute('transform');
+    const b = await pino2.locator('.pino__disco').boundingBox();
+    const q = await svg.boundingBox();
+    if (!b || !q) throw new Error('foto do lote sem tamanho');
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(q.x + q.width * 0.7, q.y + q.height * 0.3, { steps: 5 });
+    await p.mouse.up();
+    expect(await pino2.getAttribute('transform')).not.toBe(antes2);
+    await expect(lista).toHaveCount(4); // arrastar não muda a lista
+    // A61: ajustar o pino pelo teclado (setas; Enter conclui e o foco volta ao botão)
     const pino1 = svg.locator('g.pino').first();
     const antes = await pino1.getAttribute('transform');
     await p.getByRole('button', { name: 'Ajustar a posição da peça 1' }).click();
     await expect(p.getByRole('group', { name: 'Posição da peça 1 na foto' })).toBeFocused();
-    await expect(p.getByRole('status').filter({ hasText: 'Peça 1: toque na foto' })).toBeVisible();
     await expect(pino1).toHaveClass(/pino--ativo/);
     await p.keyboard.press('ArrowRight');
     await p.keyboard.press('Shift+ArrowDown');
     expect(await pino1.getAttribute('transform')).not.toBe(antes);
     await p.keyboard.press('Enter');
     await expect(p.getByRole('button', { name: 'Ajustar a posição da peça 1' })).toBeFocused();
-    await expect(pino1).not.toHaveClass(/pino--ativo/);
     // peça sem posição ganha pino tocando na foto
     await p.getByRole('button', { name: 'Marcar na foto a posição da peça 4' }).click();
-    const q = await svg.boundingBox();
-    if (!q) throw new Error('foto do lote sem tamanho');
     await p.mouse.click(q.x + q.width * 0.8, q.y + q.height * 0.8);
     await expect(svg.locator('g.pino')).toHaveCount(4);
     await expect(lista.nth(3)).not.toContainText('Sem posição marcada');
-    if (w === 390) await p.screenshot({ path: `${CAPTURAS_M2}/anunciar-lote-ajuste-${w}.png`, fullPage: true });
     await p.getByRole('button', { name: 'Concluir a posição da peça 4' }).click();
-    await expect(p.getByRole('button', { name: 'Ajustar a posição da peça 4' })).toBeFocused();
     await p.getByRole('button', { name: 'Remover a peça 4' }).click();
     await expect(lista).toHaveCount(3);
     await p.getByRole('button', { name: 'Usar lista na descrição' }).click();
     await expect(p.getByText(/Lista colocada no fim da descrição/)).toBeVisible();
     if (w === 390) expect(await axe(p)).toEqual([]);
+    await p.getByLabel('Tipo', { exact: true }).selectOption({ label: 'Moeda' });
+    await p.getByLabel('Título', { exact: true }).fill('Lote de moedas do Real');
+    await p.getByLabel('País', { exact: true }).fill('Brasil');
+    await p.getByLabel('Material', { exact: true }).selectOption('bronze');
     await continuar(p);
     await expect(p.getByLabel('Descrição')).toHaveValue('Peças na foto:\n1. 1 Real 1994, aço inoxidável\n2. 50 centavos 1995, aço inoxidável\n3. 10 centavos 1998, aço');
     await limpo(p);
@@ -1135,7 +1128,7 @@ test('M2 Anunciar: lote com pinos numerados, lista acessível, remover e usar a 
   }
 });
 
-test('M2 Anunciar: o servidor recusa o envio sem conferência (422 conferencia_ia) e a tela leva à caixa', async () => {
+test('M2 Anunciar: o servidor recusa sem conferência (422 conferencia_ia); a caixa volta desmarcada e explica', async () => {
   let recusar = true;
   const s = await abrir(390, 844, 'light', {
     custom: {
@@ -1145,20 +1138,21 @@ test('M2 Anunciar: o servidor recusa o envio sem conferência (422 conferencia_i
           recusar = false;
           return { status: 422, body: erroApi('VALIDACAO_INCOMPLETA', 'Falta conferir.', { campos: { conferencia_ia: 'Confira os campos sugeridos pela IA.' } }) };
         }
-        return { status: 200, body: { id: U(401), estado: 'pendente', versao: ctx.body.versao + 1 } };
+        return { status: 200, body: { id: U(401), estado: 'ativo', versao: ctx.body.versao + 1 } };
       },
     },
   });
   const p = s.page;
-  await ateRevisao(s);
+  await atePublicar(s);
   await marcarDeclaracao(p);
-  await enviarAnuncio(p);
-  const caixa = p.getByRole('checkbox', { name: 'Conferi todos os campos sugeridos pela IA' });
+  await publicar(p);
+  const caixa = p.getByRole('checkbox', { name: /Conferi os dados/ });
   await expect(caixa).toBeFocused();
-  await expect(p.getByText('Marque que você conferiu os campos sugeridos pela IA para enviar.')).toBeVisible();
+  await expect(caixa).not.toBeChecked();
+  await expect(p.getByText(/vieram da foto, e marque a caixa de novo/)).toBeVisible();
   await caixa.check();
-  await enviarAnuncio(p);
-  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+  await publicar(p);
+  await expect(p.getByRole('heading', { name: 'Anúncio publicado' })).toBeVisible();
   // Sem registro do que a IA preencheu (rascunho de outra sessão), vão os campos permitidos que estão preenchidos.
   expect(chamadas(s, 'PUT /meus-anuncios/:id/conferencia-ia')[0]?.body.campos).toEqual(['tipo', 'titulo', 'pais', 'material']);
   await limpo(p);
