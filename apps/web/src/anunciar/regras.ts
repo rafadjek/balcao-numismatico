@@ -54,10 +54,10 @@ export const FORM_VAZIO: Formulario = {
   titulo: '',
   descricao: '',
   quantidade: '1',
-  replica: '',
+  replica: 'nao',
   conservacao: '',
   campos: {},
-  precoModo: '',
+  precoModo: 'valor',
   preco: '',
   declaracao: false,
 };
@@ -68,11 +68,13 @@ export const ROTULO_CATEGORIA: Record<Categoria, string> = {
   lote: 'Lote',
 };
 export const CONSERVACOES = ['FDC', 'SOB', 'MBC', 'BC', 'R'] as const;
-export const ETAPAS = ['Fotos', 'Peça', 'Preço', 'Revisar'] as const;
+export const ETAPAS = ['Fotos', 'Descrição e preço', 'Publicar'] as const;
 export type Erros = Record<string, string>;
 
-export const fotoDe = (f: Formulario, papel: Papel) => f.fotos.find((x) => x.papel === papel);
-export const detalhes = (f: Formulario) => f.fotos.filter((x) => x.papel === 'detalhe');
+/** O papel vem da ordem: a 1ª foto é a frente (capa), a 2ª o verso, as demais detalhes. A pessoa só vê "Foto 1, 2, 3…". */
+export const papelDaOrdem = (i: number): Papel => (i === 0 ? 'anverso' : i === 1 ? 'reverso' : 'detalhe');
+export const fotoDe = (f: Formulario, papel: Papel) => f.fotos.find((_, i) => papelDaOrdem(i) === papel);
+export const detalhes = (f: Formulario) => f.fotos.slice(2);
 export const ehLote = (c: Categoria) => c !== 'peca_avulsa';
 
 /** "9,5", "9.50" ou "28": número decimal com até 2 casas, ou null. */
@@ -103,12 +105,10 @@ export function textoPrecoPorPeca(f: Formulario): string | null {
 
 export function validarFotos(f: Formulario, tipo?: TipoCatalogo): Erros {
   const e: Erros = {};
-  const ok = (p: Papel) => fotoDe(f, p)?.estado === 'ok';
-  if (!ok('anverso')) e['fotos.anverso'] = fotoDe(f, 'anverso') ? 'Esta foto ainda não foi enviada. Espere terminar ou tire de novo.' : 'Falta a frente da peça. Tire a foto do anverso.';
-  if (!ok('reverso')) e['fotos.reverso'] = fotoDe(f, 'reverso') ? 'Esta foto ainda não foi enviada. Espere terminar ou tire de novo.' : 'Falta o verso da peça. Tire a foto do reverso.';
+  const minimas = Math.max(2, tipo?.fotos_minimas ?? 2);
   if (f.fotos.some((x) => x.estado === 'preparando' || x.estado === 'enviando')) e['fotos.geral'] = 'Espere as fotos terminarem de enviar.';
-  const minimas = tipo?.fotos_minimas ?? 2;
-  if (f.fotos.filter((x) => x.estado === 'ok').length < Math.max(2, minimas) && !e['fotos.anverso'] && !e['fotos.reverso']) e['fotos.geral'] = `Este tipo de peça pede ao menos ${minimas} fotos.`;
+  else if (f.fotos.some((x) => x.estado === 'erro')) e['fotos.geral'] = 'Uma foto não foi enviada. Remova ou troque a foto marcada.';
+  else if (f.fotos.length < minimas) e['fotos.geral'] = f.fotos.length === 0 ? `Adicione pelo menos ${minimas} fotos da peça.` : `Falta${minimas - f.fotos.length > 1 ? 'm' : ''} ${minimas - f.fotos.length} foto${minimas - f.fotos.length > 1 ? 's' : ''}: o mínimo é ${minimas}.`;
   if (f.fotos.length > FOTOS_MAX) e['fotos.geral'] = 'O limite é de 8 fotos por anúncio.';
   return e;
 }
@@ -122,13 +122,6 @@ export function validarPeca(f: Formulario, catalogo: TipoCatalogo | undefined): 
   else {
     const r = validarTextoPublico(titulo);
     if (!r.ok) e.titulo = r.mensagem;
-  }
-  const desc = f.descricao.trim();
-  if (desc.length < 10) e.descricao = 'Descreva a peça em pelo menos 10 letras: estado, marcas de uso, o que aparece nas fotos.';
-  else if (desc.length > 2000) e.descricao = 'A descrição pode ter até 2.000 caracteres. Encurte um pouco.';
-  else {
-    const r = validarTextoPublico(desc);
-    if (!r.ok) e.descricao = r.mensagem;
   }
   if (ehLote(f.categoria)) {
     const q = quantidadeNum(f);
@@ -153,6 +146,18 @@ export function validarPeca(f: Formulario, catalogo: TipoCatalogo | undefined): 
   return e;
 }
 
+export function validarDescricao(f: Formulario): Erros {
+  const e: Erros = {};
+  const desc = f.descricao.trim();
+  if (desc.length < 10) e.descricao = 'Escreva pelo menos 10 letras sobre a peça.';
+  else if (desc.length > 2000) e.descricao = 'A descrição pode ter até 2.000 caracteres. Encurte um pouco.';
+  else {
+    const r = validarTextoPublico(desc);
+    if (!r.ok) e.descricao = r.mensagem;
+  }
+  return e;
+}
+
 export function validarPrecoEtapa(f: Formulario): Erros {
   const e: Erros = {};
   if (!f.precoModo) e.precoModo = 'Escolha: informar o valor ou deixar a combinar.';
@@ -167,19 +172,18 @@ export function validarPrecoEtapa(f: Formulario): Erros {
 }
 
 export function validarTudo(f: Formulario, catalogo: TipoCatalogo | undefined): Erros {
-  const e = { ...validarFotos(f, catalogo), ...validarPeca(f, catalogo), ...validarPrecoEtapa(f) };
-  if (!f.declaracao) e.declaracao = 'Marque a declaração para enviar o anúncio para análise.';
+  const e = { ...validarFotos(f, catalogo), ...validarPeca(f, catalogo), ...validarDescricao(f), ...validarPrecoEtapa(f) };
+  if (!f.declaracao) e.declaracao = 'Marque a declaração para publicar.';
   return e;
 }
 
-/** Etapa (1 a 4) a que o erro pertence, pela chave do campo. */
-export function etapaDoErro(chave: string): 1 | 2 | 3 | 4 {
+/** Etapa (1 a 3) a que o erro pertence, pela chave do campo. */
+export function etapaDoErro(chave: string): 1 | 2 | 3 {
   const k = chave.replace(/^corpo\./, '');
   if (k.startsWith('fotos')) return 1;
-  if (k.startsWith('preco')) return 3;
-  if (k === 'declaracao' || k.startsWith('declaracao')) return 4;
-  if (/^(tipo|categoria|titulo|descricao|quantidade|replica|conservacao|campo\.|campos_dominio)/.test(k)) return 2;
-  return 4;
+  if (k.startsWith('preco') || k.startsWith('descricao')) return 2;
+  if (/^(tipo|categoria|titulo|quantidade|replica|conservacao|campo\.|campos_dominio)/.test(k)) return 1;
+  return 3;
 }
 
 /** Chaves do servidor (`campos_dominio.pais`, `preco_centavos`) viram as chaves da tela. */
@@ -192,9 +196,6 @@ export function campoDaTela(chave: string): string {
   return k;
 }
 
-export function nomePapel(p: Papel): string {
-  return p === 'anverso' ? 'Frente' : p === 'reverso' ? 'Verso' : 'Detalhe';
-}
 
 export interface CorpoCompleto {
   tipo: TipoPeca;
@@ -219,7 +220,7 @@ export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, v
     campos[c.chave] = c.tipo === 'numero' ? (lerNumero(v) ?? 0) : v;
   }
   if (f.conservacao) campos.conservacao = f.conservacao;
-  const ordenadas = [fotoDe(f, 'anverso'), fotoDe(f, 'reverso'), ...detalhes(f)].filter((x): x is FotoForm => Boolean(x && x.id));
+  const ordenadas = f.fotos.filter((x): x is FotoForm & { id: string } => Boolean(x.id) && x.estado === 'ok');
   const titulo = f.titulo.trim();
   const preco = precoCentavos(f);
   return {
@@ -232,10 +233,10 @@ export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, v
     replica: f.replica === 'sim',
     campos_dominio: campos,
     fotos: ordenadas.slice(0, FOTOS_MAX).map((x, i) => ({
-      id: x.id as string,
-      papel: x.papel,
+      id: x.id,
+      papel: papelDaOrdem(i),
       ordem: i,
-      alt: `${x.papel === 'anverso' ? 'Frente' : x.papel === 'reverso' ? 'Verso' : 'Detalhe'} da peça: ${titulo}`.slice(0, 200),
+      alt: `Foto ${i + 1} da peça: ${titulo}`.slice(0, 200),
     })),
     declaracao_itens_proibidos: f.declaracao,
     versao,

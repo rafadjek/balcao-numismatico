@@ -1,40 +1,32 @@
-import { useRef, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { AreaTexto } from '../ui/AreaTexto';
 import { Campo } from '../ui/Campo';
 import { Caixa } from '../ui/Caixa';
 import { Icone } from '../ui/Icone';
-import { GrupoOpcoes, Opcao } from '../ui/Opcoes';
 import { Selecao } from '../ui/Selecao';
-import { Aviso } from '../ui/Faixas';
-import { TEXTO_MARCA_IA, marcadoIa, temMarcaIa, type AplicadosIa } from './ia';
 import { ROTULO_CONSERVACAO } from '../anuncios/dados';
 import { FOTOS_MAX } from './fotos';
 import {
   CONSERVACOES,
   ETAPAS,
   ROTULO_CATEGORIA,
-  detalhes,
   ehLote,
-  fotoDe,
-  nomePapel,
   resumoPreco,
   textoPrecoPorPeca,
   type Categoria,
   type Erros,
   type FotoForm,
   type Formulario,
-  type Papel,
   type TipoCatalogo,
 } from './regras';
 
 const TIPOS_ACEITOS = 'image/jpeg,image/png,image/webp';
-export const MAX_DETALHES = FOTOS_MAX - 2;
 
-/** Progresso em texto ("Etapa 2 de 4") mais as quatro janelas redondas da cartela. */
+/** Progresso em texto ("Etapa 2 de 3") mais as janelas redondas da cartela. */
 export function Progresso({ etapa }: { etapa: number }) {
   return (
     <div className="progresso">
-      <p className="progresso__texto" aria-live="polite">
+      <p className="progresso__texto so-leitor" aria-live="polite">
         Etapa {etapa} de {ETAPAS.length}: {ETAPAS[etapa - 1]}
       </p>
       <ol className="etapas" aria-label="Etapas do anúncio">
@@ -58,422 +50,344 @@ export function Progresso({ etapa }: { etapa: number }) {
   );
 }
 
-/* ------------------------------------------------------------------ Etapa 1 */
-function JanelaVazia() {
+/* ------------------------------------------------------------------ Etapa 1: fotos */
+function FotoNumerada({ foto, n, aoRemover }: { foto: FotoForm; n: number; aoRemover: (chave: string) => void }) {
+  const ocupado = foto.estado === 'preparando' || foto.estado === 'enviando';
   return (
-    <svg className="slot__vazio" viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true" focusable="false">
-      <circle cx="48" cy="48" r="26" />
-      <circle cx="48" cy="48" r="17" strokeDasharray="3 4" />
-    </svg>
-  );
-}
-
-interface PropsSlot {
-  papel: Papel;
-  titulo: string;
-  obrigatoria?: boolean;
-  foto?: FotoForm;
-  erro?: string;
-  aoEscolher: (papel: Papel, arq: File) => void;
-  aoRemover: (chave: string) => void;
-}
-
-function SlotFoto({ papel, titulo, obrigatoria = false, foto, erro, aoEscolher, aoRemover }: PropsSlot) {
-  const camera = useRef<HTMLInputElement>(null);
-  const arquivo = useRef<HTMLInputElement>(null);
-  const msg = foto?.estado === 'erro' ? foto.erro : erro;
-  const ocupado = foto?.estado === 'preparando' || foto?.estado === 'enviando';
-
-  function mudou(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (f) aoEscolher(papel, f);
-  }
-
-  return (
-    <div className="slot" data-slot={papel} data-invalido={msg ? 'true' : undefined} tabIndex={msg ? -1 : undefined}>
-      <div className={`slot__foto${foto?.url ? ' slot__foto--cheio' : ''}`}>
-        {foto?.url ? <img src={foto.url} alt={`Prévia da foto: ${titulo.toLowerCase()}`} /> : <JanelaVazia />}
+    <li className={`foto-n${foto.estado === 'erro' ? ' foto-n--erro' : ''}`} data-foto={n}>
+      <div className="foto-n__quadro">
+        {foto.url ? <img src={foto.url} alt={`Foto ${n}`} /> : <Icone nome="semFoto" tamanho={32} />}
+        <span className="foto-n__numero" aria-hidden="true">{n}</span>
         {ocupado && (
-          <span className="slot__estado" role="status">
-            {foto?.estado === 'preparando' ? 'Reduzindo…' : 'Enviando…'}
+          <span className="foto-n__estado" role="status">
+            {foto.estado === 'preparando' ? 'Reduzindo…' : 'Enviando…'}
           </span>
         )}
-        {foto?.estado === 'ok' && (
-          <span className="slot__pronta">
-            <Icone nome="marcado" tamanho={16} />
-            Enviada
-          </span>
-        )}
+        <button type="button" className="foto-n__remover" onClick={() => aoRemover(foto.chave)} aria-label={`Remover a foto ${n}`}>
+          <Icone nome="fechar" tamanho={18} />
+        </button>
       </div>
-      <p className="slot__titulo">
-        {titulo}
-        {obrigatoria && <span className="slot__obrig"> (obrigatória)</span>}
-      </p>
-      {msg && (
-        <p className="campo__erro">
-          <Icone nome="alertaCirculo" tamanho={20} />
-          <span>{msg}</span>
+      {foto.estado === 'erro' && (
+        <p className="campo__erro foto-n__erro">
+          <Icone nome="alertaCirculo" tamanho={18} />
+          <span>{foto.erro}</span>
         </p>
       )}
-      <div className="slot__botoes">
-        {papel !== 'detalhe' && (
-          <>
-            <button type="button" className="botao botao--secundario botao--compacto" onClick={() => camera.current?.click()}>
-              <Icone nome="camera" tamanho={20} />
-              {foto && foto.estado !== 'erro' ? 'Tirar outra' : 'Tirar foto'}
-            </button>
-            <button type="button" className="botao botao--secundario botao--compacto" onClick={() => arquivo.current?.click()}>
-              <Icone nome="pasta" tamanho={20} />
-              Da galeria
-            </button>
-          </>
-        )}
-        {foto && (
-          <button type="button" className="botao-texto" onClick={() => aoRemover(foto.chave)}>
-            Remover<span className="so-leitor"> foto: {titulo.toLowerCase()}</span>
-          </button>
-        )}
-      </div>
-      {papel !== 'detalhe' && (
-        <>
-          <input ref={camera} hidden type="file" accept={TIPOS_ACEITOS} capture="environment" data-slot={`${papel}-camera`} onChange={mudou} />
-          <input ref={arquivo} hidden type="file" accept={TIPOS_ACEITOS} data-slot={`${papel}-arquivo`} onChange={mudou} />
-        </>
-      )}
-    </div>
+    </li>
   );
 }
 
 interface PropsFotos {
   f: Formulario;
   erros: Erros;
-  aoEscolher: (papel: Papel, arq: File) => void;
+  aoAdicionar: (arqs: File[]) => void;
   aoRemover: (chave: string) => void;
-  /** Bloco "Identificar pela foto" (M2), só depois que a frente terminou de subir. */
+  /** Bloco "Identificar pela foto" (M2), depois que a foto 1 subiu. */
   ia?: ReactNode;
+  /** Lista dos dados da peça, com edição na própria linha. */
+  dados: ReactNode;
 }
 
-export function EtapaFotos({ f, erros, aoEscolher, aoRemover, ia }: PropsFotos) {
-  const det = detalhes(f);
-  const cheio = det.length >= MAX_DETALHES;
-  return (
-    <div className="formulario">
-      <p>Comece pela frente e pelo verso da peça, sobre fundo liso e sem reflexo. As fotos são reduzidas no seu aparelho para enviar mais rápido, e o servidor confere de novo.</p>
-      <div className="slots">
-        <SlotFoto papel="anverso" titulo="Frente (anverso)" obrigatoria foto={fotoDe(f, 'anverso')} erro={erros['fotos.anverso']} aoEscolher={aoEscolher} aoRemover={aoRemover} />
-        <SlotFoto papel="reverso" titulo="Verso (reverso)" obrigatoria foto={fotoDe(f, 'reverso')} erro={erros['fotos.reverso']} aoEscolher={aoEscolher} aoRemover={aoRemover} />
-      </div>
-      {ia}
-      <section className="detalhes-fotos" aria-labelledby="det-titulo">
-        <h3 id="det-titulo">
-          Fotos de detalhe <span className="campo__opcional">(opcional, até {MAX_DETALHES})</span>
-        </h3>
-        <p className="campo__ajuda">Mostre a borda, a data, marcas de uso ou defeitos. Quem compra confia mais com mais fotos.</p>
-        {det.length > 0 && (
-          <ul className="slots slots--detalhes">
-            {det.map((d, i) => (
-              <li key={d.chave}>
-                <SlotFoto papel="detalhe" titulo={`Detalhe ${i + 1}`} foto={d} aoEscolher={() => undefined} aoRemover={aoRemover} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {!cheio && (
-          <SlotAdicionar aoEscolher={aoEscolher} />
-        )}
-        {cheio && <p className="campo__ajuda">Você chegou ao limite de 8 fotos.</p>}
-      </section>
-      {erros['fotos.geral'] && (
-        <p className="campo__erro" data-invalido="true" tabIndex={-1}>
-          <Icone nome="alertaCirculo" tamanho={20} />
-          <span>{erros['fotos.geral']}</span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function SlotAdicionar({ aoEscolher }: { aoEscolher: (papel: Papel, arq: File) => void }) {
-  const camera = useRef<HTMLInputElement>(null);
-  const arquivo = useRef<HTMLInputElement>(null);
+export function EtapaFotos({ f, erros, aoAdicionar, aoRemover, ia, dados }: PropsFotos) {
+  const entrada = useRef<HTMLInputElement>(null);
+  const cheio = f.fotos.length >= FOTOS_MAX;
   function mudou(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
+    const arqs = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (f) aoEscolher('detalhe', f);
+    if (arqs.length) aoAdicionar(arqs);
   }
   return (
-    <div className="slot-adicionar">
-      <button type="button" className="botao botao--secundario botao--compacto" onClick={() => camera.current?.click()}>
-        <Icone nome="camera" tamanho={20} />
-        Tirar foto de detalhe
-      </button>
-      <button type="button" className="botao botao--secundario botao--compacto" onClick={() => arquivo.current?.click()}>
-        <Icone nome="pasta" tamanho={20} />
-        Da galeria
-      </button>
-      <input ref={camera} hidden type="file" accept={TIPOS_ACEITOS} capture="environment" data-slot="detalhe-camera" onChange={mudou} />
-      <input ref={arquivo} hidden type="file" accept={TIPOS_ACEITOS} data-slot="detalhe-arquivo" onChange={mudou} />
+    <div className="formulario">
+      <section className="fotos-anuncio" aria-label="Fotos" data-invalido={erros['fotos.geral'] ? 'true' : undefined} tabIndex={erros['fotos.geral'] ? -1 : undefined}>
+        <ol className="fotos-grade">
+          {f.fotos.map((x, i) => (
+            <FotoNumerada key={x.chave} foto={x} n={i + 1} aoRemover={aoRemover} />
+          ))}
+          {!cheio && (
+            <li>
+              <button type="button" className="foto-mais" onClick={() => entrada.current?.click()}>
+                <Icone nome="camera" tamanho={28} />
+                <span>{f.fotos.length ? 'Mais fotos' : 'Adicionar fotos'}</span>
+              </button>
+            </li>
+          )}
+        </ol>
+        <input ref={entrada} hidden type="file" multiple accept={TIPOS_ACEITOS} data-slot="fotos" onChange={mudou} />
+        <p className="campo__ajuda">{cheio ? 'Limite de 8 fotos.' : 'Mínimo 2, até 8. A foto 1 é a capa.'}</p>
+        {erros['fotos.geral'] && (
+          <p className="campo__erro">
+            <Icone nome="alertaCirculo" tamanho={20} />
+            <span>{erros['fotos.geral']}</span>
+          </p>
+        )}
+      </section>
+      {ia}
+      {dados}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Etapa 2 */
-interface PropsPeca {
-  f: Formulario;
-  erros: Erros;
-  catalogo: TipoCatalogo[];
-  set: (p: Partial<Formulario>) => void;
-  /** Campos que vieram da IA: ficam marcados até a pessoa editar (A55). */
-  aplicados?: AplicadosIa | null;
+/* ------------------------------------------------------------------ Dados da peça (edição na linha) */
+interface PropsLinha {
+  rotulo: string;
+  valor: string;
+  erro?: string;
+  /** Linha vazia abre já em edição. */
+  vazio: boolean;
+  editor: ReactNode;
 }
 
-export function EtapaPeca({ f, erros, catalogo, set, aplicados = null }: PropsPeca) {
-  const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
-  const marca = (c: Parameters<typeof marcadoIa>[2]) => (aplicados && marcadoIa(f, aplicados, c) ? TEXTO_MARCA_IA : undefined);
+function LinhaDado({ rotulo, valor, erro, vazio, editor }: PropsLinha) {
+  // Vazia abre em edição e continua aberta enquanto a pessoa digita; fecha no ✓, no Enter ou no Escape.
+  const [aberta, setAberta] = useState(vazio);
+  const [focar, setFocar] = useState(false);
+  const caixa = useRef<HTMLDivElement>(null);
+  const lapis = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (vazio) setAberta(true);
+  }, [vazio]);
+  const editando = aberta || vazio || Boolean(erro);
+  useEffect(() => {
+    if (!focar) return;
+    caixa.current?.querySelector<HTMLElement>('input, select')?.focus();
+    setFocar(false);
+  }, [focar]);
+  const fechar = () => {
+    setAberta(false);
+    requestAnimationFrame(() => lapis.current?.focus());
+  };
+  const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Enter confirma só esta linha (não envia o formulário); Escape também fecha.
+    if ((e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') || e.key === 'Escape') {
+      e.preventDefault();
+      if (!vazio) fechar();
+    }
+  };
+  if (!editando) {
+    return (
+      <div className="dado-linha">
+        <div className="dado-linha__texto">
+          <span className="dado-linha__rotulo">{rotulo}</span>
+          <span className="dado-linha__valor">{valor}</span>
+        </div>
+        <button ref={lapis} type="button" className="dado-linha__lapis" onClick={() => {
+            setAberta(true);
+            setFocar(true);
+          }} aria-label={`Editar ${rotulo.toLowerCase()}`}>
+          <Icone nome="lapis" tamanho={20} />
+        </button>
+      </div>
+    );
+  }
   return (
-    <div className="formulario">
-      {aplicados && temMarcaIa(f, aplicados) && (
-        <Aviso tom="info">Os campos marcados vieram da identificação por foto. Confira cada um: a IA pode errar. A marca some quando você edita o campo.</Aviso>
+    <div className="dado-linha dado-linha--editando" ref={caixa} onKeyDown={tecla}>
+      <div className="dado-linha__editor">{editor}</div>
+      {!vazio && (
+        <button type="button" className="dado-linha__ok" onClick={fechar} aria-label={`Concluir ${rotulo.toLowerCase()}`}>
+          <Icone nome="certo" tamanho={20} />
+        </button>
       )}
-      <GrupoOpcoes legenda="Tipo da peça" erro={erros.tipo} colunas={2} marca={marca('tipo')}>
-        {catalogo.map((t) => (
-          <Opcao key={t.tipo} nome="tipo" valor={t.tipo} marcado={f.tipo === t.tipo} aoMarcar={(v) => set({ tipo: v as Formulario['tipo'], campos: f.tipo === v ? f.campos : {} })}>
-            {t.rotulo}
-          </Opcao>
-        ))}
-      </GrupoOpcoes>
+    </div>
+  );
+}
 
-      <GrupoOpcoes legenda="O que você está anunciando" ajuda="Lote de coleção reúne peças diferentes. Lote reúne várias peças parecidas." colunas={3}>
-        {(Object.keys(ROTULO_CATEGORIA) as Categoria[]).map((c) => (
-          <Opcao key={c} nome="categoria" valor={c} marcado={f.categoria === c} aoMarcar={(v) => set({ categoria: v as Categoria })}>
-            {ROTULO_CATEGORIA[c]}
-          </Opcao>
-        ))}
-      </GrupoOpcoes>
+const ROTULO_TIPO_CURTO = (catalogo: TipoCatalogo[], tipo: string) => catalogo.find((t) => t.tipo === tipo)?.rotulo ?? '';
 
-      <Campo
-        rotulo="Título"
-        name="titulo"
-        autoComplete="off"
-        maxLength={140}
-        marca={marca('titulo')}
-        value={f.titulo}
-        onChange={(e) => set({ titulo: e.target.value })}
-        erro={erros.titulo}
-        ajuda="Tipo, país, valor ou tema, ano ou período, material. Exemplo: Moeda Brasil 1000 réis 1925 prata."
-      />
-      <AreaTexto rotulo="Descrição" name="descricao" rows={5} maxLength={2100} value={f.descricao} onChange={(e) => set({ descricao: e.target.value })} erro={erros.descricao} ajuda="Estado da peça, marcas de uso e o que aparece nas fotos. Não escreva telefone, e-mail nem link: o contato é pelo Balcão." />
-
-      {ehLote(f.categoria) && (
-        <Campo rotulo="Quantidade de peças no lote" name="quantidade" inputMode="numeric" autoComplete="off" value={f.quantidade} onChange={(e) => set({ quantidade: e.target.value })} erro={erros.quantidade} />
-      )}
-
-      {f.tipo && (
-        <fieldset className="grupo grupo--dados">
-          <legend className="campo__rotulo">Dados da peça</legend>
-          <p className="campo__ajuda">Tudo o que você preenche aqui aparece no anúncio como "informado pelo vendedor".</p>
-          {tipoAtual?.campos.map((c) => {
-            const rotulo = `${c.rotulo}${c.unidade ? ` (${c.unidade})` : ''}`;
-            const valor = f.campos[c.chave] ?? '';
-            const mudar = (v: string) => set({ campos: { ...f.campos, [c.chave]: v } });
-            const m = (['pais', 'periodo', 'denominacao', 'ano', 'material'] as const).find((k) => k === c.chave);
-            const mc = m ? marca(m) : undefined;
-            if (c.tipo === 'lista') {
-              return (
-                <Selecao key={c.chave} rotulo={`${rotulo}${c.obrigatorio ? '' : ' (opcional)'}`} marca={mc} name={c.chave} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]}>
-                  <option value="">Escolha…</option>
-                  {c.opcoes?.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </Selecao>
-              );
-            }
-            return <Campo key={c.chave} rotulo={rotulo} opcional={!c.obrigatorio} marca={mc} name={c.chave} autoComplete="off" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valor} onChange={(e) => mudar(e.target.value)} erro={erros[`campo.${c.chave}`]} />;
-          })}
-          <Selecao rotulo="Conservação (opcional)" marca={marca('conservacao') ? 'Estimativa da IA, confira' : undefined} name="conservacao" value={f.conservacao} onChange={(e) => set({ conservacao: e.target.value })} ajuda="Escolha a que mais se aproxima. Quem compra vê pelas fotos.">
-            <option value="">Não informar</option>
-            {CONSERVACOES.map((c) => (
-              <option key={c} value={c}>
-                {ROTULO_CONSERVACAO[c]}
+/** `rodada` muda quando a IA preenche: as linhas remontam fechadas, mostrando os valores com o lápis ao lado. */
+export function DadosPeca({ f, erros, catalogo, set, rodada = 0 }: { f: Formulario; erros: Erros; catalogo: TipoCatalogo[]; set: (p: Partial<Formulario>) => void; rodada?: number }) {
+  const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
+  const lote = ehLote(f.categoria);
+  return (
+    <section className="dados-peca" aria-labelledby="dados-titulo" key={rodada}>
+      <h3 id="dados-titulo">Dados da peça</h3>
+      <LinhaDado
+        rotulo="Tipo"
+        valor={ROTULO_TIPO_CURTO(catalogo, f.tipo)}
+        vazio={!f.tipo}
+        erro={erros.tipo}
+        editor={
+          <Selecao rotulo="Tipo" name="tipo" value={f.tipo} erro={erros.tipo} onChange={(e) => set({ tipo: e.target.value as Formulario['tipo'], campos: f.tipo === e.target.value ? f.campos : {} })}>
+            <option value="">Escolha…</option>
+            {catalogo.map((t) => (
+              <option key={t.tipo} value={t.tipo}>
+                {t.rotulo}
               </option>
             ))}
           </Selecao>
-        </fieldset>
+        }
+      />
+      <LinhaDado
+        rotulo="Título"
+        valor={f.titulo}
+        vazio={!f.titulo.trim()}
+        erro={erros.titulo}
+        editor={<Campo rotulo="Título" name="titulo" autoComplete="off" maxLength={140} placeholder="Ex.: 1000 réis 1925 prata" value={f.titulo} onChange={(e) => set({ titulo: e.target.value })} erro={erros.titulo} />}
+      />
+      {tipoAtual?.campos.map((c) => {
+        const rotulo = `${c.rotulo}${c.unidade ? ` (${c.unidade})` : ''}`;
+        const valor = f.campos[c.chave] ?? '';
+        const erro = erros[`campo.${c.chave}`];
+        const mudar = (v: string) => set({ campos: { ...f.campos, [c.chave]: v } });
+        // Campo opcional vazio fica fechado ("—"), para a lista não virar um formulário longo.
+        const vazio = !valor.trim() && c.obrigatorio;
+        const editor =
+          c.tipo === 'lista' ? (
+            <Selecao rotulo={rotulo} name={c.chave} value={valor} onChange={(e) => mudar(e.target.value)} erro={erro}>
+              <option value="">Escolha…</option>
+              {c.opcoes?.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Selecao>
+          ) : (
+            <Campo rotulo={rotulo} name={c.chave} autoComplete="off" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valor} onChange={(e) => mudar(e.target.value)} erro={erro} />
+          );
+        return <LinhaDado key={`${f.tipo}-${c.chave}`} rotulo={c.rotulo} valor={valor.trim() ? `${valor}${c.unidade ? ` ${c.unidade}` : ''}` : '—'} vazio={vazio} erro={erro} editor={editor} />;
+      })}
+      {f.tipo && (
+        <LinhaDado
+          rotulo="Conservação"
+          valor={f.conservacao ? (ROTULO_CONSERVACAO[f.conservacao] ?? f.conservacao) : '—'}
+          vazio={false}
+          editor={
+            <Selecao rotulo="Conservação" name="conservacao" value={f.conservacao} onChange={(e) => set({ conservacao: e.target.value })}>
+              <option value="">Não informar</option>
+              {CONSERVACOES.map((c) => (
+                <option key={c} value={c}>
+                  {ROTULO_CONSERVACAO[c]}
+                </option>
+              ))}
+            </Selecao>
+          }
+        />
       )}
-
-      <GrupoOpcoes legenda="A peça é uma réplica?" ajuda="Réplica é cópia ou reprodução. O anúncio leva a etiqueta Réplica, e isso precisa estar claro nas fotos e no texto." erro={erros.replica} colunas={2}>
-        <Opcao nome="replica" valor="nao" marcado={f.replica === 'nao'} aoMarcar={() => set({ replica: 'nao' })}>
-          Não, é original
-        </Opcao>
-        <Opcao nome="replica" valor="sim" marcado={f.replica === 'sim'} aoMarcar={() => set({ replica: 'sim' })}>
-          Sim, é réplica
-        </Opcao>
-      </GrupoOpcoes>
-    </div>
+      <LinhaDado
+        rotulo="Anúncio"
+        valor={lote ? `${ROTULO_CATEGORIA[f.categoria]}, ${f.quantidade} peças` : ROTULO_CATEGORIA[f.categoria]}
+        vazio={false}
+        erro={erros.quantidade}
+        editor={
+          <div className="dado-linha__par">
+            <Selecao rotulo="Anúncio" name="categoria" value={f.categoria} onChange={(e) => set({ categoria: e.target.value as Categoria, quantidade: e.target.value === 'peca_avulsa' ? '1' : f.quantidade === '1' ? '' : f.quantidade })}>
+              {(Object.keys(ROTULO_CATEGORIA) as Categoria[]).map((c) => (
+                <option key={c} value={c}>
+                  {ROTULO_CATEGORIA[c]}
+                </option>
+              ))}
+            </Selecao>
+            {lote && <Campo rotulo="Quantas peças" name="quantidade" inputMode="numeric" autoComplete="off" value={f.quantidade} onChange={(e) => set({ quantidade: e.target.value })} erro={erros.quantidade} />}
+          </div>
+        }
+      />
+      <LinhaDado
+        rotulo="Réplica"
+        valor={f.replica === 'sim' ? 'Sim, é réplica' : 'Não, é original'}
+        vazio={!f.replica}
+        erro={erros.replica}
+        editor={
+          <Selecao rotulo="Réplica" name="replica" value={f.replica} erro={erros.replica} onChange={(e) => set({ replica: e.target.value as Formulario['replica'] })}>
+            <option value="nao">Não, é original</option>
+            <option value="sim">Sim, é réplica</option>
+          </Selecao>
+        }
+      />
+    </section>
   );
 }
 
-/* ------------------------------------------------------------------ Etapa 3 */
-interface PropsPreco {
-  f: Formulario;
-  erros: Erros;
-  set: (p: Partial<Formulario>) => void;
-}
-
-export function EtapaPreco({ f, erros, set }: PropsPreco) {
+/* ------------------------------------------------------------------ Etapa 2: descrição e preço */
+export function EtapaDescricaoPreco({ f, erros, set }: { f: Formulario; erros: Erros; set: (p: Partial<Formulario>) => void }) {
   const porPeca = textoPrecoPorPeca(f);
+  const combinar = f.precoModo === 'combinar';
   return (
     <div className="formulario">
-      <GrupoOpcoes legenda="Preço" erro={erros.precoModo} colunas={2}>
-        <Opcao nome="precoModo" valor="valor" marcado={f.precoModo === 'valor'} aoMarcar={() => set({ precoModo: 'valor' })}>
-          Informar o valor
-        </Opcao>
-        <Opcao nome="precoModo" valor="combinar" marcado={f.precoModo === 'combinar'} aoMarcar={() => set({ precoModo: 'combinar' })}>
-          A combinar
-        </Opcao>
-      </GrupoOpcoes>
-      {f.precoModo === 'valor' && (
+      <AreaTexto rotulo="Descrição" name="descricao" rows={5} maxLength={2100} placeholder="Estado da peça, marcas de uso, detalhes." value={f.descricao} onChange={(e) => set({ descricao: e.target.value })} erro={erros.descricao} />
+      <div className="preco-linha">
         <Campo
-          rotulo={ehLote(f.categoria) ? 'Valor do lote inteiro, em reais (R$)' : 'Valor em reais (R$)'}
+          rotulo={ehLote(f.categoria) ? 'Preço do lote (R$)' : 'Preço (R$)'}
           name="preco"
           inputMode="decimal"
           autoComplete="off"
           placeholder="0,00"
-          value={f.preco}
-          onChange={(e) => set({ preco: e.target.value })}
-          erro={erros.preco}
-          ajuda="O valor mínimo é R$ 1,00. Use vírgula para os centavos."
+          disabled={combinar}
+          value={combinar ? '' : f.preco}
+          onChange={(e) => set({ preco: e.target.value, precoModo: 'valor' })}
+          erro={erros.preco ?? erros.precoModo}
         />
-      )}
-      {f.precoModo === 'combinar' && <p className="campo__ajuda">O anúncio aparece com "A combinar". Quem tiver interesse fala com você para acertar o valor.</p>}
+        <Caixa name="combinar" checked={combinar} onChange={(e) => set({ precoModo: e.target.checked ? 'combinar' : 'valor' })}>
+          A combinar
+        </Caixa>
+      </div>
       {porPeca && (
         <p className="preco-por-peca" role="status">
-          <strong>Preço por peça:</strong> {porPeca}
+          <strong>Por peça:</strong> {porPeca}
         </p>
       )}
-      <p className="campo__ajuda">O Balcão não recebe pagamento nem calcula frete. O pagamento e o envio são combinados direto entre você e o interessado.</p>
-      <details className="dica">
-        <summary>Dicas de guarda e envio</summary>
-        <ul>
-          <li>Nunca guarde em PVC: ele solta ácido e mancha a peça. Prefira Mylar ou PET, polipropileno, polietileno, acrílico ou cartão de pH neutro.</li>
-          <li>Papel e selos ficam bem em envelope glassine ou em cartão pH neutro.</li>
-          <li>No envio, use embalagem rígida ou anti-dobra, principalmente para cédulas e selos.</li>
-          <li>Isto é uma dica de cuidado, não uma regra do Balcão.</li>
-        </ul>
-      </details>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Etapa 4 */
-const PROIBIDOS_PADRAO = [
-  'Cédula ou moeda falsificada apresentada como genuína.',
-  'Réplica ou reprodução sem a marca "Réplica" no anúncio e na foto.',
-  'Bem cultural ou arqueológico de origem duvidosa.',
-  'Peça roubada ou sob disputa.',
-  'Itens fora do tema, como armas e drogas.',
-  'Anúncio que peça pagamento adiantado a terceiros.',
-  'Dados pessoais no texto: telefone, e-mail ou link externo.',
-];
-
-interface PropsRevisar {
+/* ------------------------------------------------------------------ Etapa 3: publicar */
+interface PropsPublicar {
   f: Formulario;
   erros: Erros;
   catalogo: TipoCatalogo[];
   proibidos: string | null;
   set: (p: Partial<Formulario>) => void;
   irPara: (etapa: number) => void;
-  /** A IA sugeriu campos para uma foto deste anúncio: a conferência é obrigatória (A55). */
-  iaExigida?: boolean;
-  conferidoIa?: boolean;
-  aoConferir?: (v: boolean) => void;
 }
 
-function Bloco({ titulo, etapa, irPara, children }: { titulo: string; etapa: number; irPara: (e: number) => void; children: React.ReactNode }) {
-  return (
-    <section className="revisao__bloco">
-      <div className="revisao__topo">
-        <h3>{titulo}</h3>
-        <button type="button" className="botao botao--secundario botao--compacto" onClick={() => irPara(etapa)}>
-          Alterar<span className="so-leitor">: {titulo.toLowerCase()}</span>
-        </button>
-      </div>
-      {children}
-    </section>
-  );
-}
+const PROIBIDOS_PADRAO = [
+  'Cédula ou moeda falsificada apresentada como genuína.',
+  'Réplica sem a palavra "Réplica" no anúncio.',
+  'Bem cultural ou arqueológico de origem duvidosa.',
+  'Peça roubada ou sob disputa.',
+  'Itens fora do tema, como armas e drogas.',
+  'Telefone, e-mail ou link no texto.',
+];
 
-function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
-  return (
-    <div className="dado">
-      <dt>{rotulo}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-export function EtapaRevisar({ f, erros, catalogo, proibidos, set, irPara, iaExigida = false, conferidoIa = false, aoConferir }: PropsRevisar) {
+export function EtapaPublicar({ f, erros, catalogo, proibidos, set, irPara }: PropsPublicar) {
   const tipo = catalogo.find((t) => t.tipo === f.tipo);
   const porPeca = textoPrecoPorPeca(f);
+  const capa = f.fotos[0];
   return (
     <div className="formulario">
-      <p>Confira tudo antes de enviar. A moderação analisa o anúncio, e ele só aparece no site depois de aprovado.</p>
-      <Bloco titulo="Fotos" etapa={1} irPara={irPara}>
-        <ul className="revisao__fotos">
-          {f.fotos.map((x) => (
-            <li key={x.chave}>
-              {x.url && <img src={x.url} alt={`${nomePapel(x.papel)} da peça`} />}
-              <span>{nomePapel(x.papel)}</span>
-            </li>
-          ))}
-        </ul>
-      </Bloco>
-      <Bloco titulo="Peça" etapa={2} irPara={irPara}>
-        <dl className="dados">
-          <Dado rotulo="Tipo">{tipo?.rotulo ?? 'Não informado'}</Dado>
-          <Dado rotulo="Anúncio">{ROTULO_CATEGORIA[f.categoria]}{ehLote(f.categoria) ? `, ${f.quantidade} peças` : ''}</Dado>
-          <Dado rotulo="Título">
-            <span className="quebra">{f.titulo.trim()}</span>
-          </Dado>
-          <Dado rotulo="Descrição">
-            <span className="quebra revisao__descricao">{f.descricao.trim()}</span>
-          </Dado>
-          {tipo?.campos.map((c) => {
-            const v = (f.campos[c.chave] ?? '').trim();
-            return v ? (
-              <Dado key={c.chave} rotulo={c.rotulo}>
-                <span className="quebra">{v}{c.unidade ? ` ${c.unidade}` : ''}</span>
-              </Dado>
-            ) : null;
-          })}
-          {f.conservacao && <Dado rotulo="Conservação">{ROTULO_CONSERVACAO[f.conservacao]}</Dado>}
-          <Dado rotulo="Réplica">{f.replica === 'sim' ? 'Sim, é réplica' : f.replica === 'nao' ? 'Não' : 'Não informado'}</Dado>
-        </dl>
-      </Bloco>
-      <Bloco titulo="Preço" etapa={3} irPara={irPara}>
-        <dl className="dados">
-          <Dado rotulo={ehLote(f.categoria) ? 'Valor do lote' : 'Valor'}>{resumoPreco(f)}</Dado>
-          {porPeca && <Dado rotulo="Preço por peça">{porPeca}</Dado>}
-        </dl>
-      </Bloco>
+      <article className="previa-anuncio">
+        {capa?.url && <img className="previa-anuncio__capa" src={capa.url} alt="Foto 1" />}
+        <div className="previa-anuncio__corpo">
+          <p className="previa-anuncio__tipo">
+            {tipo?.rotulo ?? ''}
+            {ehLote(f.categoria) ? ` · ${ROTULO_CATEGORIA[f.categoria]}, ${f.quantidade} peças` : ''}
+            {f.replica === 'sim' ? ' · Réplica' : ''}
+            {f.conservacao ? ` · ${f.conservacao}` : ''}
+          </p>
+          <h3 className="previa-anuncio__titulo quebra">{f.titulo.trim()}</h3>
+          <p className="previa-anuncio__preco">
+            {resumoPreco(f)}
+            {porPeca && <span className="previa-anuncio__por-peca"> ({porPeca} por peça)</span>}
+          </p>
+          <p className="previa-anuncio__desc quebra">{f.descricao.trim()}</p>
+          <p className="previa-anuncio__fotos">{f.fotos.length} fotos</p>
+        </div>
+      </article>
+      <div className="previa-anuncio__alterar">
+        <button type="button" className="botao-texto" onClick={() => irPara(1)}>
+          <Icone nome="lapis" tamanho={18} />
+          Fotos e dados
+        </button>
+        <button type="button" className="botao-texto" onClick={() => irPara(2)}>
+          <Icone nome="lapis" tamanho={18} />
+          Descrição e preço
+        </button>
+      </div>
 
-      {iaExigida && (
-        <fieldset className="grupo grupo--declaracao grupo--ia">
-          <legend className="campo__rotulo">Identificação por foto</legend>
-          <p className="campo__ajuda">A IA só sugere. Antes de enviar, confira na etapa Peça cada campo que ela preencheu: tipo, título, dados e conservação.</p>
-          <Caixa name="conferencia_ia" checked={conferidoIa} onChange={(e) => aoConferir?.(e.target.checked)} erro={erros.conferencia_ia}>
-            Conferi todos os campos sugeridos pela IA
-          </Caixa>
-        </fieldset>
-      )}
-
-      <fieldset className="grupo grupo--declaracao">
-        <legend className="campo__rotulo">Declaração</legend>
+      <div className="declaracao">
+        <Caixa name="declaracao" checked={f.declaracao} onChange={(e) => set({ declaracao: e.target.checked })} erro={erros.declaracao ?? erros.conferencia_ia}>
+          Conferi os dados e declaro que a peça não é um item proibido.
+        </Caixa>
         <details className="dica">
-          <summary>Ver a lista de itens proibidos</summary>
+          <summary>Itens proibidos</summary>
           {proibidos ? (
             <p className="proibidos-texto">{proibidos}</p>
           ) : (
@@ -484,10 +398,7 @@ export function EtapaRevisar({ f, erros, catalogo, proibidos, set, irPara, iaExi
             </ul>
           )}
         </details>
-        <Caixa name="declaracao" checked={f.declaracao} onChange={(e) => set({ declaracao: e.target.checked })} erro={erros.declaracao}>
-          Declaro que esta peça não é um item proibido e que as informações são verdadeiras. Se for réplica, está dito no anúncio.
-        </Caixa>
-      </fieldset>
+      </div>
     </div>
   );
 }

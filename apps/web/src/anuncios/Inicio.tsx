@@ -249,17 +249,17 @@ function PainelFiltros({ params, aoFechar, lateral }: { params: URLSearchParams;
   );
 }
 
-/** Faixa de abertura da página inicial: o palácio e as moedas do modelo, com os dois caminhos que o Balcão oferece. */
+/** Faixa de abertura da página inicial: a moeda de ouro na luva, com os dois caminhos que o Balcão oferece. */
 function Banner() {
   return (
     <section className="banner" aria-labelledby="banner-titulo">
       <img
         className="banner__imagem"
         src="/marca/banner-1200.webp"
-        srcSet="/marca/banner-800.webp 800w, /marca/banner-1200.webp 1200w"
+        srcSet="/marca/banner-800.webp 800w, /marca/banner-1200.webp 1114w"
         sizes="(min-width: 1100px) 900px, 100vw"
-        width={1200}
-        height={362}
+        width={1114}
+        height={332}
         alt=""
         fetchPriority="high"
       />

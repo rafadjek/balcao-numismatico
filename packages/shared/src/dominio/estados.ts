@@ -269,6 +269,15 @@ export function validarTransicao(
       apagarLinha = !ctx.temHistorico;
       break;
     case 'pendente>ativo':
+      if (ator.papel === 'sistema') {
+        // 0420: publicação automática (conta ativa e sem pausa de denúncia, moderação, suspensão ou exclusão).
+        falha =
+          contaOk() ??
+          (pausas.some((p) => p === 'denuncia' || p === 'moderador' || p === 'suspensao' || p === 'exclusao')
+            ? recusa('PAUSA_BLOQUEIA_APROVACAO', 'Pausa de denúncia, moderação, suspensão ou exclusão aberta.')
+            : null);
+        break;
+      }
       falha =
         exigePapel('moderador', 'admin') ??
         contaOk() ??
