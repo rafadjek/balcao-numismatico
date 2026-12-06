@@ -50,7 +50,7 @@ function Pecas({ id, nome }: { id: string; nome: string }) {
       {estado.fase === 'ok' && estado.dados.itens.length > 0 && (
         <ul className="grade-cartelas grade-cartelas--perfil" aria-label={`Anúncios de ${nome}`}>
           {estado.dados.itens.map((c) => (
-            <Cartela key={c.codigo} href={`/anuncio/${c.codigo.slice(1)}`} titulo={c.titulo} codigo={c.codigo} foto={c.foto ? { src: c.foto.url, alt: c.foto.alt } : null} tipo={c.tipo} precoCentavos={c.preco_centavos} uf={c.vendedor.uf} replica={c.replica} vendida={c.estado === 'vendido'} />
+            <Cartela key={c.codigo} href={`/anuncio/${c.codigo.slice(1)}`} titulo={c.titulo} codigo={c.codigo} foto={c.foto ? { src: c.foto.url, alt: c.foto.alt } : null} tipo={c.tipo} precoCentavos={c.preco_centavos} uf={c.vendedor.uf} lote={c.categoria === 'lote'} replica={c.replica} vendida={c.estado === 'vendido'} />
           ))}
         </ul>
       )}

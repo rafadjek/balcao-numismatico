@@ -1,5 +1,5 @@
 {
- "contrato_versao": 10,
+ "contrato_versao": 11,
  "rotas": {
   "GET /saude": {
    "valido": {

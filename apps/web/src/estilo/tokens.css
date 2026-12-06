@@ -1,11 +1,25 @@
-/* Tokens do Balcão (DESIGN.md é a fonte; branding.md manda nas cores).
-   Tema claro por padrão; o tema escuro vem do sistema (prefers-color-scheme), sem botão. */
+/* Tokens do Balcão Numismático (layout final de 05/12/2026: modelo do Rafael, preto e dourado).
+   Um tema só, escuro, como o modelo: a peça brilha sobre o veludo preto. DESIGN.md registra; docs/branding.md manda. */
 
 @font-face {
-  font-family: "Bricolage Grotesque";
-  src: url("/fontes/bricolage-grotesque-700.woff2") format("woff2");
+  font-family: "Cinzel";
+  src: url("/fontes/cinzel-700.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("/fontes/playfair-display-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("/fontes/playfair-display-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
   font-display: swap;
 }
 @font-face {
@@ -31,10 +45,11 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   /* Fontes */
-  --fonte-titulo: "Bricolage Grotesque", system-ui, sans-serif;
+  --fonte-marca: "Cinzel", "Playfair Display", Georgia, serif;
+  --fonte-titulo: "Playfair Display", Georgia, serif;
   --fonte-texto: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --fonte-codigo: "Spline Sans Mono", ui-monospace, "Cascadia Mono", monospace;
 
@@ -49,113 +64,72 @@
   --e-8: 64px;
 
   /* Raios */
-  --raio: 4px;
-  --raio-etiqueta: 2px;
+  --raio: 6px;
+  --raio-etiqueta: 4px;
   --raio-chip: 999px;
 
   /* Medidas */
-  --largura-max: 1200px;
+  --largura-max: 1320px;
   --alvo: 44px;
   --altura-controle: 48px;
-  --altura-barra-inferior: 56px;
+  --altura-barra-inferior: 60px;
 
-  /* Cores: claro */
-  --fundo: #edeff2;
-  --superficie: #ffffff;
-  --superficie-2: #f6f7f9;
-  --tapete: #d9dce1;
-  --texto: #12151c;
-  --texto-2: #4a5160;
-  --linha: #d3d8df;
-  --borda-campo: #7f889a;
+  /* Veludo preto e ouro */
+  --fundo: #0b0a08;
+  --superficie: #16130e;
+  --superficie-2: #201b13;
+  --tapete: #1d1913; /* fundo atrás da foto: escuro quente, a peça clara ou de bronze segue legível */
+  --texto: #f3ecdf;
+  --texto-2: #c2b79f;
+  --linha: #3a3122;
+  --linha-ouro: #6b5428; /* filete dourado dos cartões e divisórias */
+  --borda-campo: #9a8a68;
 
-  --primaria: #1f3ab5; /* preenchimento de botão e faixa de busca */
-  --primaria-hover: #1a3098;
-  --sobre-primaria: #ffffff;
-  --primaria-texto: #1f3ab5; /* link, contorno e marca sobre superfície */
-  --primaria-tinta: #e6eafb;
-  --foco: #1f3ab5;
-  --foco-na-faixa: #ffffff;
+  --ouro: #d9aa45;
+  --ouro-claro: #f0cd73;
+  --ouro-escuro: #a97f26;
+  --primaria: #d9aa45; /* preenchimento de botão */
+  --primaria-hover: #ebbf5c;
+  --sobre-primaria: #15110a;
+  --primaria-texto: #e9c063; /* link, contorno e marca sobre fundo escuro */
+  --primaria-tinta: #2b2313;
+  --foco: #f0cd73;
+  --foco-na-faixa: #f0cd73;
 
-  --verde: #0e6b4d;
+  --verde: #1f8a4c; /* "Falar com o vendedor" e Cédula: preenchimento com texto branco */
+  --verde-hover: #24a058;
   --tijolo: #a3361f;
-  --amarelo: #f5c533;
-  --tinta-etiqueta: #12151c;
+  --amarelo: #d9aa45;
+  --tinta-etiqueta: #15110a;
   --sobre-cor: #ffffff;
 
-  --erro: #b42318;
-  --erro-texto: #b42318;
-  --erro-fundo: #fdecea;
-  --sucesso-texto: #0e6b4d;
-  --sucesso-fundo: #e5f4ec;
-  --aviso-texto: #8a5a00;
-  --aviso-fundo: #fff3d1;
-  --tijolo-texto: #a3361f;
+  --erro: #e0574a;
+  --erro-texto: #ff8d82;
+  --erro-fundo: #3a1a16;
+  --sucesso-texto: #5cd08f;
+  --sucesso-fundo: #12291c;
+  --aviso-texto: #f2c46b;
+  --aviso-fundo: #2e2410;
+  --tijolo-texto: #ff9b84;
 
-  --campo-fundo: #ffffff;
-  --selecao: #cfd8ff;
-  --sombra-flutuante: 0 2px 8px rgb(18 21 28 / 12%);
+  --campo-fundo: #0f0d09;
+  --selecao: #6b5428;
+  --sombra-flutuante: 0 6px 20px rgb(0 0 0 / 55%);
+  --sombra-cartao: 0 2px 10px rgb(0 0 0 / 45%);
 
   /* Faixas de estado do anúncio: fundo e texto */
-  --fx-rascunho-fundo: #e3e6eb;
-  --fx-rascunho-texto: #2f3541;
-  --fx-analise-fundo: #fff3d1;
-  --fx-analise-texto: #8a5a00;
-  --fx-ativo-fundo: #e5f4ec;
-  --fx-ativo-texto: #0e6b4d;
-  --fx-recusado-fundo: #fdecea;
-  --fx-recusado-texto: #b42318;
-  --fx-pausado-fundo: #3a4150;
+  --fx-rascunho-fundo: #262016;
+  --fx-rascunho-texto: #d6ccb8;
+  --fx-analise-fundo: #2e2410;
+  --fx-analise-texto: #f2c46b;
+  --fx-ativo-fundo: #12291c;
+  --fx-ativo-texto: #5cd08f;
+  --fx-recusado-fundo: #3a1a16;
+  --fx-recusado-texto: #ff8d82;
+  --fx-pausado-fundo: #3d3628;
   --fx-pausado-texto: #ffffff;
-  --fx-vendida-fundo: #14257a;
+  --fx-vendida-fundo: #6b5428;
   --fx-vendida-texto: #ffffff;
-  --fx-removido-fundo: #f6f7f9;
-  --fx-removido-texto: #4a5160;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fundo: #11141b;
-    --superficie: #1a1f29;
-    --superficie-2: #232a36;
-    --tapete: #3b4252; /* tom médio-escuro: peça clara e peça escura (bronze, patina) seguem legíveis */
-    --texto: #eceef2;
-    --texto-2: #a9b1c0;
-    --linha: #2e3644;
-    --borda-campo: #8b95a8;
-
-    --primaria: #8ca2ff;
-    --primaria-hover: #a5b6ff;
-    --sobre-primaria: #11141b;
-    --primaria-texto: #8ca2ff;
-    --primaria-tinta: #232b52;
-    --foco: #8ca2ff;
-
-    --erro-texto: #ff8d82;
-    --erro-fundo: #3a1c1c;
-    --sucesso-texto: #4cc49a;
-    --sucesso-fundo: #12291f;
-    --aviso-texto: #f2c46b;
-    --aviso-fundo: #2b2312;
-    --tijolo-texto: #ff8f78;
-
-    --campo-fundo: #11141b;
-    --selecao: #34417a;
-    --sombra-flutuante: 0 2px 8px rgb(0 0 0 / 40%);
-
-    --fx-rascunho-fundo: #232a36;
-    --fx-rascunho-texto: #c9cfda;
-    --fx-analise-fundo: #2b2312;
-    --fx-analise-texto: #f2c46b;
-    --fx-ativo-fundo: #12291f;
-    --fx-ativo-texto: #4cc49a;
-    --fx-recusado-fundo: #3a1c1c;
-    --fx-recusado-texto: #ff8d82;
-    --fx-pausado-fundo: #3a4150;
-    --fx-pausado-texto: #ffffff;
-    --fx-vendida-fundo: #1f2e8a;
-    --fx-vendida-texto: #ffffff;
-    --fx-removido-fundo: #1a1f29;
-    --fx-removido-texto: #a9b1c0;
-  }
+  --fx-removido-fundo: #16130e;
+  --fx-removido-texto: #c2b79f;
 }

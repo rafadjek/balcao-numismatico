@@ -82,7 +82,7 @@ export function App() {
   const titulo = ehVitrine ? 'Vitrine de componentes' : caminho === '/' ? 'Balcão' : tela ? tela.titulo : 'Página não encontrada';
 
   useEffect(() => {
-    document.title = caminho === '/' && !ehVitrine ? 'Balcão: compre e venda entre colecionadores' : `${titulo} · Balcão`;
+    document.title = caminho === '/' && !ehVitrine ? 'Balcão Numismático: compre e venda entre colecionadores' : `${titulo} · Balcão`;
     // Em troca de tela, o foco vai para o conteúdo (o leitor de tela anuncia a nova página).
     if (primeira.current) {
       primeira.current = false;

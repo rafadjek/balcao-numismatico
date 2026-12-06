@@ -189,7 +189,7 @@ test('produção não contém a vitrine nem dados de demonstração', async () =
 test('fontes próprias e movimento reduzido', async () => {
   const { ctx, page, coleta } = await abrir(390, 844, 'light', urlVitrine, '/vitrine', { reduzirMovimento: true });
   const fontes = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family} ${f.weight}`));
-  expect(fontes.join('|')).toContain('Bricolage Grotesque');
+  expect(fontes.join('|')).toContain('Playfair Display');
   expect(fontes.join('|')).toContain('Atkinson Hyperlegible Next');
   const duracao = await page.evaluate(() => getComputedStyle(document.querySelector('.esqueleto')!).animationDuration);
   expect(parseFloat(duracao)).toBeLessThan(0.01);

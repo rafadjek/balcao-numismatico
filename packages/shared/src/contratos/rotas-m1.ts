@@ -94,12 +94,18 @@ const FiltrosBusca = z
     vendedor: Id.optional(),
     preco_min: Inteiro(0, 1_000_000_000).optional(),
     preco_max: Inteiro(0, 1_000_000_000).optional(),
+    ano_min: Inteiro(1, 2100).optional(),
+    ano_max: Inteiro(1, 2100).optional(),
+    categoria: S.Categoria.optional(),
     cursor: Cursor.optional(),
     limite: Inteiro(1, 24).optional()
   })
   .superRefine((v, ctx) => {
     if (v.preco_min !== undefined && v.preco_max !== undefined && v.preco_min > v.preco_max) {
       ctx.addIssue({ code: 'custom', message: 'faixa de preço inválida', path: ['preco_min'] });
+    }
+    if (v.ano_min !== undefined && v.ano_max !== undefined && v.ano_min > v.ano_max) {
+      ctx.addIssue({ code: 'custom', message: 'faixa de anos inválida', path: ['ano_min'] });
     }
   });
 const Ids24 = z.strictObject({

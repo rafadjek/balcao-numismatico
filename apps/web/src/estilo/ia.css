@@ -194,11 +194,11 @@
   border-radius: var(--raio);
 }
 .pino__disco {
-  fill: #1f3ab5;
-  stroke: #ffffff;
+  fill: var(--ouro);
+  stroke: #15110a;
 }
 .pino__numero {
-  fill: #ffffff;
+  fill: #15110a;
   font-family: var(--fonte-texto);
   font-weight: 600;
 }
@@ -223,8 +223,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #1f3ab5;
-  color: #ffffff;
+  background: var(--ouro);
+  color: var(--sobre-primaria);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -282,19 +282,7 @@
   .modal-ia__acoes .botao { width: 100%; }
 }
 
-/* Busca por foto: botão da câmera na faixa azul e o painel na página inicial */
-.busca__foto {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--altura-controle);
-  height: var(--altura-controle);
-  background: #ffffff;
-  color: #1f3ab5;
-  border-left: 1px solid #d3d8df;
-}
-.busca__foto:hover { background: #e6eafb; }
+/* Busca por foto: o painel na página inicial (o botão da câmera mora no cabeçalho, componentes.css) */
 .busca-foto {
   display: flex;
   flex-direction: column;
@@ -416,11 +404,11 @@
   outline-offset: 2px;
 }
 .pino--ativo .pino__disco {
-  fill: #b45309;
+  fill: #ffffff;
 }
 .lote-ia__dica {
   padding: var(--e-2) var(--e-3);
-  border-left: 3px solid #b45309;
+  border: 1px solid var(--linha-ouro);
   background: var(--superficie-2);
   font-size: 0.9375rem;
 }
