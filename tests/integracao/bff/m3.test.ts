@@ -167,8 +167,9 @@ describe('M3: robô do WhatsApp pela VM', () => {
     const cod = await h('POST', '/api/conta/whatsapp/codigo', dono, {});
     await mandar(de, `VINCULAR ${cod.json.codigo}`);
     await mandar(de, `vendido #NUM-${alheio}`);
+    const antes = (await entregar()).filter((j) => j.para === de);
     await mandar(de, `VENDIDO NUM-${meu}`);
-    const saiu = (await entregar()).filter((j) => j.para === de);
+    const saiu = [...antes, ...(await entregar()).filter((j) => j.para === de)];
     expect(saiu.map((j) => j.texto).join('\n')).toContain('Não achei esse anúncio');
     expect(saiu.at(-1)!.texto).toContain('foi marcado como vendido');
     const est = (await a.adm.query(`SELECT numero, estado FROM balcao.anuncio WHERE numero IN ($1, $2) ORDER BY numero`, [meu, alheio])).rows;

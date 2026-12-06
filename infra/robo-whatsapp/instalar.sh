@@ -9,7 +9,8 @@ if [ ! -x /opt/node/bin/node ] || [ "$(/opt/node/bin/node -v)" != "$NODE_VER" ];
   curl -fsSL "https://nodejs.org/dist/${NODE_VER}/SHASUMS256.txt" | grep "node-${NODE_VER}-linux-x64.tar.xz" | sed 's#  .*#  /tmp/node.tar.xz#' | sha256sum -c -
   rm -rf /opt/node && mkdir -p /opt/node && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 && rm /tmp/node.tar.xz
 fi
-id balcao >/dev/null 2>&1 || useradd --system --home /var/lib/balcao-robo --shell /usr/sbin/nologin balcao
+getent group balcao >/dev/null || groupadd --system balcao
+id balcao >/dev/null 2>&1 || useradd --system -g balcao --home /var/lib/balcao-robo --shell /usr/sbin/nologin balcao
 install -d -o balcao -g balcao -m 700 /var/lib/balcao-robo /var/lib/balcao-robo/auth
 install -d -m 755 /opt/balcao-robo
 install -m 644 robo.mjs lib.mjs package.json package-lock.json /opt/balcao-robo/

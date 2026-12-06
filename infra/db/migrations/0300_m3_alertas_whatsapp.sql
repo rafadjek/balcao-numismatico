@@ -643,7 +643,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
 DECLARE
   v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_num text; v_agora timestamptz := pg_catalog.clock_timestamp(); n integer;
-  w balcao.wa_contato%ROWTYPE; s balcao.wa_sessao%ROWTYPE; v_sair boolean; v_novo boolean := false;
+  w balcao.wa_contato%ROWTYPE; s balcao.wa_sessao%ROWTYPE; v_sair boolean; v_novo boolean := false; v_ja_saiu boolean;
 BEGIN
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
   IF NOT interno.chaves_ok(p_dados, ARRAY['mensagem_id','numero_hmac','numero_cifra','numero_nonce','chave_versao','sair'])
@@ -661,6 +661,7 @@ BEGIN
     SELECT pg_catalog.count(*) INTO n FROM balcao.wa_recebido WHERE numero_hmac = v_num AND recebido_em > v_agora - interval '60 seconds';
     IF n > interno.cfg('wa_entrada_min') THEN RETURN interno.resp(202, pg_catalog.jsonb_build_object('situacao', 'descartada')); END IF;
   END IF;
+  v_ja_saiu := EXISTS (SELECT 1 FROM balcao.wa_contato WHERE numero_hmac = v_num AND sair_em IS NOT NULL);
   INSERT INTO balcao.wa_contato (numero_hmac, numero_cifra, numero_nonce, chave_versao)
   VALUES (v_num, p_dados ->> 'numero_cifra', p_dados ->> 'numero_nonce', p_dados ->> 'chave_versao')
   ON CONFLICT (numero_hmac) DO UPDATE SET numero_cifra = EXCLUDED.numero_cifra, numero_nonce = EXCLUDED.numero_nonce, chave_versao = EXCLUDED.chave_versao,
@@ -669,9 +670,12 @@ BEGIN
   SELECT * INTO w FROM balcao.wa_contato WHERE numero_hmac = v_num FOR UPDATE;
   IF v_sair THEN
     PERFORM interno.wa_parar(v_num, true);
-    -- Uma confirmação só (A70). A confirmação passa à frente da fila, mas respeita o teto (C2).
-    INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto)
-    VALUES (v_num, 'confirmacao', 'Pronto. Você não vai mais receber mensagens do Balcão Numismático. Se mudar de ideia, mande OI.');
+    -- Uma confirmação só (A70): nada se o número já tinha saído ou se já houve confirmação nas últimas 24 h
+    -- (SAIR repetido não pode gastar a cota do chip). A confirmação passa à frente da fila, mas respeita o teto (C2).
+    IF NOT v_ja_saiu AND NOT EXISTS (SELECT 1 FROM balcao.wa_envio WHERE numero_hmac = v_num AND tipo = 'confirmacao' AND criado_em > v_agora - interval '24 hours') THEN
+      INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto)
+      VALUES (v_num, 'confirmacao', 'Pronto. Você não vai mais receber mensagens do Balcão Numismático. Se mudar de ideia, mande OI.');
+    END IF;
     RETURN interno.resp(200, pg_catalog.jsonb_build_object('situacao', 'sair'));
   END IF;
   SELECT * INTO s FROM balcao.wa_sessao WHERE numero_hmac = v_num AND expira_em > v_agora;
@@ -686,7 +690,7 @@ END $f$;
 CREATE OR REPLACE FUNCTION api.robo_responder(p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_num text; t jsonb; n integer := 0;
+DECLARE v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_num text; t jsonb; n integer := 0; v_hora integer; v_dia integer;
 BEGIN
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
   IF NOT interno.chaves_ok(p_dados, ARRAY['numero_hmac','estado','contexto','textos']) OR NOT interno.wa_num_ok(p_dados, 'numero_hmac')
@@ -702,7 +706,14 @@ BEGIN
   INSERT INTO balcao.wa_sessao (numero_hmac, estado, contexto, expira_em)
   VALUES (v_num, p_dados ->> 'estado', p_dados -> 'contexto', pg_catalog.clock_timestamp() + interval '2 hours')
   ON CONFLICT (numero_hmac) DO UPDATE SET estado = EXCLUDED.estado, contexto = EXCLUDED.contexto, expira_em = EXCLUDED.expira_em;
+  -- Um número não gasta a cota do chip (A66, C2): a resposta nova substitui a que ainda não saiu, e cada número
+  -- recebe no máximo 20 respostas por hora e 60 por dia (acima disso o robô fica calado para ele até baixar).
+  UPDATE balcao.wa_envio SET estado = 'cancelado', erro_codigo = 'SUBSTITUIDA' WHERE numero_hmac = v_num AND tipo = 'resposta' AND estado = 'pendente';
+  SELECT pg_catalog.count(*) FILTER (WHERE criado_em > pg_catalog.clock_timestamp() - interval '1 hour'), pg_catalog.count(*)
+    INTO v_hora, v_dia FROM balcao.wa_envio
+   WHERE numero_hmac = v_num AND tipo = 'resposta' AND estado IN ('reservado','enviado','incerto','falhou') AND criado_em > pg_catalog.clock_timestamp() - interval '24 hours';
   FOR t IN SELECT x FROM pg_catalog.jsonb_array_elements(p_dados -> 'textos') x LOOP
+    EXIT WHEN v_hora + n >= 20 OR v_dia + n >= 60;
     INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto) VALUES (v_num, 'resposta', t #>> '{}');
     n := n + 1;
   END LOOP;
@@ -723,7 +734,9 @@ BEGIN
   v_num := p_dados ->> 'numero_hmac';
   PERFORM 1 FROM balcao.wa_contato WHERE numero_hmac = v_num FOR UPDATE;
   IF NOT FOUND THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
-  IF (SELECT pg_catalog.count(*) FROM balcao.wa_codigo_falha WHERE numero_hmac = v_num AND em > v_agora - interval '1 hour') >= 5 THEN
+  -- 5 erros por hora por número e 30 por hora no total (muitos números tentando adivinhar códigos).
+  IF (SELECT pg_catalog.count(*) FROM balcao.wa_codigo_falha WHERE numero_hmac = v_num AND em > v_agora - interval '1 hour') >= 5
+     OR (SELECT pg_catalog.count(*) FROM balcao.wa_codigo_falha WHERE em > v_agora - interval '1 hour') >= 30 THEN
     RETURN interno.resp(429, pg_catalog.jsonb_build_object('situacao', 'limite'));
   END IF;
   SELECT * INTO k FROM balcao.wa_codigo WHERE codigo_hash = interno.wa_codigo_hash(p_dados ->> 'codigo') AND expira_em > v_agora FOR UPDATE;

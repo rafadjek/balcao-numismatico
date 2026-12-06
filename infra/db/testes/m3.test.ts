@@ -283,6 +283,31 @@ describe('fila do robô (A67, A68, A71, A82, A84)', () => {
   });
 });
 
+describe('abuso por um número só (cota do chip)', () => {
+  it('SAIR repetido gera uma confirmação só; respostas substituem a pendente e param em 20 por hora; 30 erros de código por hora no total', async () => {
+    await prontoParaEnviar();
+    const num = numero();
+    await receber(num);
+    for (let i = 0; i < 3; i++) expect((await receber(num, true)).corpo.situacao).toBe('sair');
+    expect(await n(`SELECT count(*) AS n FROM balcao.wa_envio WHERE numero_hmac = $1 AND tipo = 'confirmacao'`, [num.numero_hmac])).toBe(1);
+    // Volta (OI) e conversa: a resposta nova substitui a que não saiu.
+    await receber(num);
+    await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['a'] });
+    await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['b'] });
+    expect(await n(`SELECT count(*) AS n FROM balcao.wa_envio WHERE numero_hmac = $1 AND tipo = 'resposta' AND estado = 'pendente'`, [num.numero_hmac])).toBe(1);
+    // 20 já enviadas na última hora: a próxima não entra.
+    await adm.query(`UPDATE balcao.wa_envio SET estado = 'enviado', enviado_em = now() - interval '2 hours' WHERE numero_hmac = $1 AND tipo = 'resposta'`, [num.numero_hmac]);
+    for (let i = 0; i < 20; i++) await adm.query(`INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto, estado, enviado_em) VALUES ($1, 'resposta', 'x', 'enviado', now() - interval '2 hours')`, [num.numero_hmac]);
+    expect((await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['c'] })).corpo.enfileiradas).toBe(0);
+    // Teto geral de palpites: 30 erros na última hora bloqueiam até números novos.
+    for (let i = 0; i < 30; i++) await adm.query(`INSERT INTO balcao.wa_codigo_falha (numero_hmac) VALUES ($1)`, [sha(`f-${uniq()}`)]);
+    const novo = numero();
+    await receber(novo);
+    expect((await rpcI('robo_vincular', { numero_hmac: novo.numero_hmac, codigo: '123456' })).status).toBe(429);
+    await adm.query(`DELETE FROM balcao.wa_codigo_falha`);
+  });
+});
+
 describe('exclusão da conta', () => {
   it('conta anonimizada leva alertas, vínculo, opt-in e fila do número', async () => {
     const A = await mkConta();
