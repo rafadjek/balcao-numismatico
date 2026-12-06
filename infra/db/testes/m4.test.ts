@@ -231,6 +231,11 @@ describe('página do Facebook (A86–A91)', () => {
     // autorizar sem a versão do texto é recusado
     expect((await rpcS('facebook_consentir', c.hash, { consentir: true })).status).toBe(400);
     expect((await rpcS('facebook_consentir', c.hash, { consentir: true, versao: 'x' })).status).toBe(400);
+    // conta banida não autoriza (retirar continua valendo)
+    await adm.query(`UPDATE balcao.conta SET estado = 'banida' WHERE id = $1`, [c.id]);
+    const ban = await rpcS('facebook_consentir', c.hash, { consentir: true, versao: VFB });
+    expect([401, 403]).toContain(ban.status);
+    expect(await q(`SELECT 1 FROM balcao.consentimento WHERE conta_id = $1 AND tipo = 'facebook'`, [c.id])).toHaveLength(2);
   });
 
   it('canal recém-ligado pede a checagem da página; checagem boa deixa o canal ok (sem "SEM_CHECAGEM" no painel)', async () => {

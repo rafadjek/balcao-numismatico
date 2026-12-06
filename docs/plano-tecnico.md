@@ -685,14 +685,14 @@ Cada marco repete L1 em menor escala: **K (backend, sem paralelo)** adiciona con
 | M3-Q | QA/CTO/Rafael; todos M3 | A64–A85 e testes de vazamento na VM; pareamento com chip exclusivo, 1 recebida, 1 enviada e SAIR. Sem VM/chip/licença aprovada: **"aguardando credencial"**, mas alertas do site seguem |
 | M4-K | Backend; M1, M3 para envio do catálogo | Contratos/tabelas `04xx`, Graph falsa, confirmar versão, permissões, revisão da Meta e tipo do token |
 | M4-B1 → M4-B2 ‖ M4-F | Backend, backend, frontend; M4-K | **B1:** identidade da página, consentimento, publicação e retirada prioritária, post incerto e disjuntor. **B2:** amostras/retirada e catálogo na rotina diária do Actions. Gerar PDF só de dados públicos, validar e enviar a Storage privado; nunca usar artefato. Se um item sair, retirar o arquivo e gerar outro. **F:** consentimento, administração, faixa/n de amostras e catálogo. Envio pelo WhatsApp usa opt-in e teto do M3 |
+| M4-Q | QA/CTO/Rafael; todos M4 | A86–A96, catálogo no celular, falhas e A48 repetido; 1 post e 1 retirada reais. Sem Meta ou WhatsApp, o smoke correspondente fica pendente |
 
-**Decisões do M4 na implementação (06/12/2026, aprovadas pelo qa-revisor):**
+**Decisões do M4 na implementação (06/12/2026):**
 - Catálogo do dia: página pública `/catalogo`, calculada na hora a partir dos anúncios públicos (imprimir ou salvar em PDF pelo navegador), em vez de arquivo no Storage. Vendido ou removido sai sozinho; não há arquivo para invalidar. WhatsApp: uma vez por dia, das 19 h às 22 h de Brasília, só com o canal ligado e para quem pediu (opção 5 do robô).
 - Aviso ao admin de post que não sai (A89/A91): contador no painel do Facebook (retirar com falha repetida, descartados em 7 dias), sem e-mail.
 - Consentimento do vendedor: tipo `facebook` no registro de consentimentos, com versão (`FACEBOOK_CONSENTIMENTO_VERSAO`); a coluna `conta.facebook_consentido_em` é só cópia.
 - `api.referencia_preco` e `api.catalogo_hoje` ficam com o dono `balcao_app` (só leem, sem SQL montado com texto do usuário). Passar para `balcao_leitura` exigiria abrir `balcao.negociacao` a esse papel, o que expõe mais.
 - O post na página não acompanha mudança de preço ou título (só sai e entra pelo estado do anúncio).
-| M4-Q | QA/CTO/Rafael; todos M4 | A86–A96, catálogo no celular, falhas e A48 repetido; 1 post e 1 retirada reais. Sem Meta ou WhatsApp, o smoke correspondente fica pendente |
 
 ## 20. Riscos, verificações e próximos passos
 

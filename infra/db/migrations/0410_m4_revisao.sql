@@ -71,6 +71,8 @@ BEGIN
   END IF;
   v_sim := (p_dados ->> 'consentir')::boolean;
   PERFORM 1 FROM balcao.conta WHERE id = v_conta FOR UPDATE;
+  -- conta banida não autoriza (igual à rota genérica de consentimentos, 0240); retirar continua valendo
+  IF v_sim AND EXISTS (SELECT 1 FROM balcao.conta WHERE id = v_conta AND estado = 'banida') THEN RETURN interno.erro(403, 'CONTA_BANIDA'); END IF;
   IF v_sim THEN
     PERFORM interno.consent_gravar(v_conta, 'facebook', p_dados ->> 'versao', 'aceitou');
   ELSE
