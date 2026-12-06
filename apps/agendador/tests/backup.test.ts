@@ -30,6 +30,12 @@ describe('dispararBackup', () => {
     expect(r).toEqual({ ok: false, status: null });
     expect(chamou).toBe(false);
   });
+  it('redirecionamento (3xx) conta como falha e não é seguido', async () => {
+    const env = { GITHUB_DISPATCH_TOKEN: 'github_pat_ficticio_0123456789', GITHUB_REPO: 'dono/repo' };
+    const r = await dispararBackup(env, 'diario', { fetchImpl: async () => new Response(null, { status: 301, headers: { location: 'https://outro.test/' } }) });
+    expect(r).toEqual({ ok: false, status: 301 });
+  });
+
   it('workflow_dispatch do backup.yml no ramo producao, com os modos como entrada', async () => {
     let req: { url: string; init: RequestInit } | undefined;
     const r = await dispararBackup({ GITHUB_DISPATCH_TOKEN: 'github_pat_ficticio_0123456789', GITHUB_REPO: 'dono/repositorio' }, 'diario', {

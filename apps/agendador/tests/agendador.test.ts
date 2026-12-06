@@ -73,6 +73,8 @@ describe('executarTick', () => {
     const env = { BFF_URL: 'http://127.0.0.1:9', TICK_HMAC: CHAVE };
     expect(await executarTick(env, { fetchImpl: cai })).toEqual({ ok: false, status: null });
     expect(await executarTick(env, { fetchImpl: r503 })).toEqual({ ok: false, status: 503 });
+    const r302 = (async () => new Response(null, { status: 302, headers: { location: 'https://outro.test/' } })) as unknown as typeof fetch;
+    expect(await executarTick(env, { fetchImpl: r302 })).toEqual({ ok: false, status: 302 });
   });
 });
 
