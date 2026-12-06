@@ -317,8 +317,8 @@ export function BarraInferior({ caminho, sessao = null }: { caminho: string; ses
 const GARANTIAS: { icone: NomeIcone; titulo: string; texto: string }[] = [
   {
     icone: 'escudoCerto',
-    titulo: 'Anúncios moderados',
-    texto: 'Cada peça passa por análise antes de aparecer',
+    titulo: 'Publicação na hora',
+    texto: 'Seu anúncio entra no ar assim que você publica',
   },
   {
     icone: 'maos',

@@ -152,7 +152,7 @@ function NaoDisponivel() {
   return (
     <div className="simples">
       <h1>Este anúncio não está disponível</h1>
-      <p>Esta página não existe ou não está disponível. O anúncio pode ter sido removido ou estar em análise.</p>
+      <p>Esta página não existe ou não está disponível. O anúncio pode ter sido removido ou pausado.</p>
       <Link href="/" className="botao botao--primario">
         Ver outras peças
       </Link>

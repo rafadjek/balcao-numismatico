@@ -7,6 +7,7 @@
  * IA por foto (M2): o Gemini real é montado pelas rotas a partir de GOOGLE_GEMINI_API_KEY e GEMINI_MODELOS (config.ts); sem a chave,
  * POST /api/ia/* responde 200 {disponivel:false}. A imagem enviada é o `{foto_id}/480.webp` do mesmo Storage (já sem metadados).
  */
+import { LIMITE_IP_PADRAO } from './limite-ip.ts';
 import { criarApp, type OpcoesApp } from './app.ts';
 import { criarArmazenamentoSupabase } from './armazenamento-supabase.ts';
 import { criarAuthSupabase } from './auth-supabase.ts';
@@ -76,7 +77,7 @@ export function montarWorker(extra?: (env: Env, base: Omit<OpcoesApp, 'ipConfiav
     fetch(request: Request, env: Env): Response | Promise<Response> {
       if (!app || envDoApp !== env) {
         const base = opcoesReais(env);
-        app = criarApp({ ipConfiavel: (c) => c.req.raw.headers.get('cf-connecting-ip'), ...base, ...(extra?.(env, base) ?? {}) });
+        app = criarApp({ ipConfiavel: (c) => c.req.raw.headers.get('cf-connecting-ip'), limiteIp: LIMITE_IP_PADRAO, ...base, ...(extra?.(env, base) ?? {}) });
         envDoApp = env;
       }
       return app.fetch(request, env);

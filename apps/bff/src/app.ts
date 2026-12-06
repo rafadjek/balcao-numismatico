@@ -22,6 +22,7 @@ import { registrarRotasBackup } from './rotas-backup.ts';
 import { registrarRotasIa } from './rotas-ia.ts';
 import { registrarRotasM3 } from './rotas-m3.ts';
 import { registrarRotasM4 } from './rotas-m4.ts';
+import { criarLimiteIp, foraDoLimite, type OpcoesLimiteIp } from './limite-ip.ts';
 import { criarFacebookGraph, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 
 export interface OpcoesApp {
@@ -44,6 +45,8 @@ export interface OpcoesApp {
   facebook?: (cfg: ConfigFacebook) => FacebookPort;
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
+  /** Limite de pedidos por IP e por minuto (só no Worker de produção; os testes locais compartilham um IP). */
+  limiteIp?: OpcoesLimiteIp;
   /** index.html da SPA (para o HTML de /anuncio/:codigo). */
   modeloHtml?: () => Promise<string | null>;
   buscaPorMinuto?: number;
@@ -83,6 +86,7 @@ export function criarApp(op: OpcoesApp) {
   const agora = op.agora ?? Date.now;
   const lerEnv = op.lerEnv ?? ((c: Contexto) => c.env);
   const app = new Hono<{ Bindings: Env; Variables: Variaveis }>({ strict: false });
+  const limiteIp = op.limiteIp ? criarLimiteIp(op.limiteIp, agora) : null;
 
   app.use('*', async (c, next) => {
     c.set('reqId', crypto.randomUUID());
@@ -93,6 +97,10 @@ export function criarApp(op: OpcoesApp) {
         c.res = respostaErro(c, 'INDISPONIVEL', 'Serviço indisponível. Tente mais tarde.');
       } else {
         c.set('config', cfg.config as Config);
+        if (limiteIp && !foraDoLimite(c.req.path)) {
+          const r = limiteIp(op.ipConfiavel(c) ?? 'desconhecido', c.req.method !== 'GET' && c.req.method !== 'HEAD');
+          if (!r.ok) throw new ErroApi('LIMITE_ATINGIDO', 'Muitos pedidos deste endereço. Espere um pouco e tente de novo.', undefined, { retryAfter: r.retryAfterS });
+        }
         await protecoesDeEscrita(c, op.limitarFluxo);
         recusarTelefoneNaConsulta(c);
         await next();

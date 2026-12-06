@@ -1,7 +1,7 @@
 import { Leitura } from './Leitura';
 
 /** Regras de anúncio: fazem parte dos Termos de uso (item 3). Mudou uma regra? Confira se os Termos continuam batendo. */
-export const REGRAS = `Todo anúncio passa pela moderação antes de aparecer no site. Seguir estas regras faz o seu anúncio ser aprovado mais rápido. Elas fazem parte dos Termos de uso.
+export const REGRAS = `O anúncio entra no ar assim que você publica. A moderação confere as denúncias e pode pausar ou remover o que quebrar estas regras. Elas fazem parte dos Termos de uso.
 
 ## O que pode ser anunciado
 - Moedas, cédulas, selos, medalhas e itens de coleção ligados a eles (álbuns, cartelas, catálogos, lupas).
@@ -35,8 +35,8 @@ export const REGRAS = `Todo anúncio passa pela moderação antes de aparecer no
 - Dica de envio: proteja a peça em coldre ou cartela sem PVC, use embalagem rígida contra dobra e combine o rastreio.
 
 ## Depois de publicar
-- O anúncio fica "Em análise" até a moderação decidir. Você acompanha em Meus anúncios.
-- Se for recusado, o motivo aparece no anúncio. Corrija e envie de novo.
+- O anúncio entra no ar na hora. Se receber denúncia, pode ficar pausado até a moderação decidir. Você acompanha em Meus anúncios.
+- Se for recusado, o motivo aparece no anúncio. Corrija e publique de novo.
 - Vendeu? Marque como vendido, apontando quem comprou, para a venda contar no seu perfil.
 - Discordou de uma decisão? Conteste em até 30 dias na página Contestações.`;
 

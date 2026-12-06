@@ -42,7 +42,7 @@ export function FacebookConta() {
     if (!r) return;
     if (!r.ok) return setFalha(traduzirErro(r.erro));
     definir(r.dados);
-    setAviso(consentir ? 'Pronto. Seus próximos anúncios aprovados podem aparecer na página do Balcão no Facebook.' : 'Autorização retirada. Os posts dos seus anúncios saem da página em alguns minutos.');
+    setAviso(consentir ? 'Pronto. Seus próximos anúncios publicados podem aparecer na página do Balcão no Facebook.' : 'Autorização retirada. Os posts dos seus anúncios saem da página em alguns minutos.');
   }
 
   const pagina = s.pagina_url ? (
@@ -61,7 +61,7 @@ export function FacebookConta() {
       )}
       <AvisoFalha falha={falha} />
       <p>
-        Quer mais gente vendo suas peças? Com a sua autorização, cada anúncio aprovado pode ir para a {pagina}, com a foto principal, o título, o preço, o estado (UF) e o
+        Quer mais gente vendo suas peças? Com a sua autorização, cada anúncio publicado pode ir para a {pagina}, com a foto principal, o título, o preço, o estado (UF) e o
         link do anúncio. <strong>Nunca</strong> o seu telefone ou e-mail: quem se interessar fala com você pelo site.
       </p>
       {s.consentido ? (

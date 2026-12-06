@@ -27,6 +27,11 @@ export const EXCECOES_TEXTO_LEGAL: ReadonlyArray<{ regra: string; trecho: string
   { regra: 'autentico', trecho: 'não atesta que a peça seja autêntica' },
   { regra: 'selo-verificado', trecho: 'não verificamos a peça' },
   { regra: 'wa-me', trecho: 'link_externo: `https://wa.me/${tel.replace(' },
+  // M3/M4 (06/12/2026): nomes internos de RPC, o link para o chip do próprio Balcão (vincular a conta) e comentários.
+  { regra: 'selo-verificado', trecho: "'facebook_verificado'" },
+  { regra: 'wa-me', trecho: 'https://wa.me/${numero}?text=${encodeURIComponent(`VINCULAR ${codigo}`)}' },
+  { regra: 'telefone-ficticio', trecho: 'é o chip do Balcão, nunca o de uma pessoa' },
+  { regra: 'parcelamento', trecho: '/* Preço: grande e dourado, como no modelo. Sem parcelamento. */' },
 ];
 
 const ALVOS = /^apps\/(web|bff)\/(dist|src)\//;

@@ -543,7 +543,7 @@ export default function Inicio() {
           {fase === 'pronta' && itens.length === 0 && (
             <EstadoVazio
               titulo={temBusca ? 'Nenhuma peça com esses filtros.' : 'O Balcão está sendo montado'}
-              texto={temBusca ? 'Tire um filtro ou procure por outra palavra.' : 'Quando os primeiros anúncios forem aprovados, eles aparecem aqui.'}
+              texto={temBusca ? 'Tire um filtro ou procure por outra palavra.' : 'Quando os primeiros anúncios forem publicados, eles aparecem aqui.'}
               acoes={
                 temBusca ? (
                   <>

@@ -77,11 +77,11 @@ function falhaAnuncio(e: ErroApi): Falha | null {
     for (const [k, v] of Object.entries(e.campos ?? {})) campos[campoDaTela(k)] = v;
     switch (e.codigo) {
       case 'LIMITE_ANUNCIOS':
-        return { tipo: 'geral', codigo: e.codigo, mensagem: 'Você chegou ao limite de anúncios ativos e em análise ao mesmo tempo. Pause, venda ou remova algum para enviar outro. Este rascunho continua salvo.', campos };
+        return { tipo: 'geral', codigo: e.codigo, mensagem: 'Você chegou ao limite de anúncios ativos. Pause, venda ou remova algum para publicar outro. Este rascunho continua salvo.', campos };
       case 'CONTA_INATIVA':
         return { tipo: 'geral', codigo: e.codigo, mensagem: 'Sua conta não pode anunciar agora. Confira a situação da conta e o e-mail em Conta.', campos };
       case 'TRANSICAO_INVALIDA':
-        return { tipo: 'geral', codigo: e.codigo, mensagem: 'Este anúncio não está mais como rascunho, então não dá para enviar de novo. Veja o estado dele em Meus anúncios.', campos };
+        return { tipo: 'geral', codigo: e.codigo, mensagem: 'Este anúncio já não é um rascunho, então não dá para publicar de novo. Veja o estado dele em Meus anúncios.', campos };
       case 'VERSAO_ALTERADA':
         return { tipo: 'geral', codigo: e.codigo, mensagem: 'Este anúncio mudou desde que você o abriu, por exemplo em outra aba. O que você digitou continua aqui. Já pegamos a versão atual: confira e envie de novo.', campos };
       case 'IDEMPOTENCIA_CONFLITO':
@@ -456,7 +456,7 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
     return (
       <FolhaConta>
         <CartelaConta icone={enviado === 'ativo' ? 'certo' : 'relogio'} titulo={enviado === 'ativo' ? 'Anúncio publicado' : 'Anúncio enviado'}>
-          <p role="status">{enviado === 'ativo' ? 'Sua peça já está na vitrine.' : 'Ele aparece na vitrine assim que for liberado.'}</p>
+          <p role="status">{enviado === 'ativo' ? 'Sua peça já está na vitrine.' : 'Ele entra na vitrine depois de uma conferência rápida.'}</p>
           <div className="acoes-linha" ref={acoesEnviado}>
             <Link href="/meus-anuncios" className="botao botao--primario">Ver meus anúncios</Link>
             <button type="button" className="botao botao--secundario" onClick={aoNovo}>Anunciar outra peça</button>

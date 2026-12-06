@@ -28,7 +28,7 @@ const FAIXA: Record<Item['estado'], EstadoAnuncio> = {
 function detalheFaixa(i: Item): string {
   switch (i.estado) {
     case 'rascunho':
-      return '. Ainda não foi enviado para análise.';
+      return '. Ainda não foi publicado.';
     case 'pendente':
       return ` desde ${dataHoraBr(i.atualizado_em)}. Ainda não aparece no site.`;
     case 'ativo':
@@ -51,7 +51,7 @@ const OK_ACAO: Partial<Record<AcaoId, string>> = {
   desfazer: 'Venda desfeita.',
   remover: 'Anúncio removido.',
   descartar: 'Rascunho descartado.',
-  retirar: 'Anúncio retirado da análise. Ele voltou a ser rascunho.',
+  retirar: 'Anúncio retirado. Ele voltou a ser rascunho.',
 };
 
 /** Texto do erro de uma ação. A decisão é pelo código; 409 de versão pede recarregar. */
@@ -72,7 +72,7 @@ function erroAcao(e: ErroApi): { falha: Falha | null; recarregar: boolean } {
       case 'PAUSA_EXCLUSAO_BLOQUEIA':
         return { falha: { ...base, mensagem: 'Há uma pausa da moderação, de denúncia ou da conta. Só a moderação libera.' }, recarregar: true };
       case 'LIMITE_ANUNCIOS':
-        return { falha: { ...base, mensagem: 'Você chegou ao limite de anúncios ativos e em análise. Pause, venda ou remova algum antes.' }, recarregar: false };
+        return { falha: { ...base, mensagem: 'Você chegou ao limite de anúncios ativos. Pause, venda ou remova algum antes.' }, recarregar: false };
       case 'CONTA_INATIVA':
         return { falha: { ...base, mensagem: 'Sua conta não pode fazer isso agora. Confira a situação em Conta.' }, recarregar: false };
       case 'EDICAO_SENSIVEL_PENDENTE':

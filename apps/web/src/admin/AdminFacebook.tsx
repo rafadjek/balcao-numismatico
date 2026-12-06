@@ -74,7 +74,7 @@ export function AdminFacebook() {
   const situacao = !p.configurado
     ? 'A página e o token ainda não foram cadastrados no servidor. Nada é publicado.'
     : pronto
-      ? 'Ligado. Anúncios aprovados de quem autorizou vão para a página; vendidos e removidos saem sozinhos.'
+      ? 'Ligado. Anúncios publicados de quem autorizou vão para a página; vendidos e removidos saem sozinhos.'
       : conferindo
         ? 'Ligado. O site está conferindo a página (leva até um minuto); toque em Atualizar.'
         : p.ligado
@@ -140,7 +140,7 @@ export function AdminFacebook() {
         </button>
       </div>
       <p className="adm-nota">
-        Só entram anúncios aprovados de vendedores que autorizaram na Conta, no máximo 10 por hora. O post leva foto, título, preço, UF e link; nunca telefone ou e-mail.
+        Só entram anúncios publicados de vendedores que autorizaram na Conta, no máximo 10 por hora. O post leva foto, título, preço, UF e link; nunca telefone ou e-mail.
       </p>
       {pedido && (
         <ModalReautenticar
