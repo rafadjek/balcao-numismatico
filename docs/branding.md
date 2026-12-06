@@ -1,5 +1,14 @@
 # Identidade visual: Balcão (nome de trabalho)
 
+## Direção atual (05/12/2026, decisão do Rafael): preto e dourado
+
+Substitui a paleta e a tipografia mais abaixo (que ficam como histórico). Fonte única dos valores: `apps/web/src/estilo/tokens.css`; resumo no `DESIGN.md`.
+- **Mundo:** o modelo do Rafael (`docs/layout-referencia/`): veludo preto, ouro, logo em círculo com aperto de mãos, cabeçalho com busca e câmera, barra de períodos (Império, República, Cruzeiro, Plano Real, Radar, Lotes), filtros à esquerda no computador, banner na home, cartões com foto grande, faixa de garantias no rodapé. Um tema só, escuro.
+- **Cores:** fundo `#0b0a08`, superfície `#16130e`, texto `#f3ecdf` (secundário `#c2b79f`), ouro `#d9aa45` (botão principal, texto escuro `#15110a` sobre ele), ouro claro `#f0cd73` (foco e destaques), filete `#6b5428`. Verde `#1a7a43` só em "Falar com o vendedor" e na etiqueta Cédula; tijolo `#a3361f` na etiqueta Selo.
+- **Fontes (no próprio site, WOFF2):** Cinzel na marca; Playfair Display nos títulos; Atkinson Hyperlegible Next no texto; Spline Sans Mono em códigos, preços e medidas.
+- **Regras que continuam:** a foto é o produto; cor nunca é a única informação; foco visível; alvo de 44 px; nada de preço "justo" ou selo de garantia que o Balcão não dá.
+- **M4:** catálogo do dia como "folheto" (sobrelinha em Cinzel, título centralizado, mesma grade da vitrine; impresso vira folha clara) e referência de preços em ouro claro com o rótulo "não é avaliação" logo abaixo.
+
 Segue o molde `apoio\modelos-projeto\branding.md`. O eng-frontend segue à risca; o qa-revisor confere. Pareado com `docs/spec.md` (critérios A08, A42, A43).
 Processo: a skill `impeccable` não existe como ferramenta nesta sessão; li `apoio\skills\impeccable\SKILL.md`, `reference\new-work.md` e `reference\craft-floor.md` e segui o fluxo. O launcher (`impeccable context`) e o sorteio de direções (`concept-seed`) **não rodaram** (sem shell neste agente). A direção abaixo foi derivada à mão do mundo do público. Sem PRODUCT.md/DESIGN.md no projeto: este arquivo é a única fonte visual. Ao implementar, o CTO deve rodar `impeccable init` e `document` para gerar os dois.
 

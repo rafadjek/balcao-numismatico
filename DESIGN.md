@@ -1,43 +1,40 @@
 ---
-name: Balcão
-description: Marketplace de numismática no mundo da cartela de papelão 2x2 com janela redonda. A foto é o produto; a interface é a mesa.
+name: Balcão Numismático
+description: Classificado de numismática no mundo do modelo do Rafael (05/12/2026): veludo preto e ouro, logo em círculo, a peça brilha sobre o fundo escuro. Um tema só, escuro.
 colors:
-  azul-cartela: "#1F3AB5"
-  azul-cartela-hover: "#1A3098"
-  verde-cartela: "#0E6B4D"
-  tijolo-cartela: "#A3361F"
-  etiqueta-amarela: "#F5C533"
-  bancada: "#EDEFF2"
-  superficie: "#FFFFFF"
-  tapete-da-foto: "#D9DCE1"
-  tinta: "#12151C"
-  tinta-secundaria: "#4A5160"
-  linha: "#D3D8DF"
-  borda-de-campo: "#7F889A"
-  erro: "#B42318"
-  erro-fundo: "#FDECEA"
-  sucesso-fundo: "#E5F4EC"
-  aviso-texto: "#8A5A00"
-  aviso-fundo: "#FFF3D1"
-  escuro-fundo: "#11141B"
-  escuro-superficie: "#1A1F29"
-  escuro-tinta: "#ECEEF2"
-  escuro-primaria: "#8CA2FF"
-  escuro-verde: "#4CC49A"
-  escuro-tijolo: "#FF8F78"
-  escuro-erro: "#FF8D82"
-  escuro-tinta-secundaria: "#A9B1C0"
-  escuro-borda-de-campo: "#8B95A8"
+  fundo: "#0b0a08"
+  superficie: "#16130e"
+  superficie-2: "#201b13"
+  tapete-da-foto: "#1d1913"
+  texto: "#f3ecdf"
+  texto-2: "#c2b79f"
+  linha: "#3a3122"
+  linha-ouro: "#6b5428"
+  borda-de-campo: "#9a8a68"
+  ouro: "#d9aa45"
+  ouro-claro: "#f0cd73"
+  ouro-escuro: "#a97f26"
+  primaria: "#d9aa45"
+  primaria-hover: "#ebbf5c"
+  sobre-primaria: "#15110a"
+  primaria-texto: "#e9c063"
+  foco: "#f0cd73"
+  verde: "#1a7a43"
+  verde-hover: "#146236"
+  tijolo: "#a3361f"
+  erro-texto: "#ff8d82"
+  erro-fundo: "#3a1a16"
+  sucesso-texto: "#5cd08f"
+  sucesso-fundo: "#12291c"
+  aviso-texto: "#f2c46b"
+  aviso-fundo: "#2e2410"
 typography:
-  titulo:
-    fontFamily: "Bricolage Grotesque, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 6vw, 2.5rem)"
+  marca:
+    fontFamily: "Cinzel, Playfair Display, Georgia, serif"
     fontWeight: 700
-    lineHeight: 1.15
-    letterSpacing: "0"
-  subtitulo:
-    fontFamily: "Bricolage Grotesque, system-ui, sans-serif"
-    fontSize: "1.375rem"
+  titulo:
+    fontFamily: "Playfair Display, Georgia, serif"
+    fontSize: "clamp(1.75rem, 6vw, 2.5rem)"
     fontWeight: 700
     lineHeight: 1.15
   texto:
@@ -45,17 +42,13 @@ typography:
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.5
-  rotulo:
-    fontFamily: "Atkinson Hyperlegible Next, system-ui, sans-serif"
-    fontSize: "0.9375rem"
-    fontWeight: 600
   codigo:
     fontFamily: "Spline Sans Mono, ui-monospace, monospace"
     fontSize: "0.9375em"
     fontWeight: 500
 rounded:
-  controle: "4px"
-  etiqueta: "2px"
+  controle: "6px"
+  etiqueta: "4px"
   chip: "999px"
 spacing:
   xs: "4px"
@@ -65,20 +58,24 @@ spacing:
   xl: "48px"
 components:
   botao-primario:
-    backgroundColor: "{colors.azul-cartela}"
-    textColor: "{colors.superficie}"
+    backgroundColor: "{colors.primaria}"
+    textColor: "{colors.sobre-primaria}"
     rounded: "{rounded.controle}"
     height: "48px"
   botao-primario-hover:
-    backgroundColor: "{colors.azul-cartela-hover}"
+    backgroundColor: "{colors.primaria-hover}"
+  botao-falar-com-vendedor:
+    backgroundColor: "{colors.verde}"
+    textColor: "#ffffff"
   etiqueta-preco:
-    backgroundColor: "{colors.etiqueta-amarela}"
-    textColor: "{colors.tinta}"
-    rounded: "{rounded.etiqueta}"
+    textColor: "{colors.ouro-claro}"
   cartela:
     backgroundColor: "{colors.superficie}"
+    borderColor: "{colors.linha-ouro}"
     rounded: "{rounded.controle}"
 ---
+
+> **Atualizado em 06/12/2026:** o visual em produção é o preto e dourado do modelo do Rafael (tokens em `apps/web/src/estilo/tokens.css`). O texto abaixo descreve a direção antiga (cartela 2x2 em azul) e vale só como histórico de decisões de acessibilidade e componentes.
 
 # Design System: Balcão
 
