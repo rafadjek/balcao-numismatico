@@ -42,7 +42,7 @@ export async function executarTick(
       method: 'POST',
       headers: { ...cab, 'content-type': 'application/json', 'content-length': String(new TextEncoder().encode(corpo).byteLength) },
       body: corpo,
-      redirect: 'error',
+      redirect: 'manual', // o Workers recusa 'error' (TypeError antes de sair); 3xx não é 200/204, então conta como falha
       signal: AbortSignal.timeout(opc.timeoutMs ?? 10_000)
     });
     let contagens: Record<string, number> | undefined;
@@ -62,6 +62,8 @@ export default {
   async scheduled(evento: { scheduledTime?: number } | undefined, env: Record<string, unknown>): Promise<void> {
     const agora = evento?.scheduledTime ?? Date.now();
     const t = await executarTick(env, { agora });
+    // Só o resultado (sem segredo): sem isto, um tick que não chega ao site passa em silêncio (06/12/2026).
+    console.log(JSON.stringify({ evento: 'tick', ok: t.ok, status: t.status, config: Env.safeParse(env).success }));
     const modos = decidirDisparo(new Date(agora), t.ok ? (t.contagens?.aguardando_diario ?? 0) : 0);
     if (modos) await dispararBackup(env, modos);
   },

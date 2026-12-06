@@ -40,7 +40,7 @@ export async function dispararBackup(env: Record<string, unknown>, modos: ModosB
         'user-agent': 'balcao-agendador', 'content-type': 'application/json'
       },
       body: JSON.stringify({ ref: 'producao', inputs: { modos } }),
-      redirect: 'error',
+      redirect: 'manual', // o Workers recusa 'error' (TypeError antes de sair); 3xx não é 200/204, então conta como falha
       signal: AbortSignal.timeout(opc.timeoutMs ?? 10_000)
     });
     await r.arrayBuffer().catch(() => undefined);

@@ -51,7 +51,7 @@ describe('executarTick', () => {
     expect(h.get('origin')).toBeNull();
     expect(h.get('cookie')).toBeNull();
     expect(h.get('x-balcao-assinatura')).toBeTruthy();
-    expect(v.init.redirect).toBe('error');
+    expect(v.init.redirect).toBe('manual');
     expect(JSON.stringify(v.init)).not.toContain(CHAVE);
   });
   it('configuração inválida não chama nada', async () => {
