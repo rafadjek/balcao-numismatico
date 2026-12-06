@@ -104,6 +104,11 @@ export function filtrarSugestaoIa(bruto: unknown): SugestaoIa | null {
     }
   }
   if (s.pecas.length === 1) s.pecas = []; // uma peça só não precisa de pino
+  // a IA não manda título (ver ESQUEMA_GEMINI_ANUNCIO): monta "1 Real 1994 Brasil" com o que veio
+  if (!s.titulo) {
+    const t = [s.campos.denominacao, s.campos.ano, s.campos.pais].filter((x) => x !== undefined).join(' ').slice(0, 120).trim();
+    if (t) s.titulo = t;
+  }
   const util = s.tipo || s.titulo || Object.keys(s.campos).length > 0 || s.conservacao || s.pecas.length > 0;
   return util ? s : null;
 }
@@ -128,7 +133,7 @@ export function filtrarTermosIa(bruto: unknown): string[] | null {
 export const INSTRUCAO_IA_ANUNCIO = [
   'Você ajuda a preencher um anúncio de numismática (moedas, cédulas, selos, medalhas).',
   'Olhe a foto e responda SÓ com JSON no esquema pedido. Preencha apenas o que dá para ler ou reconhecer na imagem; deixe de fora o que não souber.',
-  'tipo: moeda, cedula, selo, medalha ou outro. titulo: curto, em português, como "1 Real 1994 Brasil".',
+  'tipo: moeda, cedula, selo, medalha ou outro.',
   'campos: pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material (ex.: aço inoxidável, papel).',
   'conservacao: só uma estimativa entre FDC, SOB, MBC, BC e R.',
   'Se houver várias peças na foto, liste cada uma em pecas com uma descricao curta e a caixa [ymin, xmin, ymax, xmax] de 0 a 1000.',
@@ -141,24 +146,33 @@ export const INSTRUCAO_IA_BUSCA = [
   'NUNCA fale de preço, valor, raridade, oportunidade ou autenticidade.'
 ].join('\n');
 
-/** Esquema de resposta pedido ao Gemini (responseSchema, formato OpenAPI reduzido). */
+/**
+ * Esquema de resposta pedido ao Gemini (responseJsonSchema, JSON Schema com limites de tamanho). Sem `titulo`: na prova real
+ * (05/12/2026, gemini-flash-lite) o modelo às vezes despejava tudo o que via no título até estourar a resposta (2 a 117 s);
+ * sem ele, 5 de 5 respostas válidas em 1,5 a 1,8 s. O título é montado por filtrarSugestaoIa (denominação, ano e país).
+ */
 export const ESQUEMA_GEMINI_ANUNCIO = {
-  type: 'OBJECT',
+  type: 'object',
   properties: {
-    tipo: { type: 'STRING', enum: [...TIPOS] },
-    titulo: { type: 'STRING' },
+    tipo: { type: 'string', enum: [...TIPOS] },
     campos: {
-      type: 'OBJECT',
-      properties: { pais: { type: 'STRING' }, periodo: { type: 'STRING' }, denominacao: { type: 'STRING' }, ano: { type: 'INTEGER' }, material: { type: 'STRING' } }
+      type: 'object',
+      properties: {
+        pais: { type: 'string', maxLength: 60 }, denominacao: { type: 'string', maxLength: 80 }, ano: { type: 'integer' },
+        periodo: { type: 'string', maxLength: 60 }, material: { type: 'string', maxLength: 60 }
+      }
     },
-    conservacao: { type: 'STRING', enum: [...CONSERVACOES] },
+    conservacao: { type: 'string', enum: [...CONSERVACOES] },
     pecas: {
-      type: 'ARRAY',
-      items: { type: 'OBJECT', properties: { descricao: { type: 'STRING' }, caixa: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['descricao'] }
+      type: 'array', maxItems: 20,
+      items: { type: 'object', properties: { descricao: { type: 'string', maxLength: 120 }, caixa: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 } }, required: ['descricao'] }
     }
-  }
+  },
+  required: ['tipo', 'campos']
 } as const;
-export const ESQUEMA_GEMINI_BUSCA = { type: 'OBJECT', properties: { termos: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['termos'] } as const;
+export const ESQUEMA_GEMINI_BUSCA = {
+  type: 'object', properties: { termos: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 60 } } }, required: ['termos']
+} as const;
 
 /** Limites (A58): por conta e por dia (horário de Brasília) e teto global. Valores iniciais; o admin ajusta em config. */
 export const IA_LIMITE_DIA_CONTA = 10;

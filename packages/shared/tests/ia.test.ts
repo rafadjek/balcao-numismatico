@@ -51,3 +51,12 @@ describe('IA por foto: lista branca (A56) e recorte (A61)', () => {
     expect(filtrarTermosIa('x')).toBeNull();
   });
 });
+
+describe('título montado pelo servidor (a IA não manda título desde 05/12/2026)', () => {
+  it('denominação, ano e país, nesta ordem, com o que veio', () => {
+    expect(filtrarSugestaoIa({ tipo: 'moeda', campos: { pais: 'Brasil', denominacao: '1 Real', ano: 1994 } })?.titulo).toBe('1 Real 1994 Brasil');
+    expect(filtrarSugestaoIa({ tipo: 'cedula', campos: { pais: 'Brasil', denominacao: '1 Real' } })?.titulo).toBe('1 Real Brasil');
+    expect(filtrarSugestaoIa({ tipo: 'selo', campos: {} })?.titulo).toBeUndefined();
+    expect(filtrarSugestaoIa({ tipo: 'moeda', titulo: 'Título que veio', campos: { pais: 'Brasil' } })?.titulo).toBe('Título que veio');
+  });
+});

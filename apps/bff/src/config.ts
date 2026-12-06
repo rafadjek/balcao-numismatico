@@ -64,7 +64,8 @@ export interface Config {
 }
 
 /** Modelos padrão (prova de cota gratuita do M2-K): o seguinte é tentado em 404, 429 ou 5xx. */
-export const GEMINI_MODELOS_PADRAO = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+// lite primeiro: na conta gratuita (12/2026) o flash comum respondeu 429 sem cota, e o lite respondeu em ~1,5 s
+export const GEMINI_MODELOS_PADRAO = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
 
 /** Chave e lista de modelos da IA; null se faltar ou estiver fora do formato (nunca lança nem devolve o motivo com o valor). */
 export function configIa(chave: unknown, modelos: unknown): { chave: string; modelos: string[] } | null {

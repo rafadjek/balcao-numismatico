@@ -1,7 +1,7 @@
 /**
  * IA por foto REAL (M2): Gemini pela API REST (generateContent). Sem módulos do Node (roda no Worker).
  * O pedido leva SÓ a imagem (WebP recodificado pelo processador, sem metadados) e a instrução fixa do domínio, com o esquema
- * de resposta (responseSchema). A chave vai no cabeçalho x-goog-api-key, nunca na URL. Nada aqui registra imagem, resposta ou chave.
+ * de resposta (responseJsonSchema). A chave vai no cabeçalho x-goog-api-key, nunca na URL. Nada aqui registra imagem, resposta ou chave.
  * Modelos em ordem: 404, 429 ou 5xx passam ao seguinte; outro erro para (A51: a rota responde "indisponível").
  */
 import { ESQUEMA_GEMINI_ANUNCIO, ESQUEMA_GEMINI_BUSCA, INSTRUCAO_IA_ANUNCIO, INSTRUCAO_IA_BUSCA } from '@balcao/shared/dominio';
@@ -60,15 +60,20 @@ export function criarIaGemini(op: OpcoesGemini): IaPort {
   return {
     async identificar(imagem, pedido, sinal): Promise<ResultadoIa> {
       if (!webpSemMetadados(imagem)) return { tipo: 'nao_enviado' };   // A53: sem garantia de imagem limpa, nada sai
-      const corpo = JSON.stringify({
+      // maxOutputTokens corta resposta que desanda (vira inválida e é tentada de novo dentro dos 10 s); raciocínio mínimo só nos
+      // modelos "lite" (o flash comum recusa 'minimal' com 400).
+      const corpoDe = (modelo: string) => JSON.stringify({
         contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/webp', data: base64(imagem) } }, { text: pedido === 'busca' ? INSTRUCAO_IA_BUSCA : INSTRUCAO_IA_ANUNCIO }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: pedido === 'busca' ? ESQUEMA_GEMINI_BUSCA : ESQUEMA_GEMINI_ANUNCIO, temperature: 0 }
+        generationConfig: {
+          responseMimeType: 'application/json', responseJsonSchema: pedido === 'busca' ? ESQUEMA_GEMINI_BUSCA : ESQUEMA_GEMINI_ANUNCIO, temperature: 0, maxOutputTokens: 800,
+          ...(modelo.includes('lite') ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {})
+        }
       });
       for (const modelo of op.modelos) {
         let r: Response;
         try {
           r = await f(`${base}/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
-            method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': op.chave }, body: corpo, signal: sinal
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': op.chave }, body: corpoDe(modelo), signal: sinal
           });
         } catch {
           return { tipo: 'indisponivel', tecnica: true };   // rede ou tempo total esgotado
