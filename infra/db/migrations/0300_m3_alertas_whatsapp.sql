@@ -240,6 +240,8 @@ BEGIN
     EXECUTE pg_catalog.format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE balcao.%I TO balcao_app', t);
   END LOOP;
 END $$;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA balcao FROM PUBLIC, anon, authenticated, service_role;   -- igual à 0160: as sequências novas já nascem com a ACL final (reaplicar não muda o catálogo)
+GRANT SELECT ON SEQUENCE balcao.wa_envio_id_seq, balcao.wa_codigo_falha_id_seq TO balcao_backup;   -- o pg_dump do backup lê o valor (igual à 0170)
 
 -- ---------------------------------------------------------------------------
 -- 3. Apoio: filtros do alerta (mesmos da busca pública) e casamento com o anúncio
@@ -879,7 +881,9 @@ BEGIN
               AND EXISTS (SELECT 1 FROM balcao.wa_optin WHERE numero_hmac = j.numero_hmac AND tipo = 'alertas' AND saida_em IS NULL)
               AND EXISTS (SELECT 1 FROM balcao.alerta WHERE id = j.alerta_id AND ativo AND whatsapp);
     ELSIF v_ok AND j.tipo = 'catalogo' THEN
-      v_ok := EXISTS (SELECT 1 FROM balcao.wa_optin WHERE numero_hmac = j.numero_hmac AND tipo = 'catalogo' AND saida_em IS NULL);
+      -- catálogo velho não sai (o do dia seguinte já vem): só até 20 h depois de entrar na fila
+      v_ok := j.criado_em > v_agora - interval '20 hours'
+              AND EXISTS (SELECT 1 FROM balcao.wa_optin WHERE numero_hmac = j.numero_hmac AND tipo = 'catalogo' AND saida_em IS NULL);
     END IF;
     IF NOT v_ok THEN
       UPDATE balcao.wa_envio SET estado = 'cancelado', erro_codigo = 'CONFERENCIA' WHERE id = j.id;
