@@ -68,7 +68,8 @@ export const GEMINI_MODELOS_PADRAO = ['gemini-flash-latest', 'gemini-flash-lite-
 
 /** Chave e lista de modelos da IA; null se faltar ou estiver fora do formato (nunca lança nem devolve o motivo com o valor). */
 export function configIa(chave: unknown, modelos: unknown): { chave: string; modelos: string[] } | null {
-  if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(chave)) return null;
+  // formatos do Google: "AIza..." (antigo) e "AQ.Ab..." (AI Studio, 12/2026, tem ponto)
+  if (typeof chave !== 'string' || !/^[A-Za-z0-9_.-]{20,200}$/.test(chave)) return null;
   let lista = GEMINI_MODELOS_PADRAO;
   if (modelos !== undefined && modelos !== '') {
     if (typeof modelos !== 'string' || modelos.length > 500) return null;

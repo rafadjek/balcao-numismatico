@@ -238,7 +238,7 @@ const etapas: Record<string, () => Promise<void>> = {
     // M2: chave do Gemini (AI Studio da conta dedicada, sem faturamento) em gemini.txt, fora do Git. Sem o arquivo, a IA fica indisponível.
     if (existe('gemini.txt')) {
       const chave = fs.readFileSync(path.join(DIR, 'gemini.txt'), 'utf8').trim();
-      if (!/^[A-Za-z0-9_-]{30,60}$/.test(chave)) throw new Error('gemini.txt: a chave não tem o formato esperado (AIza...)');
+      if (!/^[A-Za-z0-9_.-]{30,120}$/.test(chave)) throw new Error('gemini.txt: a chave não tem o formato esperado (AIza... ou AQ....)');
       env.GOOGLE_GEMINI_API_KEY = chave;
       console.log('site: IA por foto com chave (ligar o canal "IA" no /admin)');
     } else console.log('site: sem gemini.txt; a chave antiga, se houver, é apagada abaixo');
