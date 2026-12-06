@@ -54,7 +54,7 @@ export function Progresso({ etapa }: { etapa: number }) {
 function FotoNumerada({ foto, n, aoRemover }: { foto: FotoForm; n: number; aoRemover: (chave: string) => void }) {
   const ocupado = foto.estado === 'preparando' || foto.estado === 'enviando';
   return (
-    <li className={`foto-n${foto.estado === 'erro' ? ' foto-n--erro' : ''}`} data-foto={n}>
+    <li className={`foto-n${foto.estado === 'erro' ? ' foto-n--erro' : ''}`} data-foto={n} data-estado={foto.estado}>
       <div className="foto-n__quadro">
         {foto.url ? <img src={foto.url} alt={`Foto ${n}`} /> : <Icone nome="semFoto" tamanho={32} />}
         <span className="foto-n__numero" aria-hidden="true">{n}</span>

@@ -427,3 +427,15 @@
     justify-content: flex-start;
   }
 }
+
+/* Arrastar o número: o alvo invisível aumenta a área de toque sem aumentar o disco. */
+.pino {
+  cursor: grab;
+  touch-action: none;
+}
+.pino:active {
+  cursor: grabbing;
+}
+.pino__alvo {
+  fill: transparent;
+}

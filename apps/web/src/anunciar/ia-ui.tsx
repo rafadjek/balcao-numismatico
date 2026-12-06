@@ -1,5 +1,5 @@
 /** Peças de tela da IA por foto (M2), usadas no Anunciar e na busca: consentimento, espera, "O que a IA não sabe" e pinos de lote. */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { IA_CONSENTIMENTO_VERSAO, IA_MSG_LIMITE, IA_TEXTO_CONSENTIMENTO, type PecaIa } from '@balcao/shared/dominio';
 import { Botao } from '../ui/Botao';
 import { Aviso } from '../ui/Faixas';
@@ -196,7 +196,10 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
   const quadro = useRef<HTMLDivElement>(null);
   const botoes = useRef(new Map<number, HTMLButtonElement>());
   const semPosicao = pecas.filter((p) => !centroPino(p.caixa)).length;
-  const r = d ? Math.max(d.w, d.h) * 0.032 : 0;
+  const r = d ? Math.max(d.w, d.h) * 0.04 : 0;
+  /* Arrastar o número com o dedo ou o mouse (o jeito mais direto); "Ajustar" + setas continua para o teclado. */
+  const arrastando = useRef<number | null>(null);
+  const arrastou = useRef(false);
   const indice = movendo === null ? -1 : pecas.findIndex((p) => p.n === movendo);
   const alvo = indice >= 0 ? pecas[indice] : undefined;
   useEffect(() => {
@@ -213,13 +216,39 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
   const levarPara = (x: number, y: number) => {
     if (alvo) aoMover(alvo.n, moverCaixa(alvo.caixa, x, y));
   };
+  const posicao = (clientX: number, clientY: number) => {
+    const q = quadro.current?.querySelector('svg')?.getBoundingClientRect();
+    if (!q || q.width <= 0 || q.height <= 0) return null;
+    return { x: (clientX - q.left) / q.width, y: (clientY - q.top) / q.height };
+  };
   const aoClicar = (e: MouseEvent<HTMLDivElement>) => {
+    if (arrastou.current) {
+      arrastou.current = false;
+      return;
+    }
     if (!alvo) return;
-    const svg = quadro.current?.querySelector('svg');
-    if (!svg) return;
-    const q = svg.getBoundingClientRect();
-    if (q.width <= 0 || q.height <= 0) return;
-    levarPara((e.clientX - q.left) / q.width, (e.clientY - q.top) / q.height);
+    const pos = posicao(e.clientX, e.clientY);
+    if (pos) levarPara(pos.x, pos.y);
+  };
+  const aoApertar = (e: PointerEvent<HTMLDivElement>) => {
+    const g = (e.target as Element).closest?.('[data-pino]');
+    if (!g) return;
+    e.preventDefault();
+    arrastando.current = Number(g.getAttribute('data-pino'));
+    arrastou.current = false;
+    quadro.current?.setPointerCapture(e.pointerId);
+  };
+  const aoArrastar = (e: PointerEvent<HTMLDivElement>) => {
+    const n = arrastando.current;
+    if (n === null) return;
+    const peca = pecas.find((p) => p.n === n);
+    const pos = posicao(e.clientX, e.clientY);
+    if (!peca || !pos) return;
+    arrastou.current = true;
+    aoMover(n, moverCaixa(peca.caixa, pos.x, pos.y));
+  };
+  const aoSoltar = () => {
+    arrastando.current = null;
   };
   const aoTecla = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!alvo) return;
@@ -239,7 +268,7 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
   return (
     <section className="lote-ia" aria-labelledby={`${id}-t`}>
       <h4 id={`${id}-t`}>Peças encontradas na foto ({pecas.length})</h4>
-      <p className="campo__ajuda">Os números na foto são os mesmos da lista. Ajuste a posição de um número ou remova o que não for peça do lote.</p>
+      <p className="campo__ajuda">Arraste cada número até a peça. Remova o que não for peça.</p>
       {alvo && (
         <p className="lote-ia__dica" id={`${id}-dica`} role="status">
           Peça {indice + 1}: toque na foto onde ela está ou use as setas (com Shift, passo maior). Enter ou “Concluir” termina.
@@ -260,6 +289,10 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
           role={alvo ? 'group' : undefined}
           onClick={aoClicar}
           onKeyDown={aoTecla}
+          onPointerDown={aoApertar}
+          onPointerMove={aoArrastar}
+          onPointerUp={aoSoltar}
+          onPointerCancel={aoSoltar}
         >
           <svg className="lote-ia__foto" viewBox={`0 0 ${d.w} ${d.h}`} role="img" aria-label={`Foto do lote com ${pecas.length - semPosicao} pinos numerados. A lista abaixo traz as mesmas peças.`}>
             <image href={src} width={d.w} height={d.h} />
@@ -270,7 +303,8 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
               const x = Math.min(d.w - r, Math.max(r, c.x * d.w));
               const y = Math.min(d.h - r, Math.max(r, c.y * d.h));
               return (
-                <g key={p.n} className={`pino${p.n === movendo ? ' pino--ativo' : ''}`} transform={`translate(${x} ${y})`}>
+                <g key={p.n} data-pino={p.n} className={`pino${p.n === movendo ? ' pino--ativo' : ''}`} transform={`translate(${x} ${y})`}>
+                  <circle r={r * 1.8} className="pino__alvo" />
                   <circle r={r} className="pino__disco" strokeWidth={r * 0.18} />
                   <text className="pino__numero" textAnchor="middle" dominantBaseline="central" fontSize={r * 1.05}>
                     {i + 1}
@@ -323,7 +357,7 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
           {usada ? (
             <p className="lote-ia__ok" role="status">
               <Icone nome="marcado" tamanho={20} />
-              Lista colocada no fim da descrição. Confira na etapa Peça.
+              Lista colocada no fim da descrição.
             </p>
           ) : (
             <Botao variante="secundario" onClick={aoUsarLista}>

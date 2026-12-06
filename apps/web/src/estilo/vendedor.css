@@ -121,20 +121,6 @@
   padding: 0;
   margin-bottom: var(--e-1);
 }
-.grupo--dados,
-.grupo--declaracao {
-  gap: var(--e-4);
-  padding-top: var(--e-2);
-}
-.grupo--dados > legend,
-.grupo--declaracao > legend {
-  font-family: var(--fonte-titulo);
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-.grupo--declaracao {
-  gap: var(--e-2);
-}
 .opcoes {
   display: grid;
   gap: var(--e-2);
@@ -188,122 +174,355 @@
   padding: calc(var(--e-3) - 1px);
 }
 
-/* Fotos */
-.slots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--e-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.slots > li {
-  min-width: 0;
-}
-.slot {
+/* Fotos numeradas: a 1 é a capa; a ordem da grade é a ordem do anúncio. */
+.fotos-anuncio {
   display: flex;
   flex-direction: column;
   gap: var(--e-2);
   min-width: 0;
+  border-radius: var(--raio);
 }
-.slot:focus-visible {
+.fotos-anuncio:focus-visible {
   outline: 3px solid var(--foco);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
-.slot__foto {
+.fotos-grade {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fotos-grade > li {
+  min-width: 0;
+}
+.foto-n {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+}
+.foto-n__quadro {
   position: relative;
   display: grid;
   place-items: center;
   aspect-ratio: 1;
   background: var(--tapete);
-  border: 2px dashed var(--borda-campo);
+  border: 1px solid var(--linha);
   border-radius: var(--raio);
   overflow: hidden;
   color: var(--texto-2);
 }
-.slot__foto--cheio {
-  border: 1px solid var(--linha);
+.foto-n:first-child .foto-n__quadro {
+  border-color: var(--linha-ouro);
 }
-.slot__foto img {
+.foto-n--erro .foto-n__quadro {
+  border-color: var(--erro);
+}
+.foto-n__quadro img {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-.slot__vazio {
-  width: 55%;
-  height: 55%;
+.foto-n__numero {
+  position: absolute;
+  top: var(--e-1);
+  left: var(--e-1);
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--raio-chip);
+  background: var(--fundo);
+  border: 1px solid var(--linha-ouro);
+  color: var(--ouro-claro);
+  font-family: var(--fonte-codigo);
+  font-weight: 500;
+  font-size: 0.875rem;
+  line-height: 1;
 }
-.slot__estado {
+.foto-n:first-child .foto-n__numero {
+  background: var(--primaria);
+  border-color: var(--primaria);
+  color: var(--sobre-primaria);
+}
+.foto-n__remover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--alvo);
+  height: var(--alvo);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--texto);
+  cursor: pointer;
+}
+.foto-n__remover::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: rgb(11 10 8 / 80%);
+  border: 1px solid var(--linha);
+}
+.foto-n__remover svg {
+  position: relative;
+}
+.foto-n__remover:hover::before {
+  background: var(--erro-fundo);
+  border-color: var(--erro);
+}
+.foto-n__remover:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: -3px;
+}
+.foto-n__estado {
   position: absolute;
   inset: auto 0 0 0;
-  padding: var(--e-2) var(--e-3);
-  background: var(--superficie);
+  padding: var(--e-1) var(--e-2);
+  background: rgb(22 19 14 / 92%);
   border-top: 1px solid var(--linha);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--texto);
+  text-align: center;
+}
+.foto-n__erro {
+  font-size: 0.875rem;
+}
+.foto-mais {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-1);
+  width: 100%;
+  aspect-ratio: 1;
+  padding: var(--e-2);
+  background: var(--campo-fundo);
+  border: 2px dashed var(--borda-campo);
+  border-radius: var(--raio);
+  color: var(--primaria-texto);
+  font: inherit;
   font-weight: 600;
   font-size: 0.9375rem;
-  color: var(--texto);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
 }
-.slot__pronta {
-  position: absolute;
-  top: var(--e-2);
-  left: var(--e-2);
-  display: inline-flex;
+.foto-mais:hover {
+  border-color: var(--primaria-texto);
+  background: var(--primaria-tinta);
+}
+.foto-mais:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+/* Sem nenhuma foto, o botão ocupa a linha toda: é o primeiro passo do anúncio. */
+.fotos-grade > li:only-child {
+  grid-column: 1 / -1;
+}
+.fotos-grade > li:only-child .foto-mais {
+  aspect-ratio: auto;
+  min-height: 10rem;
+  font-size: 1.0625rem;
+}
+@media (min-width: 640px) {
+  .fotos-grade {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--e-3);
+  }
+}
+
+/* Identificar pela foto: compacto, entre as fotos e os dados. */
+.ia--compacta {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Dados da peça: lista de leitura, um lápis por linha. */
+.dados-peca {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--linha-ouro);
+}
+.dados-peca > h3 {
+  padding: var(--e-4) 0 var(--e-2);
+  font-size: 1.125rem;
+}
+.dado-linha {
+  display: flex;
   align-items: center;
-  gap: var(--e-1);
-  padding: 2px var(--e-2);
-  background: var(--sucesso-fundo);
-  color: var(--sucesso-texto);
-  border-radius: var(--raio-etiqueta);
-  font-size: 0.875rem;
-  font-weight: 600;
+  gap: var(--e-3);
+  min-height: 56px;
+  padding: var(--e-2) 0;
+  border-bottom: 1px solid var(--linha);
+  min-width: 0;
 }
-.slot__titulo {
+.dado-linha__texto {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--e-3);
+  min-width: 0;
+}
+.dado-linha__rotulo {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.dado-linha__valor {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.slot__obrig {
-  font-weight: 400;
-  color: var(--texto-2);
+.dado-linha__lapis,
+.dado-linha__ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--alvo);
+  height: var(--alvo);
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--raio);
+  color: var(--primaria-texto);
+  cursor: pointer;
 }
-.slot__botoes {
+.dado-linha__lapis:hover {
+  background: var(--primaria-tinta);
+  border-color: var(--linha-ouro);
+}
+.dado-linha__ok {
+  align-self: flex-end;
+  margin-bottom: 2px;
+  background: var(--primaria);
+  color: var(--sobre-primaria);
+}
+.dado-linha__ok:hover {
+  background: var(--primaria-hover);
+}
+.dado-linha__lapis:focus-visible,
+.dado-linha__ok:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.dado-linha--editando {
+  align-items: flex-end;
+  padding: var(--e-3) 0;
+}
+.dado-linha__editor {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dado-linha__par {
+  display: grid;
+  gap: var(--e-3);
+}
+@media (min-width: 640px) {
+  .dado-linha__par {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 10rem);
+    align-items: end;
+  }
+}
+
+/* Etapa 2: preço com "A combinar" ao lado */
+.preco-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-2) var(--e-5);
+}
+.preco-linha > .campo {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+.preco-linha > .caixa {
+  flex: 0 0 auto;
+  padding-bottom: 2px;
+}
+
+/* Etapa 3: prévia de como o anúncio aparece */
+.previa-anuncio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha-ouro);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+.previa-anuncio__capa {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--tapete);
+  border-bottom: 1px solid var(--linha);
+}
+.previa-anuncio__corpo {
   display: flex;
   flex-direction: column;
   gap: var(--e-2);
+  padding: var(--e-4);
+  min-width: 0;
 }
-.slot__botoes .botao {
-  padding: 0 var(--e-2);
+.previa-anuncio__tipo {
+  color: var(--texto-2);
   font-size: 0.9375rem;
-  white-space: normal;
 }
-.slot__botoes .botao-texto {
-  align-self: flex-start;
+.previa-anuncio__titulo {
+  font-size: 1.25rem;
+  line-height: 1.25;
 }
-.detalhes-fotos {
-  display: flex;
-  flex-direction: column;
-  gap: var(--e-3);
-  padding-top: var(--e-4);
-  border-top: 1px dashed var(--linha);
+.previa-anuncio__preco {
+  font-family: var(--fonte-codigo);
+  font-weight: 500;
+  font-size: 1.25rem;
+  color: var(--ouro-claro);
+  font-variant-numeric: tabular-nums;
 }
-.detalhes-fotos h3 {
-  font-size: 1.125rem;
+.previa-anuncio__por-peca {
+  font-family: var(--fonte-texto);
+  font-size: 0.9375rem;
+  color: var(--texto-2);
 }
-.slot-adicionar {
+.previa-anuncio__desc {
+  white-space: pre-line;
+  color: var(--texto);
+  max-width: 68ch;
+}
+.previa-anuncio__fotos {
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+.previa-anuncio__alterar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--e-2);
+  margin-top: calc(var(--e-3) * -1);
 }
 @media (min-width: 640px) {
-  .slots {
-    gap: var(--e-4);
+  .previa-anuncio {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
   }
-  .slots--detalhes {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .previa-anuncio__capa {
+    height: 100%;
+    aspect-ratio: 1;
+    border-bottom: 0;
+    border-right: 1px solid var(--linha);
   }
-  .slot__botoes {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
+}
+.declaracao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding-top: var(--e-4);
+  border-top: 1px solid var(--linha);
 }
 
 .etapa-acoes {
@@ -361,51 +580,6 @@
   margin: var(--e-2) 0 0;
   white-space: pre-line;
   color: var(--texto-2);
-}
-
-/* Revisar */
-.revisao__bloco {
-  display: flex;
-  flex-direction: column;
-  gap: var(--e-3);
-  padding-top: var(--e-4);
-  border-top: 1px dashed var(--linha);
-}
-.revisao__topo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--e-3);
-}
-.revisao__topo h3 {
-  font-size: 1.125rem;
-}
-.revisao__fotos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--e-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.revisao__fotos li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--e-1);
-  font-size: 0.875rem;
-  color: var(--texto-2);
-}
-.revisao__fotos img {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-  background: var(--tapete);
-  border: 1px solid var(--linha);
-  border-radius: var(--raio);
-}
-.revisao__descricao {
-  white-space: pre-line;
 }
 
 /* Meus anúncios */

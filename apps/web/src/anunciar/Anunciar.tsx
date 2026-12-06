@@ -305,8 +305,10 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
     if (!fl) return null;
     setFalha(fl);
     if (fl.campos.conferencia_ia) {
+      // A55: o servidor guardou uma sugestão da IA nesta foto; a pessoa confirma de novo, já sabendo disso.
       setIaServidor(true);
-      fl.campos.conferencia_ia = 'Marque a caixa abaixo para publicar.';
+      setF((s) => ({ ...s, declaracao: false }));
+      fl.campos.conferencia_ia = 'Confira os dados, que vieram da foto, e marque a caixa de novo para publicar.';
     }
     if (Object.keys(fl.campos).length) {
       setErros(fl.campos);

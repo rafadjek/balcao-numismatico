@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CorpoCompletoTeste } from './regras-contrato';
-import { FORM_VAZIO, campoDaTela, etapaDoErro, lerNumero, montarCorpo, precoCentavos, textoPrecoPorPeca, validarFotos, validarPeca, validarPrecoEtapa, validarTudo, type Formulario, type TipoCatalogo } from './regras';
+import { FORM_VAZIO, campoDaTela, etapaDoErro, lerNumero, montarCorpo, precoCentavos, textoPrecoPorPeca, validarDescricao, validarFotos, validarPeca, validarPrecoEtapa, validarTudo, type Formulario, type TipoCatalogo } from './regras';
 
 const MOEDA: TipoCatalogo = {
   tipo: 'moeda',
@@ -40,14 +40,15 @@ describe('lerNumero', () => {
 });
 
 describe('fotos', () => {
-  it('pede anverso e reverso', () => {
+  it('pede pelo menos 2 fotos, sem falar em frente ou verso', () => {
     const e = validarFotos(FORM_VAZIO);
-    expect(e['fotos.anverso']).toMatch(/frente/i);
-    expect(e['fotos.reverso']).toMatch(/verso/i);
+    expect(e['fotos.geral']).toMatch(/2 fotos/);
+    expect(e['fotos.geral']).not.toMatch(/frente|verso/i);
+    expect(validarFotos({ ...BOM, fotos: [ok('anverso', ID_A)] })['fotos.geral']).toMatch(/Falta 1 foto/);
   });
   it('bloqueia enquanto envia', () => {
     const e = validarFotos({ ...BOM, fotos: [{ chave: 'x', papel: 'anverso', estado: 'enviando' }, ok('reverso', ID_B)] });
-    expect(e['fotos.anverso']).toBeTruthy();
+    expect(e['fotos.geral']).toBeTruthy();
   });
   it('passa com as duas fotos prontas', () => {
     expect(validarFotos(BOM, MOEDA)).toEqual({});
@@ -58,9 +59,10 @@ describe('peça', () => {
   it('formulário bom não tem erro', () => {
     expect(validarPeca(BOM, MOEDA)).toEqual({});
   });
-  it('título e descrição curtos, tipo e réplica faltando', () => {
+  it('título curto, tipo e campos obrigatórios faltando (réplica começa em "não")', () => {
     const e = validarPeca({ ...FORM_VAZIO }, MOEDA);
-    expect(Object.keys(e).sort()).toEqual(['campo.material', 'campo.pais', 'descricao', 'replica', 'tipo', 'titulo']);
+    expect(Object.keys(e).sort()).toEqual(['campo.material', 'campo.pais', 'tipo', 'titulo']);
+    expect(validarPeca({ ...BOM, replica: '' }, MOEDA).replica).toBeTruthy();
   });
   it('lote exige quantidade de 2 a 9999', () => {
     expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' }, MOEDA).quantidade).toBeTruthy();
@@ -68,7 +70,7 @@ describe('peça', () => {
     expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }, MOEDA).quantidade).toBeUndefined();
   });
   it('barra telefone e link no texto (o filtro vem do pacote compartilhado)', () => {
-    expect(validarPeca({ ...BOM, descricao: ['Me chame no (11)', ' 9123', '4-5678 para combinar'].join('') }, MOEDA).descricao).toBeTruthy();
+    expect(validarDescricao({ ...BOM, descricao: ['Me chame no (11)', ' 9123', '4-5678 para combinar'].join('') }).descricao).toBeTruthy();
     expect(validarPeca({ ...BOM, titulo: 'Moeda antiga www.exemplo.com.br barata' }, MOEDA).titulo).toBeTruthy();
   });
   it('campo numérico com texto é recusado', () => {
@@ -127,9 +129,10 @@ describe('erros do servidor viram erros de campo e etapa', () => {
   });
   it('acha a etapa de cada chave', () => {
     expect(etapaDoErro('fotos.anverso')).toBe(1);
-    expect(etapaDoErro('titulo')).toBe(2);
-    expect(etapaDoErro('campo.pais')).toBe(2);
-    expect(etapaDoErro('preco')).toBe(3);
-    expect(etapaDoErro('declaracao')).toBe(4);
+    expect(etapaDoErro('titulo')).toBe(1);
+    expect(etapaDoErro('campo.pais')).toBe(1);
+    expect(etapaDoErro('descricao')).toBe(2);
+    expect(etapaDoErro('preco')).toBe(2);
+    expect(etapaDoErro('declaracao')).toBe(3);
   });
 });
