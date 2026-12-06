@@ -56,7 +56,7 @@ function comExtra(raiz: unknown, caminho: (string | number)[]): unknown {
 
 describe('contratos v2: estrutura', () => {
   it('versão 3 e fixtures da mesma versão', () => {
-    expect(CONTRATO_VERSAO).toBe(10);
+    expect(CONTRATO_VERSAO).toBe(11);
     expect(fx.contrato_versao).toBe(CONTRATO_VERSAO);
   });
   it('rotas do M1 com id único, e cada uma com exemplo válido e inválido', () => {

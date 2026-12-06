@@ -33,7 +33,7 @@ const ERRO_CANAL: Record<string, string> = {
   TEMPO_ESGOTADO: 'O serviço demorou demais para responder',
   TRAVA_VENCIDA: 'Um envio travou e foi abandonado',
   FALHA_ENVIO: 'O envio de uma mensagem falhou',
-  AGUARDANDO_CREDENCIAL: 'nenhum',   // o selo já diz "Aguardando credencial"
+  AGUARDANDO_CREDENCIAL: 'nenhum', // o selo já diz "Aguardando credencial"
 };
 const textoErroCanal = (c: string | null): string => (c === null ? 'nenhum' : (ERRO_CANAL[c] ?? `código ${c}`));
 
@@ -56,7 +56,15 @@ interface Alvo {
   ligar: boolean;
 }
 
-function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; aoAlterar: (nome: NomeCanal, estado: EstadoContrato, versao: number, aviso: string) => void; aoConflito: (mensagem: string) => void }) {
+function Canais({
+  canais,
+  aoAlterar,
+  aoConflito,
+}: {
+  canais: Saude['canais'];
+  aoAlterar: (nome: NomeCanal, estado: EstadoContrato, versao: number, aviso: string) => void;
+  aoConflito: (mensagem: string) => void;
+}) {
   const [alvo, setAlvo] = useState<Alvo | null>(null);
   const [falha, setFalha] = useState<Falha | null>(null);
   const { enviando, executar } = useEnvio();
@@ -121,7 +129,11 @@ function Canais({ canais, aoAlterar, aoConflito }: { canais: Saude['canais']; ao
       {alvo && (
         <ModalReautenticar
           titulo={alvo.ligar ? `Ligar ${NOME_CANAL[alvo.nome]}?` : `Desligar ${NOME_CANAL[alvo.nome]}?`}
-          texto={alvo.ligar ? 'O canal volta a receber e enviar mensagens. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.' : 'O canal para de receber e enviar mensagens para todos, e o site segue funcionando sem ele. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.'}
+          texto={
+            alvo.ligar
+              ? 'O canal volta a receber e enviar mensagens. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.'
+              : 'O canal para de receber e enviar mensagens para todos, e o site segue funcionando sem ele. A mudança fica no registro de auditoria. Digite a sua senha para confirmar.'
+          }
           botao={alvo.ligar ? `Ligar ${NOME_CANAL[alvo.nome]}` : `Desligar ${NOME_CANAL[alvo.nome]}`}
           perigo={!alvo.ligar}
           aoConcluir={aplicar}
@@ -172,8 +184,10 @@ function CotaIa({ ia }: { ia: Saude['ia'] }) {
   const pct = ia.teto_dia > 0 ? Math.min(100, (ia.chamadas_hoje / ia.teto_dia) * 100) : 100;
   const nivel: NivelCota = ia.chamadas_hoje >= ia.teto_dia ? 'bloqueio' : nivelDaCota(pct);
   const texto =
-    nivel === 'bloqueio' ? 'Teto do dia atingido. A IA responde “indisponível” e volta à meia-noite.'
-      : nivel === 'aviso' ? 'Perto do teto do dia. Ao chegar nele, a IA para até a meia-noite.'
+    nivel === 'bloqueio'
+      ? 'Teto do dia atingido. A IA responde “indisponível” e volta à meia-noite.'
+      : nivel === 'aviso'
+        ? 'Perto do teto do dia. Ao chegar nele, a IA para até a meia-noite.'
         : 'Dentro do teto do dia.';
   const icone: NomeIcone = nivel === 'bloqueio' ? 'errado' : nivel === 'aviso' ? 'alerta' : 'certo';
   const numero = `${ia.chamadas_hoje.toLocaleString('pt-BR')} de ${ia.teto_dia.toLocaleString('pt-BR')} hoje`;
@@ -197,8 +211,12 @@ function CotaIa({ ia }: { ia: Saude['ia'] }) {
 function Backup({ b }: { b: Saude['ultimo_backup'] }) {
   const nivel: NivelCota = b.estado === 'ok' ? 'ok' : b.estado === 'falhou' ? 'bloqueio' : 'semdado';
   const texto =
-    b.estado === 'ok' ? 'Cópia completa concluída nas últimas 26 horas.'
-      : b.estado === 'falhou' ? (b.em ? 'Nenhuma cópia completa nas últimas 26 horas. Confira o registro da tarefa diária no GitHub.' : 'Nenhuma cópia completa concluída até agora. Confira o registro da tarefa diária no GitHub.')
+    b.estado === 'ok'
+      ? 'Cópia completa concluída nas últimas 26 horas.'
+      : b.estado === 'falhou'
+        ? b.em
+          ? 'Nenhuma cópia completa nas últimas 26 horas. Confira o registro da tarefa diária no GitHub.'
+          : 'Nenhuma cópia completa concluída até agora. Confira o registro da tarefa diária no GitHub.'
         : 'Sem dado. Nenhum backup registrado ainda; não conta como “ok”.';
   return (
     <div className={`adm-cota adm-cota--${nivel}`}>
@@ -293,10 +311,14 @@ function Papeis() {
     setPede(null);
     setFalha(null);
     const params = { contaId: achado.conta, papel: achado.papel };
-    const r = await executar((api) => (acao === 'conceder' ? api.chamar('PUT /admin/papeis/:contaId/:papel', { params, corpo: { motivo: motivo.trim() } }) : api.chamar('DELETE /admin/papeis/:contaId/:papel', { params })));
+    const r = await executar((api) =>
+      acao === 'conceder' ? api.chamar('PUT /admin/papeis/:contaId/:papel', { params, corpo: { motivo: motivo.trim() } }) : api.chamar('DELETE /admin/papeis/:contaId/:papel', { params }),
+    );
     if (!r) return;
     if (r.ok) {
-      setAviso(acao === 'conceder' ? `Papel de ${NOME_PAPEL[achado.papel]} concedido. Ficou no registro de auditoria.` : `Papel de ${NOME_PAPEL[achado.papel]} retirado. Ficou no registro de auditoria.`);
+      setAviso(
+        acao === 'conceder' ? `Papel de ${NOME_PAPEL[achado.papel]} concedido. Ficou no registro de auditoria.` : `Papel de ${NOME_PAPEL[achado.papel]} retirado. Ficou no registro de auditoria.`,
+      );
       setAchado({ ...achado, concedido: acao === 'conceder' });
       return setMotivo('');
     }
@@ -341,7 +363,15 @@ function Papeis() {
             </div>
           ) : (
             <>
-              <AreaTexto rotulo="Motivo" ajuda="De 5 a 500 letras. Fica no registro de auditoria." rows={2} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} erro={erroMotivo} />
+              <AreaTexto
+                rotulo="Motivo"
+                ajuda="De 5 a 500 letras. Fica no registro de auditoria."
+                rows={2}
+                maxLength={500}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                erro={erroMotivo}
+              />
               <div className="acoes-linha">
                 <Botao variante="primario" onClick={pedirConceder}>
                   Conceder o papel de {NOME_PAPEL[achado.papel]}
@@ -354,7 +384,11 @@ function Papeis() {
       {pede && achado && (
         <ModalReautenticar
           titulo={pede === 'conceder' ? `Conceder o papel de ${NOME_PAPEL[achado.papel]}?` : `Retirar o papel de ${NOME_PAPEL[achado.papel]}?`}
-          texto={pede === 'conceder' ? 'A conta passa a ter acesso às telas deste papel. Digite a sua senha para confirmar.' : 'A conta perde o acesso às telas deste papel agora. Digite a sua senha para confirmar.'}
+          texto={
+            pede === 'conceder'
+              ? 'A conta passa a ter acesso às telas deste papel. Digite a sua senha para confirmar.'
+              : 'A conta perde o acesso às telas deste papel agora. Digite a sua senha para confirmar.'
+          }
           botao={pede === 'conceder' ? 'Conceder o papel' : 'Retirar o papel'}
           perigo={pede === 'retirar'}
           aoConcluir={aplicar}
@@ -387,7 +421,15 @@ function Painel() {
       <div className="adm-topo">
         <h1>Administração</h1>
         <div className="acoes-linha">
-          <button type="button" className="botao botao--secundario botao--compacto" onClick={() => { setAviso(''); setConflito(''); recarregar(); }}>
+          <button
+            type="button"
+            className="botao botao--secundario botao--compacto"
+            onClick={() => {
+              setAviso('');
+              setConflito('');
+              recarregar();
+            }}
+          >
             Atualizar painel
           </button>
           <Link href="/moderacao" className="botao botao--secundario botao--compacto">
@@ -406,13 +448,12 @@ function Painel() {
         </Aviso>
       )}
       {s.operacao.restaurado && (
-        <Aviso tom="erro">
-          Banco restaurado de um backup. As tarefas automáticas e os novos backups estão parados até a conferência da restauração e a liberação pelo responsável técnico.
-        </Aviso>
+        <Aviso tom="erro">Banco restaurado de um backup. As tarefas automáticas e os novos backups estão parados até a conferência da restauração e a liberação pelo responsável técnico.</Aviso>
       )}
       {s.operacao.cadastro_fechado && (
         <Aviso tom="aviso">
-          Novos cadastros fechados: há exclusão de conta esperando o diário de supressões há mais de 72 horas. Reabre sozinho quando o diário for enviado e conferido. Quem tenta se cadastrar vê a mensagem de serviço fora do ar.
+          Novos cadastros fechados: há exclusão de conta esperando o diário de supressões há mais de 72 horas. Reabre sozinho quando o diário for enviado e conferido. Quem tenta se cadastrar vê a
+          mensagem de serviço fora do ar.
         </Aviso>
       )}
       <CartelaConta icone="desligar" titulo="Canais" nivel={2} id="canais">
@@ -440,7 +481,9 @@ function Painel() {
           <Cota rotulo="Banco de dados" pct={s.uso.banco_percentual} />
           <Cota rotulo="Arquivos e fotos" pct={s.uso.arquivos_percentual} />
           <CotaIa ia={s.ia} />
-          <p className="adm-nota">A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança. O teto da IA protege a cota gratuita do Google e zera à meia-noite.</p>
+          <p className="adm-nota">
+            A 80% o painel avisa; a 95% os novos envios de fotos são bloqueados. Não há upgrade automático nem cobrança. O teto da IA protege a cota gratuita do Google e zera à meia-noite.
+          </p>
         </CartelaConta>
         <CartelaConta icone="baixar" titulo="Backup" nivel={2} id="backup">
           <Backup b={s.ultimo_backup} />
@@ -457,7 +500,12 @@ function Painel() {
 
 export default function Admin() {
   const { estado, recarregar } = useSessao();
-  if (estado.fase === 'carregando') return <p className="carregando__texto" role="status">Carregando…</p>;
+  if (estado.fase === 'carregando')
+    return (
+      <p className="carregando__texto" role="status">
+        Carregando…
+      </p>
+    );
   if (estado.fase === 'erro') return <ErroCarga falha={estado.falha} aoTentar={recarregar} />;
   if (estado.sessao.visitante) return <PedeEntrar texto="Entre com a sua conta de administração para continuar." />;
   if (!estado.sessao.papeis.includes('admin')) return <NaoEncontrada />;

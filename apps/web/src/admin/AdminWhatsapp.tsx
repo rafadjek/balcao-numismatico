@@ -62,7 +62,15 @@ export function AdminWhatsapp() {
   const { enviando, executar } = useEnvio();
 
   if (estado.fase === 'carregando') return <p role="status">Carregando o WhatsApp…</p>;
-  if (estado.fase !== 'ok') return <p>Não deu para carregar o painel do WhatsApp. <button type="button" className="botao-texto" onClick={recarregar}>Tentar de novo</button></p>;
+  if (estado.fase !== 'ok')
+    return (
+      <p>
+        Não deu para carregar o painel do WhatsApp.{' '}
+        <button type="button" className="botao-texto" onClick={recarregar}>
+          Tentar de novo
+        </button>
+      </p>
+    );
   const p = estado.dados;
 
   async function aplicar() {
@@ -130,7 +138,8 @@ export function AdminWhatsapp() {
         <div className="whats-admin__qr">
           <Qr texto={p.qr} />
           <p className="adm-nota">
-            No celular do chip: WhatsApp → Configurações → Dispositivos conectados → Conectar dispositivo, e aponte para este QR. Ele troca a cada minuto (este vale até {dataHoraBr(p.qr_expira_em)}); se vencer, toque em “Mostrar QR” de novo.
+            No celular do chip: WhatsApp → Configurações → Dispositivos conectados → Conectar dispositivo, e aponte para este QR. Ele troca a cada minuto (este vale até {dataHoraBr(p.qr_expira_em)});
+            se vencer, toque em “Mostrar QR” de novo.
           </p>
         </div>
       )}

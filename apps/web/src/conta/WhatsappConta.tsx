@@ -35,7 +35,15 @@ export function WhatsappConta() {
   const { enviando, executar } = useEnvio();
 
   if (estado.fase === 'carregando') return <p role="status">Carregando…</p>;
-  if (estado.fase !== 'ok') return <p>Não deu para carregar agora. <button type="button" className="botao-texto" onClick={recarregar}>Tentar de novo</button></p>;
+  if (estado.fase !== 'ok')
+    return (
+      <p>
+        Não deu para carregar agora.{' '}
+        <button type="button" className="botao-texto" onClick={recarregar}>
+          Tentar de novo
+        </button>
+      </p>
+    );
   const s = estado.dados;
 
   async function gerar() {
@@ -76,7 +84,8 @@ export function WhatsappConta() {
           <p className="whats-conta__estado">
             <Icone nome="escudoCerto" tamanho={22} />
             <span>
-              WhatsApp ligado{s.vinculado_em ? ` desde ${dataBr(s.vinculado_em)}` : ''}. {s.alertas ? 'Alertas pelo WhatsApp: ligados.' : 'Para receber alertas lá, faça uma busca pelo robô e responda SIM.'}
+              WhatsApp ligado{s.vinculado_em ? ` desde ${dataBr(s.vinculado_em)}` : ''}.{' '}
+              {s.alertas ? 'Alertas pelo WhatsApp: ligados.' : 'Para receber alertas lá, faça uma busca pelo robô e responda SIM.'}
             </span>
           </p>
           <p className="adm-nota">Seu número fica cifrado e nunca aparece no site. Pelo robô você busca peças, vê seus anúncios e marca uma venda.</p>

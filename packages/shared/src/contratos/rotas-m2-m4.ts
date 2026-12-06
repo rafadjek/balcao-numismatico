@@ -9,10 +9,8 @@ import { rota, type Rota } from './rota';
 
 const IdParam = z.strictObject({ id: Id });
 const Indisponivel = z.strictObject({ disponivel: z.literal(false), motivo: z.string().max(200) });
-const Json = z.record(z.string(), z.json());
 const Assinado = z.object({ 'x-balcao-assinatura': z.string().min(20).max(200) });
 const Nada = z.null();
-const Lista = (max: number) => z.strictObject({ itens: z.array(Json).max(max) });
 const CorpoIa = z.strictObject({ foto_id: Id, consentimento_versao: VersaoTexto });
 const NaoSabe = z.array(z.string().min(1).max(120)).min(1).max(8);
 const Restantes = z.number().int().min(0).max(1000);

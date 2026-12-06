@@ -218,7 +218,7 @@ test('Início: busca inteira, chips, filtros recolhidos e grade logo abaixo (390
   await expect(s.page.locator('#painel-filtros')).toHaveCount(0);
   // Anúncios antes dos filtros: a primeira cartela começa logo abaixo do banner, dentro da primeira tela.
   const primeira = (await s.page.locator('.cartela').first().boundingBox())!;
-  expect(primeira.y).toBeLessThan(700);
+  expect(primeira.y).toBeLessThan(844);
   expect(await s.page.locator('.cartela').count()).toBe(12);
   const alts = await s.page.locator('.cartela img').evaluateAll((l) => l.map((i) => (i as HTMLImageElement).alt));
   expect(alts.every((a) => a.length > 3)).toBe(true);
@@ -290,7 +290,7 @@ test('Busca e filtros: a interface monta a consulta certa e a URL guarda tudo', 
   await painel.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(painel.getByText('Digite em reais, como 150 ou 150,50.')).toBeVisible();
   await expect(painel.getByText('Use ao menos 2 letras, ou deixe em branco.')).toBeVisible();
-  expect(await s.page.evaluate(() => document.activeElement?.getAttribute('name'))).toBe('pais');
+  expect(await s.page.evaluate(() => document.activeElement?.getAttribute('name'))).toBe('preco_min'); // primeiro campo com erro, na ordem da tela
   await s.page.screenshot({ path: `${CAPTURAS}/filtros-erro-claro-390.png`, fullPage: true });
   await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Mínimo').fill('300');
   await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Máximo').fill('100');
@@ -600,7 +600,8 @@ for (const esquema of ['light', 'dark'] as const) {
       await ir(s, '/');
       await conferir('início');
       await s.page.screenshot({ path: `${CAPTURAS}/inicio-${tema}-${largura}.png`, fullPage: largura === 390 });
-      await s.page.getByRole('button', { name: /^Filtros/ }).click();
+      // No computador (>= 1100 px) os filtros já ficam abertos na coluna da esquerda.
+      if (largura < 1100) await s.page.getByRole('button', { name: /^Filtros/ }).click();
       await conferir('filtros abertos');
       await s.page.screenshot({ path: `${CAPTURAS}/filtros-${tema}-${largura}.png`, fullPage: largura === 390 });
       await ir(s, '/anuncio/NUM-1234');

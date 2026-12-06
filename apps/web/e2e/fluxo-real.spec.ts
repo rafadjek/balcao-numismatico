@@ -609,7 +609,7 @@ for (const largura of [1280, 390]) {
     await expect(p.getByText(/Contato salvo/)).toBeVisible();
     await focoNaoPerdido(t, 'salvar o contato');
 
-    const navAnunciar = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
+    const navAnunciar = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Sua conta', exact: true });
     await tabEnter(t, navAnunciar.getByRole('link', { name: 'Anunciar' }));
     await etapa(p, 1, 'Fotos');
     await tabFoto(t, 'anverso', { name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) });
@@ -658,8 +658,9 @@ for (const largura of [1280, 390]) {
     await cadastrarTeclado(comp, achados);
     t = teclado(comp, achados);
     p = comp.page;
-    const navInicio = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
-    await tabEnter(t, navInicio.getByRole('link', { name: 'Explorar' }));
+    // No computador o início é o logo (o modelo não tem "Explorar" no cabeçalho).
+    const linkInicio = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }).getByRole('link', { name: 'Explorar' }) : p.locator('header a.marca');
+    await tabEnter(t, linkInicio);
     await tabDigitar(t, p.getByRole('searchbox', { name: 'Buscar peças' }), `teclado K${largura}`);
     await p.keyboard.press('Enter');
     const cartela = p.locator('.cartela', { hasText: `K${largura}` });

@@ -1,0 +1,29 @@
+# Robô do WhatsApp do Balcão (M3). Reinicia sozinho; segredos só em /etc/balcao-robo.env (root:balcao 640).
+[Unit]
+Description=Robo do WhatsApp do Balcao Numismatico
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=balcao
+Group=balcao
+WorkingDirectory=/opt/balcao-robo
+EnvironmentFile=/etc/balcao-robo.env
+ExecStart=/opt/node/bin/node /opt/balcao-robo/robo.mjs
+Restart=always
+RestartSec=10
+MemoryMax=600M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/balcao-robo
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

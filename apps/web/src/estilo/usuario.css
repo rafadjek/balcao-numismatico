@@ -223,3 +223,247 @@
     flex: 1 1 100%;
   }
 }
+
+/* ---------------------------------------------------------------- Radar (M3): alertas */
+.radar {
+  max-width: 880px;
+}
+.radar__topo {
+  display: flex;
+  gap: var(--e-4);
+  align-items: flex-start;
+  margin-bottom: var(--e-5);
+}
+.radar__topo h1 {
+  margin: 0 0 var(--e-1);
+}
+.radar__topo p {
+  margin: 0;
+  color: var(--texto-2);
+  max-width: 60ch;
+}
+.radar__icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 1px solid var(--linha-ouro);
+  border-radius: 50%;
+  color: var(--ouro);
+  background: radial-gradient(circle at 50% 40%, rgb(217 170 69 / 16%), transparent 70%);
+}
+.radar-novo {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-5);
+  margin-bottom: var(--e-6);
+  background: var(--superficie);
+  border: 1px solid var(--linha-ouro);
+  border-radius: var(--raio);
+}
+.radar-novo__titulo {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.radar-novo__campos {
+  display: grid;
+  gap: var(--e-4);
+}
+@media (min-width: 640px) {
+  .radar-novo__campos {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.radar-novo__extra {
+  margin: 0;
+  color: var(--texto-2);
+}
+.radar-novo__extra strong {
+  color: var(--texto);
+}
+.radar-novo__canais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.radar-novo__canais legend {
+  margin-bottom: var(--e-2);
+  font-weight: 600;
+}
+.radar-canal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--alvo);
+  padding: 0 var(--e-3);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.radar-canal:has(input:checked) {
+  border-color: var(--ouro);
+  background: rgb(217 170 69 / 8%);
+}
+.radar-canal[data-desligado] {
+  color: var(--texto-2);
+  cursor: not-allowed;
+}
+.radar-canal input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ouro);
+}
+.radar-canal svg {
+  color: var(--ouro);
+}
+.radar-novo__dica {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+.radar-novo .botao {
+  justify-self: start;
+}
+.radar__subtitulo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e-3);
+  font-size: 1.25rem;
+}
+.radar__conta {
+  font-family: var(--fonte-texto);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--texto-2);
+}
+.radar-lista {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.radar-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-left: 3px solid var(--ouro);
+  border-radius: var(--raio);
+}
+.radar-item__corpo {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.radar-item__resumo {
+  margin: 0 0 var(--e-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.radar-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-3);
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
+.radar-item__canal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--ouro-claro);
+}
+.radar-item__acoes {
+  display: flex;
+  gap: var(--e-2);
+}
+.radar__rodape {
+  margin-top: var(--e-5);
+  color: var(--texto-2);
+}
+
+/* ---------------------------------------------------------------- WhatsApp na conta e no admin (M3) */
+.whats-conta,
+.whats-admin {
+  display: grid;
+  gap: var(--e-3);
+}
+.whats-conta__estado,
+.whats-admin__estado {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  margin: 0;
+}
+.whats-conta__estado svg,
+.whats-admin__estado[data-ok] svg {
+  flex: none;
+  color: var(--sucesso-texto);
+}
+.whats-admin__estado svg {
+  flex: none;
+  color: var(--ouro);
+}
+.whats-codigo {
+  display: grid;
+  gap: var(--e-2);
+  justify-items: start;
+  padding: var(--e-4);
+  border: 1px dashed var(--linha-ouro);
+  border-radius: var(--raio);
+}
+.whats-codigo__rotulo {
+  margin: 0;
+  color: var(--texto-2);
+}
+.whats-codigo__numero {
+  margin: 0;
+  font-family: var(--fonte-codigo);
+  font-size: 2rem;
+  letter-spacing: 0.2em;
+  color: var(--ouro-claro);
+}
+.whats-admin__qr {
+  display: grid;
+  gap: var(--e-3);
+  justify-items: start;
+}
+.whats-qr {
+  width: min(280px, 100%);
+  height: auto;
+  border-radius: var(--raio);
+}
+.botao--verde {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: #fff;
+}
+.botao--verde:hover {
+  background: var(--verde-hover);
+  border-color: var(--verde-hover);
+}
+
+/* Atalho "Avisar quando aparecer" ao lado do resumo da busca. */
+.inicio__avisar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--alvo);
+  color: var(--ouro-claro);
+  font-weight: 600;
+  text-decoration: none;
+}
+.inicio__avisar:hover {
+  text-decoration: underline;
+}

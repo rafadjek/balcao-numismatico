@@ -228,7 +228,10 @@ export default function Alertas() {
         }}
       />
       <h2 className="radar__subtitulo">
-        Seus alertas <span className="radar__conta">{d.itens.length} de {d.maximo}</span>
+        Seus alertas{' '}
+        <span className="radar__conta">
+          {d.itens.length} de {d.maximo}
+        </span>
       </h2>
       {d.itens.length === 0 ? (
         <EstadoVazio titulo="Nenhum alerta ainda" texto="Faça uma busca na página inicial e toque em “Avisar quando aparecer”, ou crie um alerta aqui em cima." nivel={2} />

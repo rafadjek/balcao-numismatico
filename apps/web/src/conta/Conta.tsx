@@ -96,7 +96,11 @@ function Sessao() {
     <>
       <p>Você está com a sessão aberta neste aparelho. Ela vale 7 dias sem uso.</p>
       <AvisoFalha falha={falha} />
-      {aviso && <Aviso tom="sucesso" viva>{aviso}</Aviso>}
+      {aviso && (
+        <Aviso tom="sucesso" viva>
+          {aviso}
+        </Aviso>
+      )}
       <div className="acoes-linha">
         <Botao variante="secundario" carregando={enviando} textoCarregando="Saindo…" onClick={() => sair(false)}>
           Sair deste aparelho

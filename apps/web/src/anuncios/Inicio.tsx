@@ -360,8 +360,8 @@ export default function Inicio() {
   // Radar (M3): a busca atual vira alerta; cursor e o painel da foto não fazem parte dela.
   const hrefAlerta = (() => {
     const p = new URLSearchParams(params);
-    p.delete("cursor");
-    p.delete("por_foto");
+    p.delete('cursor');
+    p.delete('por_foto');
     return `/alertas?${p}`;
   })();
 
