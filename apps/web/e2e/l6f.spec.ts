@@ -420,6 +420,13 @@ test('contador da IA por foto: dentro, perto e no teto do dia, sempre com texto'
     await expect(ia.getByRole('meter')).toHaveAttribute('aria-label', /IA por foto: \d+ de \d+ hoje/);
     await fim(s);
   }
+  // banco ainda sem a 0242: "sem dado", nunca alarme de teto
+  const v = await abrir(1280, 1000, 'light', { papeis: ['usuario', 'admin'], saude: { ...saudePadrao(), ia: null } });
+  await ir(v, '/admin');
+  const semDado = v.page.locator('.adm-cota').filter({ hasText: 'IA por foto' });
+  await expect(semDado).toContainText('Sem dado');
+  await expect(semDado).not.toContainText('Teto do dia atingido');
+  await fim(v);
 });
 
 test('backup: 26 h sem cópia, prazos 30/14/1/sem data, restaurado e cadastro fechado, sempre com texto', async () => {

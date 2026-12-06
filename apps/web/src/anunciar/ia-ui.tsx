@@ -245,6 +245,11 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
           Peça {indice + 1}: toque na foto onde ela está ou use as setas (com Shift, passo maior). Enter ou “Concluir” termina.
         </p>
       )}
+      <p className="so-leitor" aria-live="polite">
+        {alvo && centroPino(alvo.caixa)
+          ? `Peça ${indice + 1} a ${Math.round((centroPino(alvo.caixa)?.x ?? 0) * 100)}% da esquerda e ${Math.round((centroPino(alvo.caixa)?.y ?? 0) * 100)}% do alto.`
+          : ''}
+      </p>
       {src && d && (
         <div
           ref={quadro}
@@ -295,7 +300,6 @@ export function PinosLote({ src, pecas, aoRemover, aoMover, aoUsarLista, usada }
                   <button
                     type="button"
                     className="botao-texto"
-                    aria-pressed={p.n === movendo}
                     ref={(b) => {
                       if (b) botoes.current.set(p.n, b);
                       else botoes.current.delete(p.n);

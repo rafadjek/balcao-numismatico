@@ -226,8 +226,8 @@ describe('saúde e canais do admin (A46/A47)', () => {
       { nome: 'whatsapp', estado: 'aguardando_credencial', versao: 1, ultima_checagem: null, erro_codigo: 'AGUARDANDO_CREDENCIAL' }
     ]);
     expect(v.uso).toEqual({ banco_percentual: 85, arquivos_percentual: null });
-    expect(v.ia.teto_dia).toBeGreaterThan(0);   // M2 (0242): chamadas à IA hoje contra o teto global
-    expect(v.ia.chamadas_hoje).toBeGreaterThanOrEqual(0);
+    expect(v.ia?.teto_dia).toBeGreaterThan(0);   // M2 (0242): chamadas à IA hoje contra o teto global
+    expect(v.ia?.chamadas_hoje).toBeGreaterThanOrEqual(0);
     expect(v.ultimo_backup).toEqual({ estado: 'sem_dado', em: null });
     // ligar exige reautenticação (o banco confere)
     expect((await h(A, 'PATCH', '/api/admin/canais/ia', admin, { ligado: true, versao: 1 })).json.erro?.codigo).toBe('REAUTENTICACAO_NECESSARIA');

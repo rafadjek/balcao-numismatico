@@ -241,7 +241,7 @@ const etapas: Record<string, () => Promise<void>> = {
       if (!/^[A-Za-z0-9_-]{30,60}$/.test(chave)) throw new Error('gemini.txt: a chave não tem o formato esperado (AIza...)');
       env.GOOGLE_GEMINI_API_KEY = chave;
       console.log('site: IA por foto com chave (ligar o canal "IA" no /admin)');
-    } else console.log('site: sem gemini.txt, a IA por foto fica indisponível');
+    } else console.log('site: sem gemini.txt; a chave antiga, se houver, é apagada abaixo');
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
     fs.rmSync(pasta, { recursive: true, force: true });
@@ -256,6 +256,8 @@ const etapas: Record<string, () => Promise<void>> = {
     const arqEnv = path.join(cwd, 'env.json');
     fs.writeFileSync(arqEnv, JSON.stringify(env));
     try { sh('npx.cmd', ['wrangler', 'pages', 'secret', 'bulk', arqEnv, `--project-name=${PROJETO_PAGES}`], { cwd }); } finally { fs.rmSync(arqEnv, { force: true }); }
+    // sem gemini.txt: tirar a chave que tenha ficado no Pages (falha = não existia)
+    if (!env.GOOGLE_GEMINI_API_KEY) sh('npx.cmd', ['wrangler', 'pages', 'secret', 'delete', 'GOOGLE_GEMINI_API_KEY', `--project-name=${PROJETO_PAGES}`], { cwd, permitirFalha: true });
     const dep = sh('npx.cmd', ['wrangler', 'pages', 'deploy', pasta, `--project-name=${PROJETO_PAGES}`, '--branch=main', '--commit-dirty=false', `--commit-message=producao-${commit}`], { cwd });
     if (!/Deployment complete|Success/i.test(dep.saida)) throw new Error(`publicação sem confirmação: ${dep.saida.slice(-400)}`);
     for (let i = 0; i < 40; i++) {

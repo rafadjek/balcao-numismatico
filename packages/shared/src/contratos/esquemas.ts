@@ -235,8 +235,8 @@ export const Exportacao = z.strictObject({
   ia: z.strictObject({
     usos: z.array(z.strictObject({
       dia: Dia, tipo: z.enum(['anuncio', 'busca']), resultado: z.enum(['reservado', 'ok', 'falhou', 'nao_enviado']), em: Instante
-    })).max(5000),
-    sugestoes: z.array(z.strictObject({ foto_id: Id, sugestao: SugestaoIaS, em: Instante })).max(2000)
+    })),
+    sugestoes: z.array(z.strictObject({ foto_id: Id, sugestao: SugestaoIaS, em: Instante }))
   })
 });
 
@@ -324,8 +324,8 @@ export const SaudeAdmin = z.strictObject({
     vence_em: Instante.nullable()
   })).max(5),
   operacao: z.strictObject({ restaurado: z.boolean(), cadastro_fechado: z.boolean() }),
-  /** v10 (M2): chamadas à IA hoje (dia de Brasília; ok, falha e reserva aberta, como o teto global) contra o teto do dia. */
-  ia: z.strictObject({ chamadas_hoje: z.number().int().min(0), teto_dia: z.number().int().min(0) })
+  /** v10 (M2): chamadas à IA hoje (dia de Brasília; ok, falha e reserva aberta, como o teto global) contra o teto do dia. null = banco ainda sem a 0242 (sem dado). */
+  ia: z.strictObject({ chamadas_hoje: z.number().int().min(0), teto_dia: z.number().int().min(0) }).nullable()
 });
 export const PapelAdmin = z.enum(['moderador', 'admin']);
 export const PapelConcedido = z.strictObject({ conta_id: Id, papel: PapelAdmin, concedido: z.boolean(), concedido_em: Instante.nullable() });

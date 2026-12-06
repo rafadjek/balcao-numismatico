@@ -311,7 +311,8 @@ export function registrarRotasModeracao(app: App, d: DepsModeracao): void {
         return { nome, alerta, vence_em: alerta !== 'sem_dado' && typeof p?.vence_em === 'string' ? p.vence_em : null };
       }),
       operacao: { restaurado: r.restaurado === true, cadastro_fechado: r.cadastro_fechado === true },
-      ia: { chamadas_hoje: inteiro(r.ia, 'chamadas_hoje'), teto_dia: inteiro(r.ia, 'teto_dia') }
+      // banco sem a 0242 (site publicado antes do banco): sem dado, nunca "0 de 0"
+      ia: r.ia && typeof r.ia === 'object' ? { chamadas_hoje: inteiro(r.ia, 'chamadas_hoje'), teto_dia: inteiro(r.ia, 'teto_dia') } : null
     }));
   });
   app.patch('/api/admin/canais/:nome', async (c) => {

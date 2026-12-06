@@ -167,6 +167,7 @@ function Cota({ rotulo, pct }: { rotulo: string; pct: number | null }) {
 
 /** Chamadas à IA por foto hoje contra o teto global do dia (zera à meia-noite de Brasília). */
 function CotaIa({ ia }: { ia: Saude['ia'] }) {
+  if (!ia) return <Cota rotulo="IA por foto" pct={null} />;
   const pct = ia.teto_dia > 0 ? Math.min(100, (ia.chamadas_hoje / ia.teto_dia) * 100) : 100;
   const nivel: NivelCota = ia.chamadas_hoje >= ia.teto_dia ? 'bloqueio' : nivelDaCota(pct);
   const texto =
