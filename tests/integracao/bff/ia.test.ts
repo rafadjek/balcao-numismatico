@@ -123,7 +123,8 @@ describe('M2: IA por foto', () => {
     const r = await ia(p, f);
     expect(r.status, r.texto).toBe(200);
     const s = r.json.sugestao as Record<string, unknown>;
-    expect(Object.keys(s).sort()).toEqual(['campos', 'conservacao', 'pecas', 'tipo']);   // título com "rara/oportunidade" saiu
+    expect(Object.keys(s).sort()).toEqual(['campos', 'conservacao', 'pecas', 'tipo', 'titulo']);
+    expect(s.titulo).toBe('1 Real 1994 Brasil');   // o título com "rara/oportunidade" saiu; o servidor monta com os campos
     expect(s.campos).toEqual({ pais: 'Brasil', periodo: 'República', denominacao: '1 Real', ano: 1994 });   // "prata autêntica" saiu
     for (const x of ['preco', 'valor', 'raridade', 'autentic', 'oportunidade', 'R$']) expect(r.texto.toLowerCase()).not.toContain(x.toLowerCase());
     sim.cenario('sucesso');
