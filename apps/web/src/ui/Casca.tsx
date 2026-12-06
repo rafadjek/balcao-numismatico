@@ -45,7 +45,7 @@ const ehModerador = (s: SessaoCasca) => Boolean(s && (s.papeis.includes('moderad
 /** Marca: o emblema em círculo (aperto de mãos sobre a moeda) e o nome em capitulares. */
 export function Marca() {
   return (
-    <Link href="/" className="marca" aria-label="Balcão Numismático, página inicial">
+    <Link href="/" className="marca" title="Página inicial">
       <img
         className="marca__emblema"
         src="/marca/emblema-96.webp"
@@ -55,10 +55,8 @@ export function Marca() {
         height={72}
         alt=""
       />
-      <span className="marca__texto" aria-hidden="true">
-        <span className="marca__nome">Balcão</span>
-        <span className="marca__sobrenome">Numismático</span>
-        <span className="marca__lema">Colecione · Negocie · Preserve</span>
+      <span className="marca__texto">
+        <span className="marca__nome">Balcão</span> <span className="marca__sobrenome">Numismático</span> <span className="marca__lema">Colecione · Negocie · Preserve</span>
       </span>
     </Link>
   );
@@ -162,24 +160,23 @@ function FormBusca({ interceptar, ia }: { interceptar: boolean; ia: boolean }) {
       <label className="so-leitor" htmlFor="busca-principal">
         Buscar peças
       </label>
-      <span className="busca__lupa" aria-hidden="true">
-        <Icone nome="busca" tamanho={22} />
+      <span className="busca__caixa">
+        <input
+          id="busca-principal"
+          className="busca__campo"
+          type="search"
+          name="q"
+          autoComplete="off"
+          enterKeyHint="search"
+          maxLength={100}
+          placeholder="Buscar por país, valor ou ano…"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <button type="submit" className="busca__botao" aria-label="Buscar">
+          <Icone nome="busca" tamanho={22} />
+        </button>
       </span>
-      <input
-        id="busca-principal"
-        className="busca__campo"
-        type="search"
-        name="q"
-        autoComplete="off"
-        enterKeyHint="search"
-        maxLength={100}
-        placeholder="Buscar por país, valor ou ano…"
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-      />
-      <button type="submit" className="busca__botao" aria-label="Buscar">
-        <Icone nome="busca" tamanho={20} />
-      </button>
       {ia && (
         <Link id="busca-foto-abrir" href={linkFoto} className="busca__foto" aria-label="Buscar por foto" title="Buscar por foto">
           <Icone nome="camera" />
@@ -261,7 +258,7 @@ export function Cabecalho({ caminho, sessao = null, ia = false }: { caminho: str
           </nav>
         </div>
         {(ehModerador(sessao) || ehAdmin(sessao)) && (
-          <div className="pagina cabecalho__equipe">
+          <nav className="pagina cabecalho__equipe" aria-label="Principal">
             {ehModerador(sessao) && (
               <Link href="/moderacao" className="nav-link" aria-current={atual('/moderacao', caminho)}>
                 Moderação
@@ -272,7 +269,7 @@ export function Cabecalho({ caminho, sessao = null, ia = false }: { caminho: str
                 Administração
               </Link>
             )}
-          </div>
+          </nav>
         )}
       </div>
       <BarraPeriodos caminho={caminho} />

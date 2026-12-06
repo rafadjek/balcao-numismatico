@@ -19,6 +19,7 @@ export type FuncaoRpc =
   | 'exportacao_criar' | 'exportacao_ler' | 'exclusao_pedir' | 'exclusao_cancelar' | 'admin_saude' | 'canal_definir'
   | 'auditoria_listar' | 'config_definir' | 'dados_contato_pedir'
   | 'ia_reservar' | 'ia_concluir' | 'ia_conferir'
+  | 'alertas_listar' | 'alerta_criar' | 'alerta_excluir' | 'whatsapp_situacao' | 'whatsapp_codigo' | 'whatsapp_desvincular' | 'whatsapp_admin' | 'whatsapp_chip'
   | FuncaoInterna;
 
 /**
@@ -26,7 +27,8 @@ export type FuncaoRpc =
  * da chamada interna (tick) ou por conta própria. O adaptador do banco usa a forma de dois argumentos para estas.
  */
 export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar',
-  'backup_iniciar', 'backup_diario', 'backup_objetos', 'backup_foto_conferir', 'backup_concluir'] as const;
+  'backup_iniciar', 'backup_diario', 'backup_objetos', 'backup_foto_conferir', 'backup_concluir',
+  'robo_receber', 'robo_responder', 'robo_vincular', 'robo_meus', 'robo_vendido', 'robo_alerta', 'robo_alertas', 'robo_reservar', 'robo_resultado', 'robo_estado'] as const;
 export type FuncaoInterna = (typeof RPC_INTERNAS)[number];
 export const ehInterna = (fn: FuncaoRpc): fn is FuncaoInterna => (RPC_INTERNAS as readonly string[]).includes(fn);
 

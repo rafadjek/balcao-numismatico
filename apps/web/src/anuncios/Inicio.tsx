@@ -89,7 +89,7 @@ function Escolhas({
             type="radio"
             name={nome}
             value={o.valor}
-            checked={v === o.valor}
+            checked={v.toLowerCase() === o.valor.toLowerCase()}
             onChange={() => {
               setV(o.valor);
               aoEscolher?.(o.valor);
@@ -207,7 +207,7 @@ function PainelFiltros({ params, aoFechar, lateral }: { params: URLSearchParams;
         </div>
       </fieldset>
       <Escolhas legenda="Tipo de anúncio" nome="categoria" valor={v('categoria')} opcoes={CATEGORIAS} />
-      <Escolhas legenda="Material" nome="material" valor={v('material')} opcoes={MATERIAIS.map((m) => ({ valor: m, rotulo: m }))} />
+      <Escolhas legenda="Material" nome="material" valor={v('material')} opcoes={MATERIAIS.map((m) => ({ valor: m.toLowerCase(), rotulo: m }))} />
       <Escolhas
         legenda="Estado de conservação"
         nome="conservacao"
@@ -357,6 +357,13 @@ export default function Inicio() {
   const tipo = params.get('tipo') ?? '';
   const q = params.get('q')?.trim() ?? '';
   const temBusca = Boolean(q || nFiltros || tipo);
+  // Radar (M3): a busca atual vira alerta; cursor e o painel da foto não fazem parte dela.
+  const hrefAlerta = (() => {
+    const p = new URLSearchParams(params);
+    p.delete("cursor");
+    p.delete("por_foto");
+    return `/alertas?${p}`;
+  })();
 
   const [estado, setEstado] = useState<Estado>(INICIAL);
   const [aberto, setAberto] = useState(false);
@@ -501,6 +508,12 @@ export default function Inicio() {
                 {fase === 'pronta' && itens.length === 0 && q && `Nada para “${q}”`}
               </p>
               {temBusca && (
+                <Link href={hrefAlerta} className="inicio__avisar">
+                  <Icone nome="radar" tamanho={18} />
+                  Avisar quando aparecer
+                </Link>
+              )}
+              {temBusca && (
                 <button type="button" className="inicio__limpar" onClick={limparTudo}>
                   Limpar busca
                 </button>
@@ -533,7 +546,15 @@ export default function Inicio() {
               texto={temBusca ? 'Tire um filtro ou procure por outra palavra.' : 'Quando os primeiros anúncios forem aprovados, eles aparecem aqui.'}
               acoes={
                 temBusca ? (
-                  <Botao onClick={limparTudo}>Limpar filtros</Botao>
+                  <>
+                    <Link href={hrefAlerta} className="botao botao--primario">
+                      <Icone nome="radar" tamanho={20} />
+                      Avisar quando aparecer
+                    </Link>
+                    <Botao variante="secundario" onClick={limparTudo}>
+                      Limpar filtros
+                    </Botao>
+                  </>
                 ) : (
                   <a href="/como-funciona" className="botao botao--secundario">
                     Ver como funciona

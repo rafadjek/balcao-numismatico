@@ -130,19 +130,17 @@
   gap: var(--e-2);
   max-width: 720px;
 }
-.busca__lupa {
-  position: absolute;
-  left: var(--e-3);
-  top: 50%;
-  translate: 0 -50%;
-  color: var(--ouro);
-  pointer-events: none;
+.busca__caixa {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 .busca__campo {
   flex: 1;
   min-width: 0;
   height: var(--altura-controle);
-  padding: 0 var(--e-3) 0 calc(var(--e-3) + 30px);
+  padding: 0 calc(var(--alvo) + var(--e-2)) 0 var(--e-3);
   background: rgb(11 10 8 / 85%);
   color: var(--texto);
   border: 1px solid var(--ouro-escuro);
@@ -162,22 +160,27 @@
 }
 .busca__botao {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--alvo);
+  height: var(--alvo);
   padding: 0;
   border: 0;
+  border-radius: var(--raio);
+  background: transparent;
+  color: var(--ouro);
+  cursor: pointer;
+}
+.busca__botao:hover {
+  color: var(--ouro-claro);
 }
 .busca__botao:focus-visible {
-  position: static;
-  width: auto;
-  height: var(--altura-controle);
-  clip-path: none;
-  padding: 0 var(--e-3);
-  background: var(--primaria);
-  color: var(--sobre-primaria);
-  border-radius: var(--raio);
+  outline: 3px solid var(--foco);
+  outline-offset: -3px;
 }
 .busca__foto {
   flex: none;

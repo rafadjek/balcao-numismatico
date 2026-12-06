@@ -1,0 +1,125 @@
+/**
+ * Menu do robô do WhatsApp (M3): entende o que a pessoa escreveu e monta os textos de resposta.
+ * Sem banco e sem rede: a rota (rotas-m3.ts) chama o banco conforme o comando e usa estes textos.
+ * Nenhum texto aqui leva telefone de ninguém: só links do site e códigos #NUM.
+ */
+
+/** Versão do texto de consentimento dos alertas pelo WhatsApp (guardada no opt-in). */
+export const TEXTO_VERSAO_ALERTAS = 'wa-2026-12-06';
+
+/** Maiúsculas, sem acento, sem pontuação nas pontas e com espaços simples. */
+export function normalizar(t: string): string {
+  return t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[^A-Z0-9#]+|[^A-Z0-9]+$/g, '');
+}
+
+const PALAVRAS_SAIR = new Set(['SAIR', 'PARAR', 'PARE', 'STOP', 'CANCELAR', 'DESCADASTRAR', 'SAIR DA LISTA', 'NAO QUERO MAIS']);
+/** SAIR em qualquer caixa, com ou sem acento e pontuação (A70). Vale em qualquer momento da conversa. */
+export const ehSair = (texto: string): boolean => PALAVRAS_SAIR.has(normalizar(texto));
+
+const SAUDACOES = new Set(['OI', 'OLA', 'OIE', 'MENU', 'AJUDA', 'INICIO', '0', 'BOM DIA', 'BOA TARDE', 'BOA NOITE', 'VOLTAR', 'HELLO']);
+const SIM = new Set(['SIM', 'S', 'QUERO', 'PODE', 'OK', 'CLARO']);
+const NAO = new Set(['NAO', 'N', 'NAO QUERO', 'AGORA NAO']);
+
+export type Comando =
+  | { tipo: 'menu'; naoEntendi: boolean }
+  | { tipo: 'buscar_pedir' }
+  | { tipo: 'buscar'; q: string }
+  | { tipo: 'meus' }
+  | { tipo: 'alertas' }
+  | { tipo: 'vincular_ajuda' }
+  | { tipo: 'vincular'; codigo: string }
+  | { tipo: 'vendido'; numero: number }
+  | { tipo: 'sim'; q: string }
+  | { tipo: 'nao' };
+
+/** O que a pessoa pediu, a partir do texto e do ponto da conversa (estado guardado no banco por 2 h). */
+export function interpretar(texto: string, estado: string, contexto: Record<string, unknown>, primeira = false): Comando {
+  const n = normalizar(texto);
+  const vinc = /^VINCULAR\s*(\d{6})$/.exec(n) ?? (estado === 'vincular' ? /^(\d{6})$/.exec(n) : null);
+  if (vinc) return { tipo: 'vincular', codigo: vinc[1] as string };
+  const vend = /^VENDIDO\s*#?\s*(?:NUM\s*-?\s*)?(\d{1,9})$/.exec(n);
+  if (vend) return { tipo: 'vendido', numero: Number(vend[1]) };
+  if (primeira || SAUDACOES.has(n)) return { tipo: 'menu', naoEntendi: false };
+  if (estado === 'alerta_oferta' && typeof contexto.q === 'string') {
+    if (SIM.has(n)) return { tipo: 'sim', q: contexto.q };
+    if (NAO.has(n)) return { tipo: 'nao' };
+  }
+  if (n === '1' || n === 'BUSCAR') return { tipo: 'buscar_pedir' };
+  if (n === '2' || n === 'MEUS ANUNCIOS') return { tipo: 'meus' };
+  if (n === '3' || n === 'ALERTAS' || n === 'MEUS ALERTAS') return { tipo: 'alertas' };
+  if (n === '4' || n === 'VINCULAR') return { tipo: 'vincular_ajuda' };
+  const q = texto.replace(/\s+/g, ' ').trim();
+  if ((estado === 'buscar' || estado === 'alerta_oferta') && q.length >= 2 && q.length <= 100) return { tipo: 'buscar', q };
+  return { tipo: 'menu', naoEntendi: true };
+}
+
+export const TEXTO_MENU = [
+  'Olá! Aqui é o *Balcão Numismático*, o classificado de moedas, cédulas e selos entre colecionadores.',
+  '',
+  'Responda com o número:',
+  '*1* Buscar peças',
+  '*2* Meus anúncios',
+  '*3* Meus alertas',
+  '*4* Ligar este WhatsApp à sua conta do site',
+  '',
+  'Para não receber mais mensagens, responda *SAIR*.'
+].join('\n');
+
+export const TEXTO_NAO_ENTENDI = 'Não entendi. Escolha uma opção do menu:';
+export const TEXTO_BUSCAR = 'O que você procura? Escreva, por exemplo: *960 réis 1868* ou *cédula cruzeiro*.';
+export const TEXTO_VINCULAR = (site: string) =>
+  [
+    'Para ligar este WhatsApp à sua conta:',
+    `1. Entre no site ${site}/conta`,
+    '2. Em *WhatsApp*, toque em *Gerar código*',
+    '3. Mande aqui: *VINCULAR* e o código de 6 números (exemplo: VINCULAR 123456)'
+  ].join('\n');
+export const TEXTO_NAO_VINCULADO = (site: string) => `Este WhatsApp ainda não está ligado a uma conta do site.\n\n${TEXTO_VINCULAR(site)}`;
+
+export interface ItemBusca {
+  codigo: string;
+  titulo: string;
+  preco_formatado: string;
+}
+const linkAnuncio = (site: string, codigo: string) => `${site}/anuncio/${codigo.replace(/^#/, '')}`;
+
+/** Resultado da busca: até 5 peças com link do site (nunca telefone) e a oferta do alerta. */
+export function textoBusca(site: string, q: string, itens: ItemBusca[], mais: boolean): string {
+  if (itens.length === 0) {
+    return `Não achei peças com “${q}” agora.\n\nQuer que eu avise aqui quando aparecer? Responda *SIM*.\nOu escreva outra busca.`;
+  }
+  const linhas = itens.map((i) => `• ${i.titulo} (${i.preco_formatado})\n${linkAnuncio(site, i.codigo)}`);
+  const verMais = mais ? `\n\nVer todas: ${site}/?q=${encodeURIComponent(q)}` : '';
+  return `Achei estas peças com “${q}”:\n\n${linhas.join('\n\n')}${verMais}\n\nQuer que eu avise aqui quando aparecer peça nova assim? Responda *SIM*.\nOu escreva outra busca.`;
+}
+
+export const TEXTO_ALERTA_CRIADO = (resumo: string) =>
+  `Pronto! Vou avisar aqui quando aparecer: ${resumo}.\nNo máximo 5 avisos por dia. Para parar, responda *SAIR*.`;
+export const TEXTO_ALERTA_LIMITE = 'Você já tem o máximo de alertas. Apague algum no site, em Alertas, e tente de novo.';
+
+export function textoMeus(site: string, itens: { codigo: string; titulo: string; estado: string; preco: string }[]): string {
+  if (itens.length === 0) return `Você ainda não tem anúncios. Para anunciar, entre em ${site}/anunciar`;
+  const EST: Record<string, string> = {
+    ativo: 'publicado', pausado: 'pausado', vendido: 'vendido', rascunho: 'rascunho', pendente: 'em análise', recusado: 'recusado', removido: 'removido'
+  };
+  const linhas = itens.map((i) => `• ${i.codigo} ${i.titulo} (${i.preco}), ${EST[i.estado] ?? i.estado}`);
+  return `Seus anúncios:\n\n${linhas.join('\n')}\n\nVendeu alguma peça? Responda *VENDIDO* e o código (exemplo: VENDIDO #NUM-1234).`;
+}
+
+export function textoAlertas(site: string, itens: { resumo: string; whatsapp: boolean }[]): string {
+  if (itens.length === 0) return 'Você não tem alertas. Escolha *1*, busque a peça e responda *SIM* para criar um.';
+  const linhas = itens.map((i) => `• ${i.resumo}${i.whatsapp ? '' : ' (só no site)'}`);
+  return `Seus alertas:\n\n${linhas.join('\n')}\n\nPara apagar um alerta, entre em ${site}/alertas. Para parar todos aqui, responda *SAIR*.`;
+}
+
+export const TEXTO_VINCULADO = (nome: string | null) => `Pronto${nome ? `, ${nome.split(' ')[0]}` : ''}! Este WhatsApp está ligado à sua conta do site.\n\n${TEXTO_MENU}`;
+export const TEXTO_CODIGO_INVALIDO = 'Código inválido ou vencido. Gere um novo no site, em Minha conta > WhatsApp. O código vale 10 minutos.';
+export const TEXTO_CODIGO_LIMITE = 'Muitas tentativas. Espere uma hora e gere um código novo no site.';
+export const TEXTO_VENDIDO = (codigo: string, titulo: string) => `Pronto! ${codigo} ${titulo} foi marcado como vendido e saiu da vitrine.`;
+export const TEXTO_VENDIDO_NAO = 'Não achei esse anúncio entre os seus publicados ou pausados. Confira o código em *2* Meus anúncios.';

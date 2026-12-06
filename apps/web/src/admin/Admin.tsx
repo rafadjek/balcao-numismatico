@@ -11,6 +11,7 @@ import { Link } from '../ui/Link';
 import { SeloCanal, type EstadoCanal } from '../ui/SeloCanal';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, PedeEntrar, dataBr, dataHoraBr, traduzirErro, useCarga, useEnvio, useSessao, type Falha } from '../conta/comum';
 import { ModalReautenticar } from '../conta/Reautenticar';
+import { AdminWhatsapp } from './AdminWhatsapp';
 
 type Saude = z.infer<typeof SaudeAdmin>;
 type NomeCanal = Saude['canais'][number]['nome'];
@@ -430,6 +431,9 @@ function Painel() {
             }}
           />
         )}
+      </CartelaConta>
+      <CartelaConta icone="conversa" titulo="WhatsApp do robô" nivel={2} id="whatsapp">
+        <AdminWhatsapp />
       </CartelaConta>
       <div className="grade-conta">
         <CartelaConta icone="pasta" titulo="Uso do plano gratuito" nivel={2} id="uso">

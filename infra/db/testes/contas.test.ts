@@ -114,7 +114,7 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   const r = await executar(m);
-  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242']);
+  expect(r.aplicadas.map((n) => n.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242', '0250', '0300']);
   trava = await conectarAdmin(banco);
   const l = await abrirLogins(adm, banco, 'service_role', 60);
   bff = l.clientes;
@@ -132,7 +132,7 @@ const TABELAS = ['config', 'conta', 'papel', 'sessao', 'cadastro_pendente', 'lim
 // 0111: tabelas novas (a conta_email pertence ao balcao_contato)
 const TABELAS_0120 = ['anuncio', 'item', 'foto', 'anuncio_versao', 'preco_historico', 'pausa', 'decisao', 'anuncio_evento', 'evento_seguranca', 'idempotencia', 'denuncia', 'contestacao', 'sancao', 'notificacao', 'auditoria']; // 0120 + idempotencia (0121)
 const TABELAS_0140 = ['favorito', 'interesse', 'bloqueio', 'negociacao', 'avaliacao', 'revelacao_contato'];
-const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota', 'nonce_interno', 'backup_execucao', 'operacao', 'backup_diario_lido', 'pedido_dado_contato', 'uso_ia', 'sugestao_ia', 'conferencia_ia']; // 0150, 0160, 0161, 0170, 0190 e 0240
+const TABELAS_0150 = ['parametro', 'exportacao', 'pedido_exclusao', 'outbox', 'cota', 'nonce_interno', 'backup_execucao', 'operacao', 'backup_diario_lido', 'pedido_dado_contato', 'uso_ia', 'sugestao_ia', 'conferencia_ia', 'wa_contato', 'wa_optin', 'wa_recebido', 'wa_sessao', 'wa_envio', 'wa_codigo', 'wa_codigo_falha', 'wa_conexao', 'alerta', 'alerta_entrega']; // 0150, 0160, 0161, 0170, 0190, 0240 e 0300
 const TABELAS_0111 = ['conta_email', 'email_evento', 'texto_legal', 'consentimento', 'troca_email', 'canal', 'supressao', 'contato', ...TABELAS_0120, ...TABELAS_0140, ...TABELAS_0150]; // 0111, 0112, 0120, 0140, 0150 e 0160
 const TODAS = [...TABELAS, ...TABELAS_0111];
 const FUNCOES_API = [
@@ -167,6 +167,9 @@ const FUNCOES_API = [
   'foto_recusar',
   // 0240
   'ia_reservar', 'ia_concluir', 'ia_conferir',
+  // 0300
+  'alertas_listar', 'alerta_criar', 'alerta_excluir', 'whatsapp_situacao', 'whatsapp_codigo', 'whatsapp_desvincular', 'whatsapp_admin', 'whatsapp_chip',
+  'robo_receber', 'robo_responder', 'robo_vincular', 'robo_meus', 'robo_vendido', 'robo_alerta', 'robo_alertas', 'robo_reservar', 'robo_resultado', 'robo_estado',
 ];
 const PUBLICAS_LEITURA = ['anuncios_publicos', 'anuncio_publico'];
 
@@ -989,7 +992,7 @@ describe('migração: reaplicar não muda nada', () => {
     await config('login_limite_par', 12);
     const antes = await instantaneo(adm);
     const valores = await q(`SELECT chave, valor, versao FROM balcao.config ORDER BY 1`);
-    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
+    const sqls = ['0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242', '0250', '0300'].map((n) => fs.readFileSync(path.join(DIR_MIGRACOES, lerMigracoes().find((a) => a.nome.startsWith(n))?.nome ?? ''), 'utf8'));
     for (let i = 0; i < 2; i++) {
       await m.query('BEGIN');
       for (const sql of sqls) await m.query(sql);

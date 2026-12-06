@@ -41,6 +41,9 @@ const Esquema = z.object({
   CONTATO_CHAVES: z.string().max(2000).optional(),
   TELEFONE_HMAC_CHAVES: z.string().max(2000).optional(),
   // IA por foto (M2). Opcionais: ausentes ou fora do formato = IA indisponível (A51), sem derrubar o resto do site.
+  // Robô do WhatsApp (M3): chave PRÓPRIA da VM (diferente do tick e do backup) e o número público do chip, só dígitos.
+  ROBO_HMAC: chave.optional(),
+  WHATSAPP_ROBO_NUMERO: z.string().regex(/^\d{10,15}$/).optional(),
   GOOGLE_GEMINI_API_KEY: z.unknown().optional(),
   GEMINI_MODELOS: z.unknown().optional()
 });
@@ -61,6 +64,8 @@ export interface Config {
   contato?: { cifraAtual: number; cifra: Record<number, string>; hmacAtual: number; hmac: Record<number, string> };
   /** IA por foto (M2): chave do Gemini e modelos em ordem de tentativa. Ausente = rotas da IA respondem "indisponível". */
   ia?: { chave: string; modelos: string[] };
+  /** Robô do WhatsApp (M3). Sem ROBO_HMAC as rotas internas do robô respondem 503; sem o número, o site não mostra o link do WhatsApp. */
+  robo?: { hmac: string | null; numero: string | null };
 }
 
 /** Modelos padrão (prova de cota gratuita do M2-K): o seguinte é tentado em 404, 429 ou 5xx. */
@@ -139,6 +144,11 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
       return { ok: false, motivo: 'chave de backup repetida' };
     }
     config.backup = { hmac: d.BACKUP_HMAC, nomesHmac: d.BACKUP_NOMES_HMAC };
+  }
+  if (d.ROBO_HMAC !== undefined || d.WHATSAPP_ROBO_NUMERO !== undefined) {
+    const outras = [d.LIMITE_HMAC_CHAVE, d.TICK_HMAC, d.MIDIA_HMAC_CHAVE, d.BACKUP_HMAC, d.BACKUP_NOMES_HMAC, d.PROCESSADOR_HMAC];
+    if (d.ROBO_HMAC !== undefined && outras.includes(d.ROBO_HMAC)) return { ok: false, motivo: 'chave do robô repetida' };
+    config.robo = { hmac: d.ROBO_HMAC ?? null, numero: d.WHATSAPP_ROBO_NUMERO ?? null };
   }
   const ia = configIa(d.GOOGLE_GEMINI_API_KEY, d.GEMINI_MODELOS);
   if (ia) config.ia = ia;

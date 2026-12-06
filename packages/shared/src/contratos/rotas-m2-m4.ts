@@ -16,6 +16,27 @@ const Lista = (max: number) => z.strictObject({ itens: z.array(Json).max(max) })
 const CorpoIa = z.strictObject({ foto_id: Id, consentimento_versao: VersaoTexto });
 const NaoSabe = z.array(z.string().min(1).max(120)).min(1).max(8);
 const Restantes = z.number().int().min(0).max(1000);
+/** Filtros de um alerta: os mesmos da busca (sem cursor e limite). Pelo menos um preenchido. */
+export const FiltrosAlerta = z
+  .strictObject({
+    q: z.string().trim().min(2).max(100).optional(), tipo: TipoPeca.optional(), pais: z.string().trim().min(2).max(60).optional(),
+    material: z.string().trim().min(2).max(60).optional(), conservacao: z.string().max(10).optional(), uf: z.string().regex(/^[A-Z]{2}$/).optional(),
+    categoria: z.enum(['peca_avulsa', 'lote_colecao', 'lote']).optional(), preco_min: z.number().int().min(0).optional(), preco_max: z.number().int().min(0).optional(),
+    ano_min: z.number().int().min(1).max(2100).optional(), ano_max: z.number().int().min(1).max(2100).optional()
+  })
+  .refine((f) => Object.keys(f).length > 0, 'Escolha ao menos um filtro.');
+const SituacaoWhatsapp = z.strictObject({
+  vinculado: z.boolean(), vinculado_em: Instante.nullable(), alertas: z.boolean(), catalogo: z.boolean(), canal_ligado: z.boolean(),
+  robo_numero: z.string().regex(/^\d{10,15}$/).nullable()
+});
+export const AlertaS = z.strictObject({ id: Id, filtros: z.record(z.string(), z.json()), resumo: z.string().max(300), canais: z.array(z.enum(['site', 'whatsapp'])).min(1).max(2), ativo: z.boolean(), criado_em: Instante });
+const ListaAlertas = z.strictObject({ itens: z.array(AlertaS).max(50), maximo: z.number().int().min(1).max(100), whatsapp: SituacaoWhatsapp });
+const AdminWhatsapp = z.strictObject({
+  conexao: z.enum(['desligado', 'aguardando_qr', 'conectado', 'desconectado', 'banido']), atualizado_em: Instante.nullable(), qr: z.string().max(4000).nullable(), qr_expira_em: Instante.nullable(),
+  chip_confirmado_em: Instante.nullable(), ligado: z.boolean(), estado: z.enum(['desligado', 'ok', 'degradado']),
+  fila: z.strictObject({ pendentes: z.number().int().min(0), enviados_hora: z.number().int().min(0), enviados_dia: z.number().int().min(0), falhas_dia: z.number().int().min(0), por_hora: z.number().int().min(0), por_dia: z.number().int().min(0) }),
+  contatos: z.number().int().min(0), vinculados: z.number().int().min(0)
+});
 export const ROTAS_M2_M4: Rota[] = [
   rota({
     marco: 'M2', m: 'POST', p: '/ia/anuncio', papel: 'U', ativo: true, corpo: CorpoIa, erros: ['LIMITE_ATINGIDO', 'NAO_ENCONTRADO', 'CONSENTIMENTO_NECESSARIO'],
@@ -32,18 +53,35 @@ export const ROTAS_M2_M4: Rota[] = [
     saidas: { 200: Aceito }, erros: ['VERSAO_ALTERADA'],
     nota: 'A55: com sugestão da IA guardada para alguma foto do anúncio, enviar à moderação sem esta conferência dá 422 VALIDACAO_INCOMPLETA (campos.conferencia_ia).'
   }),
-  rota({ marco: 'M3', m: 'GET', p: '/alertas', papel: 'U', saidas: { 200: Lista(20) } }),
-  rota({ marco: 'M3', m: 'POST', p: '/alertas', papel: 'U', corpo: z.strictObject({ filtros: Json, canais: z.array(z.enum(['site', 'whatsapp'])).min(1).max(2) }), saidas: { 201: Json }, erros: ['LIMITE_ATINGIDO'] }),
-  rota({ marco: 'M3', m: 'DELETE', p: '/alertas/:id', papel: 'U', params: IdParam, saidas: { 204: Nada } }),
-  rota({ marco: 'M3', m: 'POST', p: '/conta/whatsapp/codigo', papel: 'U', saidas: { 200: z.strictObject({ codigo: z.string().regex(/^\d{6}$/), expira_em: Instante }) }, erros: ['LIMITE_ATINGIDO'] }),
+  // M3 (alertas e robô do WhatsApp), definido em 06/12/2026.
+  rota({ marco: 'M3', m: 'GET', p: '/alertas', papel: 'U', saidas: { 200: ListaAlertas } }),
+  rota({ marco: 'M3', m: 'POST', p: '/alertas', papel: 'U', corpo: z.strictObject({ filtros: FiltrosAlerta, canais: z.array(z.enum(['site', 'whatsapp'])).min(1).max(2) }), saidas: { 201: AlertaS }, erros: ['LIMITE_ATINGIDO', 'CONSENTIMENTO_NECESSARIO'] }),
+  rota({ marco: 'M3', m: 'DELETE', p: '/alertas/:id', papel: 'U', params: IdParam, saidas: { 204: Nada }, erros: ['NAO_ENCONTRADO'] }),
+  rota({ marco: 'M3', m: 'GET', p: '/conta/whatsapp', papel: 'U', saidas: { 200: SituacaoWhatsapp } }),
+  rota({ marco: 'M3', m: 'POST', p: '/conta/whatsapp/codigo', papel: 'U', ativo: true, saidas: { 200: z.strictObject({ codigo: z.string().regex(/^\d{6}$/), expira_em: Instante, link: z.string().url().max(300).nullable() }) }, erros: ['LIMITE_ATINGIDO'] }),
   rota({ marco: 'M3', m: 'DELETE', p: '/conta/whatsapp', papel: 'U', saidas: { 204: Nada } }),
-  rota({ marco: 'M3', m: 'GET', p: '/admin/grupos', papel: 'A', saidas: { 200: Lista(100) } }),
-  rota({ marco: 'M3', m: 'POST', p: '/admin/grupos', papel: 'A', corpo: z.strictObject({ texto_versao: VersaoTexto, prova_autorizacao: z.string().min(5).max(500) }), saidas: { 201: Json } }),
-  rota({ marco: 'M3', m: 'DELETE', p: '/admin/grupos/:id', papel: 'A', params: IdParam, saidas: { 204: Nada } }),
-  rota({ marco: 'M3', m: 'POST', p: '/admin/whatsapp/chip', papel: 'A', reauth: true, corpo: z.strictObject({ confirmacao: z.literal(true) }), saidas: { 200: Aceito } }),
-  rota({ marco: 'M3', m: 'GET', p: '/admin/whatsapp/qr', papel: 'A', reauth: true, saidas: { 200: z.strictObject({ qr: z.string().max(4000), expira_em: Instante }) } }),
-  rota({ marco: 'M3', m: 'POST', p: '/interno/robo/eventos', papel: 'I', cab: Assinado, corpo: Json, saidas: { 200: Aceito, 202: Aceito } }),
-  rota({ marco: 'M3', m: 'POST', p: '/interno/robo/jobs/reservar', papel: 'I', cab: Assinado, saidas: { 200: z.strictObject({ job: z.string().max(40).nullable() }) } }),
+  rota({ marco: 'M3', m: 'GET', p: '/admin/whatsapp', papel: 'A', saidas: { 200: AdminWhatsapp } }),
+  rota({ marco: 'M3', m: 'GET', p: '/admin/whatsapp/qr', papel: 'A', reauth: true, saidas: { 200: AdminWhatsapp } }),
+  rota({ marco: 'M3', m: 'POST', p: '/admin/whatsapp/chip', papel: 'A', reauth: true, corpo: z.strictObject({ confirmacao: z.literal(true) }), saidas: { 200: AdminWhatsapp } }),
+  rota({
+    marco: 'M3', m: 'POST', p: '/interno/robo/mensagem', papel: 'I', cab: Assinado,
+    corpo: z.strictObject({ mensagem_id: z.string().min(1).max(128), de: z.string().regex(/^\d{10,15}$/), texto: z.string().max(2000) }),
+    saidas: { 200: Aceito }, nota: 'A VM manda cada mensagem recebida; o BFF cifra o número, decide a resposta (menu) e põe na fila.'
+  }),
+  rota({
+    marco: 'M3', m: 'POST', p: '/interno/robo/reservar', papel: 'I', cab: Assinado, corpo: z.strictObject({ executor: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/) }),
+    saidas: { 200: z.strictObject({ job: z.strictObject({ id: z.number().int().min(1), para: z.string().regex(/^\d{10,15}$/), texto: z.string().min(1).max(2000) }).nullable(), espera_s: z.number().int().min(0).max(3600) }) }
+  }),
+  rota({
+    marco: 'M3', m: 'POST', p: '/interno/robo/resultado', papel: 'I', cab: Assinado,
+    corpo: z.strictObject({ id: z.number().int().min(1), executor: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/), resultado: z.enum(['enviado', 'falhou', 'incerto']), codigo: z.string().regex(/^[A-Z0-9_]{1,40}$/).optional() }),
+    saidas: { 200: Aceito }
+  }),
+  rota({
+    marco: 'M3', m: 'POST', p: '/interno/robo/estado', papel: 'I', cab: Assinado,
+    corpo: z.strictObject({ estado: z.enum(['aguardando_qr', 'conectado', 'desconectado', 'banido']), qr: z.string().min(10).max(4000).optional() }),
+    saidas: { 200: Aceito }
+  }),
   rota({ marco: 'M4', m: 'GET', p: '/referencias-preco', papel: 'V', publica: true, query: z.strictObject({ tipo: TipoPeca, denominacao: z.string().max(60), ano: z.coerce.number().int().min(1000).max(2100), conservacao: z.string().max(10) }), saidas: { 200: z.strictObject({ suficiente: z.boolean(), n: z.number().int().min(0) }) } }),
   rota({ marco: 'M4', m: 'PATCH', p: '/admin/canais/facebook', papel: 'A', reauth: true, corpo: z.strictObject({ ligado: z.boolean() }), saidas: { 200: z.strictObject({ nome: Canal, estado: EstadoCanal }) } })
 ];

@@ -28,6 +28,7 @@ const Perfil = lazy(() => import('./anuncios/Perfil'));
 const Anunciar = lazy(() => import('./anunciar/Anunciar'));
 const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
 const Avisos = lazy(() => import('./usuario/Avisos'));
+const Alertas = lazy(() => import('./usuario/Alertas'));
 const Decisoes = lazy(() => import('./usuario/Decisoes'));
 const Favoritos = lazy(() => import('./negocio/Favoritos'));
 const Negociacoes = lazy(() => import('./negocio/Negociacoes'));
@@ -130,8 +131,8 @@ export function App() {
       </Suspense>
     );
   }
-  else if (caminho === '/avisos' || caminho === '/contestacoes') {
-    const Tela = caminho === '/avisos' ? Avisos : Decisoes;
+  else if (caminho === '/avisos' || caminho === '/contestacoes' || caminho === '/alertas') {
+    const Tela = caminho === '/avisos' ? Avisos : caminho === '/alertas' ? Alertas : Decisoes;
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <Tela />

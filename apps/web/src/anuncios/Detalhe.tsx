@@ -94,7 +94,7 @@ function Acoes({ a, visao }: { a: DetalheAnuncio; visao: Visao }) {
     );
   }
   return (
-    <div className="acoes">
+    <div className="acoes" id="contato" tabIndex={-1}>
       <Contato visao={visao} anuncioId={a.id} codigo={a.codigo} vendedor={a.vendedor.nome} />
       <Interesse visao={visao} anuncioId={a.id} codigo={a.codigo} />
       <Denunciar alvoTipo="anuncio" alvoId={a.id} rotulo="Denunciar este anúncio" voltar={`/anuncio/${a.codigo.slice(1)}`} className="botao--cheio acoes__denunciar" />
@@ -141,7 +141,14 @@ export default function Detalhe() {
   const tipos = useCargaPublica('tipos', (api, sinal) => api.chamar<Tipos>('GET /tipos-peca', { sinal }));
 
   useEffect(() => {
-    if (estado.fase === 'ok') document.title = `${estado.dados.titulo} · Balcão`;
+    if (estado.fase !== 'ok') return;
+    document.title = `${estado.dados.titulo} · Balcão`;
+    // Vindo do "Falar com o vendedor" da lista: leva direto ao bloco do contato.
+    if (window.location.hash === '#contato') {
+      const alvo = document.getElementById('contato');
+      alvo?.scrollIntoView({ block: 'center' });
+      alvo?.focus({ preventScroll: true });
+    }
   }, [estado]);
 
   if (estado.fase === 'carregando') return <Esqueleto />;

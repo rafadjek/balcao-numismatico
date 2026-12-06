@@ -9,6 +9,7 @@ import { Link } from '../ui/Link';
 import { Selecao } from '../ui/Selecao';
 import { navegar } from '../roteador';
 import { ContatoVenda } from './ContatoVenda';
+import { WhatsappConta } from './WhatsappConta';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, traduzirErro, useCarga, useEnvio, useFocoNoErro, type Falha } from './comum';
 
 type Dados = z.infer<typeof ContaPropria>;
@@ -173,6 +174,9 @@ export default function Conta() {
         </CartelaConta>
         <CartelaConta icone="telefone" titulo="Contato para compradores" nivel={2} id="contato">
           <ContatoVenda conta={c} aoMudar={(contato) => definir({ ...c, contato })} />
+        </CartelaConta>
+        <CartelaConta icone="conversa" titulo="WhatsApp" nivel={2} id="whatsapp">
+          <WhatsappConta />
         </CartelaConta>
         <CartelaConta icone="etiqueta" titulo="Seus anúncios" nivel={2} id="anuncios">
           <p>Veja o estado de cada anúncio, pause, marque como vendido ou corrija um recusado.</p>

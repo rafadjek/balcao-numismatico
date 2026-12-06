@@ -851,7 +851,7 @@ test('Vitrine: chips Medalhas e Outros filtram pelo tipo; o fundo da foto é esc
   await expect.poll(() => chamadas(s, 'GET /anuncios').some((c) => c.url.searchParams.get('tipo') === 'outro')).toBe(true);
   await s.page.screenshot({ path: `${CAPTURAS}/vitrine-chips-claro-390.png`, fullPage: false });
   const fundoClaro = await s.page.locator('.cartela__foto').first().evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect(fundoClaro).toBe('rgb(217, 220, 225)');
+  expect(fundoClaro).toBe('rgb(29, 25, 19)');
   await limpo(s.page);
   await s.page.context().close();
 
@@ -859,7 +859,7 @@ test('Vitrine: chips Medalhas e Outros filtram pelo tipo; o fundo da foto é esc
   await ir(d, '/');
   await expect(d.page.locator('.cartela').first()).toBeVisible();
   const fundoEscuro = await d.page.locator('.cartela__foto').first().evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect(fundoEscuro).toBe('rgb(59, 66, 82)');
+  expect(fundoEscuro).toBe('rgb(29, 25, 19)');
   await d.page.screenshot({ path: `${CAPTURAS}/vitrine-escuro-390.png`, fullPage: false });
   expect(await axe(d.page)).toEqual([]);
   await d.page.context().close();

@@ -104,6 +104,14 @@ export function textoNotificacao(tipo: string, dados: Obj): { titulo: string; te
     case 'sancao_encerrada': return { titulo: 'Sanção encerrada', texto: 'Sua conta voltou ao normal.' };
     case 'papel_concedido': return { titulo: 'Novo papel', texto: 'Você recebeu um papel na moderação do Balcão. Entre de novo para usá-lo.' };
     case 'papel_retirado': return { titulo: 'Papel retirado', texto: 'Seu papel na moderação do Balcão foi retirado.' };
+    case 'alerta': {
+      // M3: peça nova para um alerta. Título e resumo vêm do anúncio moderado e do próprio alerta, cortados; o código só com formato conhecido.
+      const cod = typeof dados.codigo === 'string' && /^#NUM-\d{1,9}$/.test(dados.codigo) ? ` (${dados.codigo})` : '';
+      const tit = typeof dados.titulo === 'string' ? dados.titulo.slice(0, 120) : 'Peça nova';
+      const preco = typeof dados.preco === 'string' && dados.preco.length <= 30 ? `, ${dados.preco}` : '';
+      const al = typeof dados.alerta === 'string' ? dados.alerta.slice(0, 120) : '';
+      return { titulo: 'Apareceu uma peça para o seu alerta', texto: `${tit}${preco}${cod}.${al ? ` Alerta: ${al}.` : ''}` };
+    }
     default: return { titulo: 'Aviso', texto: 'Você tem um aviso novo.' };
   }
 }

@@ -21,6 +21,7 @@ export const TELAS: DefTela[] = [
   { padrao: '/favoritos', titulo: 'Favoritos' },
   { padrao: '/negociacoes', titulo: 'Negociações' },
   { padrao: '/avisos', titulo: 'Avisos' },
+  { padrao: '/alertas', titulo: 'Radar: seus alertas' },
   { padrao: '/conta', titulo: 'Conta' },
   { padrao: '/privacidade', titulo: 'Privacidade' },
   { padrao: '/seguranca', titulo: 'Segurança' },

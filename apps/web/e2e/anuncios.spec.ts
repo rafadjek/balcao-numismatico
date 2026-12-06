@@ -210,14 +210,15 @@ test('Início: busca inteira, chips, filtros recolhidos e grade logo abaixo (390
   const caixa = (await campo.boundingBox())!;
   expect(caixa.height).toBeGreaterThanOrEqual(48);
   expect(caixa.x + caixa.width).toBeLessThanOrEqual(390);
-  await expect(s.page.getByText('Compre e venda entre colecionadores. A negociação é direta.')).toBeVisible();
+  await expect(s.page.getByText('História em suas mãos')).toBeVisible();
+  await expect(s.page.getByRole('link', { name: 'Anunciar grátis' })).toBeVisible();
   for (const nome of ['Tudo', 'Moedas', 'Cédulas', 'Selos']) await expect(s.page.getByRole('button', { name: nome })).toBeVisible();
   const filtros = s.page.getByRole('button', { name: /^Filtros/ });
   await expect(filtros).toHaveAttribute('aria-expanded', 'false');
   await expect(s.page.locator('#painel-filtros')).toHaveCount(0);
-  // Anúncios antes dos filtros: a primeira cartela começa logo abaixo da barra, dentro da primeira tela.
+  // Anúncios antes dos filtros: a primeira cartela começa logo abaixo do banner, dentro da primeira tela.
   const primeira = (await s.page.locator('.cartela').first().boundingBox())!;
-  expect(primeira.y).toBeLessThan(560);
+  expect(primeira.y).toBeLessThan(700);
   expect(await s.page.locator('.cartela').count()).toBe(12);
   const alts = await s.page.locator('.cartela img').evaluateAll((l) => l.map((i) => (i as HTMLImageElement).alt));
   expect(alts.every((a) => a.length > 3)).toBe(true);
@@ -228,8 +229,8 @@ test('Início: busca inteira, chips, filtros recolhidos e grade logo abaixo (390
   await s.page.context().close();
 });
 
-test('Início: 2, 3 e 4 colunas por largura; legendas não vazam', async () => {
-  for (const [largura, colunas] of [[360, 2], [390, 2], [768, 3], [1280, 4]] as const) {
+test('Início: 2 colunas em toda largura (no computador a foto fica à esquerda); legendas não vazam', async () => {
+  for (const [largura, colunas] of [[360, 2], [390, 2], [768, 2], [1280, 2]] as const) {
     const s = await abrir(largura, 900, 'light', { custom: CARTAS_12 });
     await ir(s, '/');
     const n = await s.page.locator('.grade-cartelas').evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
@@ -284,23 +285,23 @@ test('Busca e filtros: a interface monta a consulta certa e a URL guarda tudo', 
   await s.page.screenshot({ path: `${CAPTURAS}/filtros-abertos-claro-390.png`, fullPage: true });
 
   // Erros no campo, com foco no primeiro.
-  await painel.getByLabel('Preço mínimo (R$)').fill('abc');
+  await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Mínimo').fill('abc');
   await painel.getByLabel('País').fill('B');
   await painel.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(painel.getByText('Digite em reais, como 150 ou 150,50.')).toBeVisible();
   await expect(painel.getByText('Use ao menos 2 letras, ou deixe em branco.')).toBeVisible();
   expect(await s.page.evaluate(() => document.activeElement?.getAttribute('name'))).toBe('pais');
   await s.page.screenshot({ path: `${CAPTURAS}/filtros-erro-claro-390.png`, fullPage: true });
-  await painel.getByLabel('Preço mínimo (R$)').fill('300');
-  await painel.getByLabel('Preço máximo (R$)').fill('100');
+  await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Mínimo').fill('300');
+  await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Máximo').fill('100');
   await painel.getByLabel('País').fill('Brasil');
   await painel.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(painel.getByText('O menor preço passou do maior.')).toBeVisible();
 
   // Preenche certo: preço vai em centavos, painel fecha, o botão conta os filtros.
-  await painel.getByLabel('Preço mínimo (R$)').fill('10,50');
-  await painel.getByLabel('Preço máximo (R$)').fill('1.500');
-  await painel.getByLabel('Conservação').selectOption('MBC');
+  await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Mínimo').fill('10,50');
+  await painel.getByRole('group', { name: 'Preço (R$)' }).getByLabel('Máximo').fill('1.500');
+  await painel.getByRole('radio', { name: 'MBC, muito bem conservada' }).check();
   await painel.getByLabel('Estado do vendedor').selectOption('RS');
   await painel.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(s.page.locator('#painel-filtros')).toHaveCount(0);
@@ -330,7 +331,7 @@ test('Busca: a URL já com filtros abre a lista filtrada e o painel mostra os va
   await expect(s.page.getByRole('button', { name: 'Selos' })).toHaveAttribute('aria-pressed', 'true');
   await expect(s.page.getByRole('button', { name: 'Filtros (2)' })).toBeVisible();
   await s.page.getByRole('button', { name: 'Filtros (2)' }).click();
-  await expect(s.page.getByLabel('Material')).toHaveValue('prata');
+  await expect(s.page.getByRole('radio', { name: 'Prata' })).toBeChecked();
   await expect(s.page.getByLabel('Estado do vendedor')).toHaveValue('SP');
   await s.page.context().close();
 });
@@ -547,7 +548,7 @@ test('Cartela leva ao detalhe sem recarregar a página', async () => {
   const s = await abrir(390, 844, 'light', { custom: { ...CARTAS_12, 'GET /anuncios/:codigo': { status: 200, body: DETALHE() }, 'GET /sessao': VISITANTE } });
   await ir(s, '/');
   await s.page.evaluate(() => ((window as unknown as { __marca: number }).__marca = 1));
-  await s.page.locator('.cartela').first().getByRole('link').click();
+  await s.page.locator('.cartela__titulo').first().getByRole('link').click();
   await expect(s.page).toHaveURL(/\/anuncio\/NUM-1000$/);
   await expect(s.page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await s.page.evaluate(() => (window as unknown as { __marca?: number }).__marca)).toBe(1);
@@ -575,7 +576,7 @@ test('Contra o simulador, sem mock de dados: lista, detalhe e perfil do contrato
   await ir(s, '/');
   await expect(s.page.locator('.cartela')).toHaveCount(1);
   await expect(s.page.locator('.cartela__titulo')).toContainText('1000');
-  await s.page.locator('.cartela').first().getByRole('link').click();
+  await s.page.locator('.cartela__titulo').first().getByRole('link').click();
   await expect(s.page.getByRole('heading', { level: 1 })).toContainText('1000');
   await expect(s.page.getByText('Informado pelo vendedor.')).toBeVisible();
   await expect(s.page.getByRole('tab', { name: 'Reverso' })).toBeVisible();
