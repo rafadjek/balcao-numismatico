@@ -235,10 +235,10 @@ describe('limites de login (C12): par 10, conta 30, IP 50, cada um sem que outro
     expect(conf.json.escopo).toBe('recuperacao');
     expect(conf.json.revisao).toEqual({ nome: null, uf: null });
     const restrito = cookieDe(conf) as string;
-    expect((await sess(A, restrito)).json).toEqual({ visitante: true }); // sessão restrita não é sessão
+    expect((await sess(A, restrito)).json).toEqual({ visitante: true, ia_disponivel: false }); // sessão restrita não é sessão
     const nova = await http(A.url, 'POST', '/api/auth/nova-senha', { ip: ipX, cookie: restrito, corpo: { senha: 'senha-nova-abcdef123' } });
     expect(nova.status).toBe(204);
-    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true }); // revogou todas
+    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true, ia_disponivel: false }); // revogou todas
     const k = await chaves(conta.email, ipX);
     const kY = await chaves(conta.email, ipY);
     expect(await contagem('login_conta', k.conta)).toEqual({ zerada: 5, estornada: 1 });
@@ -374,7 +374,7 @@ describe('reautenticação (seção 4, item 6)', () => {
     expect(novo).not.toBe(s.cookie);
     expect(r.json.csrf).toMatch(/^[0-9a-f]{64}$/);
     expect(r.json.csrf).not.toBe(s.csrf);
-    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true });
+    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
     const nova = await sess(B, novo);
     expect(nova.json.visitante).toBe(false);
     expect(nova.json.reautenticado_ate).toMatch(/^\d{4}-/);
@@ -445,7 +445,7 @@ describe('reautenticação (seção 4, item 6)', () => {
     expect(r.json.erro.codigo).toBe('REAUTENTICACAO_INCOMPLETA');
     const rev = await a.q<{ motivo_revogacao: string }>(`SELECT motivo_revogacao FROM balcao.sessao WHERE conta_id = $1`, [c.id]);
     expect(rev).toEqual([{ motivo_revogacao: 'reautenticacao_incompleta' }]);
-    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true });
+    expect((await sess(B, s.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
     expect(r.json.erro.mensagem).toBe(MENSAGEM_REAUTENTICACAO_INCOMPLETA);
   });
   it('negativo: se uma variante ignorasse a falha do logout do Auth, o cenário detectaria', async () => {
@@ -545,19 +545,19 @@ describe('respostas idênticas, CSRF, Origin, papel forjado, A28, revogação na
     const out = await http(A.url, 'POST', '/api/auth/logout', { cookie: s1.cookie, csrf: s1.csrf });
     expect(out.status).toBe(204);
     expect(out.headers.get('set-cookie')).toMatch(/Max-Age=0/);
-    expect((await sess(B, s1.cookie)).json).toEqual({ visitante: true });
-    expect((await sess(A, s1.cookie)).json).toEqual({ visitante: true });
+    expect((await sess(B, s1.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
+    expect((await sess(A, s1.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
     expect((await http(B.url, 'POST', '/api/auth/logout', { cookie: s1.cookie, csrf: s1.csrf })).status).toBe(401);
     expect((await sess(A, s2.cookie)).json.visitante).toBe(false); // a outra sessão segue
     const s3 = await entrar(A, c.email);
     expect((await http(B.url, 'POST', '/api/auth/logout-todas', { cookie: s2.cookie, csrf: s2.csrf })).status).toBe(204);
-    for (const bff of [A, B]) for (const ck of [s2.cookie, s3.cookie]) expect((await sess(bff, ck)).json).toEqual({ visitante: true });
+    for (const bff of [A, B]) for (const ck of [s2.cookie, s3.cookie]) expect((await sess(bff, ck)).json).toEqual({ visitante: true, ia_disponivel: false });
     // revogação direta no banco vale já na requisição seguinte
     const s4 = await entrar(A, c.email);
     expect((await sess(B, s4.cookie)).json.visitante).toBe(false);
     await a.adm.query(`UPDATE balcao.sessao SET revogada_em = now(), motivo_revogacao = 'conta' WHERE conta_id = $1 AND revogada_em IS NULL`, [c.id]);
-    expect((await sess(A, s4.cookie)).json).toEqual({ visitante: true });
-    expect((await sess(B, s4.cookie)).json).toEqual({ visitante: true });
+    expect((await sess(A, s4.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
+    expect((await sess(B, s4.cookie)).json).toEqual({ visitante: true, ia_disponivel: false });
   });
   it('cookie com os atributos exatos; só o SHA-256 do token vai ao banco; novo login troca o token e derruba o anterior da mesma conta', async () => {
     const c = await criarConta(a, A);
@@ -570,10 +570,10 @@ describe('respostas idênticas, CSRF, Origin, papel forjado, A28, revogação na
     expect(r.json.csrf).toBe(crypto.createHmac('sha256', token).update('csrf-v1').digest('hex')); // X-CSRF = HMAC(token, 'csrf-v1')
     const r2 = await http(B.url, 'POST', '/api/auth/login', { ip: novoIp(), cookie: cookieDe(r), corpo: { email: c.email, senha: SENHA } });
     expect(cookieDe(r2)).not.toBe(cookieDe(r));
-    expect((await sess(A, cookieDe(r))).json).toEqual({ visitante: true });
+    expect((await sess(A, cookieDe(r))).json).toEqual({ visitante: true, ia_disponivel: false });
     expect((await sess(A, cookieDe(r2))).json.visitante).toBe(false);
-    expect((await sess(A, `__Host-balcao_sessao=${'0'.repeat(64)}`)).json).toEqual({ visitante: true });
-    expect((await sess(A, '__Host-balcao_sessao=curto')).json).toEqual({ visitante: true });
+    expect((await sess(A, `__Host-balcao_sessao=${'0'.repeat(64)}`)).json).toEqual({ visitante: true, ia_disponivel: false });
+    expect((await sess(A, '__Host-balcao_sessao=curto')).json).toEqual({ visitante: true, ia_disponivel: false });
     // negativo: o validador do cookie pega atributo faltando
     for (const ruim of [r.headers.get('set-cookie')?.replace('; HttpOnly', ''), r.headers.get('set-cookie')?.replace('Lax', 'None'), `${r.headers.get('set-cookie')}; Domain=exemplo.test`, r.headers.get('set-cookie')?.replace('; Secure', '')]) {
       expect(() => validarCookie(ruim ?? null)).toThrow();
@@ -700,7 +700,7 @@ describe('cadastro, confirmação, conclusão e recuperação', () => {
     expect(conf.json).toMatchObject({ escopo: 'cadastro', revisao: { nome: 'Pessoa Ficticia', uf: 'SP' }, versoes_vigentes: { termos: '2026-12-05', privacidade: '2026-12-05' } });
     expect(conf.headers.get('set-cookie')).toMatch(/^__Host-balcao_sessao=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     const restrito = cookieDe(conf) as string;
-    expect((await sess(A, restrito)).json).toEqual({ visitante: true });
+    expect((await sess(A, restrito)).json).toEqual({ visitante: true, ia_disponivel: false });
     expect((await http(A.url, 'POST', '/api/auth/nova-senha', { cookie: restrito, corpo: { senha: 'senha-nova-abcdef123' } })).status).toBe(401); // escopo cadastro não troca senha
     expect((await http(A.url, 'POST', '/api/auth/concluir', { ip, corpo: { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } })).status).toBe(401);
     const corpoFim = { nome: 'Pessoa Ficticia', uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true };
