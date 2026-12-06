@@ -97,7 +97,7 @@ export default function Catalogo() {
           <h2>Nenhuma peça nova nas últimas 24 horas</h2>
           <p>Quando alguém anunciar, ela aparece aqui. Quer ser avisado de uma peça específica?</p>
           <div className="acoes-linha">
-            <Link href="/alertas" className="botao">
+            <Link href="/alertas" className="botao botao--primario">
               Criar um alerta
             </Link>
             <Link href="/" className="botao botao--secundario">
