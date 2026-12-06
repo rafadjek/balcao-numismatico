@@ -5,6 +5,7 @@
  *
  * Etapas: chaves, banco, api, auth, storage, funcao, segredos, site, agendador, abrir, admin, backup, conferir.
  * Atualizar o site depois de mudar o código: etapa `site` (só precisa do wrangler logado). Migração nova: etapa `banco`.
+ * IA por foto (M2): salvar a chave do Gemini em gemini.txt nesta pasta de segredos e rodar `site`; depois ligar o canal "IA" no /admin.
  * (com-token.ps1 só põe o token da CLI do Supabase em SUPABASE_ACCESS_TOKEN, no processo.)
  *
  * Segredos e estado ficam FORA do Git, em D:\Backups\balcao\producao (pasta só do usuário):
@@ -234,6 +235,13 @@ const etapas: Record<string, () => Promise<void>> = {
       EMAIL_HMAC_CHAVES: seg.EMAIL_HMAC_CHAVES, EMAIL_CIFRA_CHAVES: seg.EMAIL_CIFRA_CHAVES, CONTATO_CHAVES: seg.CONTATO_CHAVES, TELEFONE_HMAC_CHAVES: seg.TELEFONE_HMAC_CHAVES,
       PROCESSADOR_HMAC: seg.PROCESSADOR_HMAC, BACKUP_HMAC: seg.BACKUP_HMAC, BACKUP_NOMES_HMAC: seg.BACKUP_NOMES_HMAC
     };
+    // M2: chave do Gemini (AI Studio da conta dedicada, sem faturamento) em gemini.txt, fora do Git. Sem o arquivo, a IA fica indisponível.
+    if (existe('gemini.txt')) {
+      const chave = fs.readFileSync(path.join(DIR, 'gemini.txt'), 'utf8').trim();
+      if (!/^[A-Za-z0-9_-]{30,60}$/.test(chave)) throw new Error('gemini.txt: a chave não tem o formato esperado (AIza...)');
+      env.GOOGLE_GEMINI_API_KEY = chave;
+      console.log('site: IA por foto com chave (ligar o canal "IA" no /admin)');
+    } else console.log('site: sem gemini.txt, a IA por foto fica indisponível');
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
     fs.rmSync(pasta, { recursive: true, force: true });

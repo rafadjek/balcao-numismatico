@@ -430,3 +430,12 @@
   justify-content: flex-end;
   gap: var(--e-1) var(--e-3);
 }
+@media (max-width: 40rem) {
+  .lote-ia__lista li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .lote-ia__botoes {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
