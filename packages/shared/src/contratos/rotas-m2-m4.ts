@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { Id, Instante, VersaoTexto } from './base';
-import { Aceito, CampoIa, SugestaoIaS, TipoPeca } from './esquemas';
+import { Aceito, CampoIa, FiltrosAlertaBase, SugestaoIaS, TipoPeca } from './esquemas';
 import { rota, type Rota } from './rota';
 
 const IdParam = z.strictObject({ id: Id });
@@ -15,13 +15,7 @@ const CorpoIa = z.strictObject({ foto_id: Id, consentimento_versao: VersaoTexto 
 const NaoSabe = z.array(z.string().min(1).max(120)).min(1).max(8);
 const Restantes = z.number().int().min(0).max(1000);
 /** Filtros de um alerta: os mesmos da busca (sem cursor e limite). Pelo menos um preenchido. */
-export const FiltrosAlerta = z
-  .strictObject({
-    q: z.string().trim().min(2).max(100).optional(), tipo: TipoPeca.optional(), pais: z.string().trim().min(2).max(60).optional(),
-    material: z.string().trim().min(2).max(60).optional(), conservacao: z.string().max(10).optional(), uf: z.string().regex(/^[A-Z]{2}$/).optional(),
-    categoria: z.enum(['peca_avulsa', 'lote_colecao', 'lote']).optional(), preco_min: z.number().int().min(0).optional(), preco_max: z.number().int().min(0).optional(),
-    ano_min: z.number().int().min(1).max(2100).optional(), ano_max: z.number().int().min(1).max(2100).optional()
-  })
+export const FiltrosAlerta = FiltrosAlertaBase
   .refine((f) => Object.keys(f).length > 0, 'Escolha ao menos um filtro.');
 const SituacaoWhatsapp = z.strictObject({
   vinculado: z.boolean(), vinculado_em: Instante.nullable(), alertas: z.boolean(), catalogo: z.boolean(), canal_ligado: z.boolean(),
@@ -108,7 +102,7 @@ export const ROTAS_M2_M4: Rota[] = [
   rota({ marco: 'M4', m: 'GET', p: '/catalogos/hoje', papel: 'V', publica: true, saidas: { 200: CatalogoHoje }, erros: ['NAO_ENCONTRADO'] }),
   // M4: página do Facebook (F11): consentimento do vendedor, painel e verificação da página (A90).
   rota({ marco: 'M4', m: 'GET', p: '/conta/facebook', papel: 'U', saidas: { 200: SituacaoFacebook } }),
-  rota({ marco: 'M4', m: 'PUT', p: '/conta/facebook', papel: 'U', corpo: z.strictObject({ consentir: z.boolean() }), saidas: { 200: SituacaoFacebook } }),
+  rota({ marco: 'M4', m: 'PUT', p: '/conta/facebook', papel: 'U', corpo: z.strictObject({ consentir: z.boolean(), versao: z.string().regex(/^fb-\d{4}-\d{2}-\d{2}$/).optional() }).refine((c) => !c.consentir || c.versao !== undefined, 'Falta a versão do texto.'), saidas: { 200: SituacaoFacebook } }),
   rota({ marco: 'M4', m: 'GET', p: '/admin/facebook', papel: 'A', saidas: { 200: AdminFacebook } }),
   rota({ marco: 'M4', m: 'POST', p: '/admin/facebook/verificar', papel: 'A', reauth: true, corpo: z.strictObject({}), saidas: { 200: AdminFacebook } })
 ];

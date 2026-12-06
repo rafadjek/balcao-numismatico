@@ -107,7 +107,8 @@ describe('M4: página do Facebook', () => {
     expect(r.status, r.texto).toBe(200);
     expect(r.json).toMatchObject({ consentido: false, pagina_url: `https://www.facebook.com/${PAGINA}` });
     expect((await http(F.url, 'PUT', '/api/conta/facebook', { cookie: p.cookie, ip: novoIp(), corpo: { consentir: true } })).status).toBe(403);
-    r = await h('PUT', '/api/conta/facebook', p, { consentir: true });
+    expect((await h('PUT', '/api/conta/facebook', p, { consentir: true })).status).toBe(400);   // sem a versão do texto
+    r = await h('PUT', '/api/conta/facebook', p, { consentir: true, versao: 'fb-2026-12-06' });
     expect(r.json).toMatchObject({ consentido: true });
     r = await h('PUT', '/api/conta/facebook', p, { consentir: false });
     expect(r.json).toMatchObject({ consentido: false });
@@ -141,7 +142,7 @@ describe('M4: página do Facebook', () => {
 
   it('tick: publica só com consentimento, retira ao vender, pausa com token vencido e o site segue no ar (A87–A91, A96)', async () => {
     const sim = await pessoa('Vendedor Sim'); const nao = await pessoa('Vendedor Nao');
-    await h('PUT', '/api/conta/facebook', sim, { consentir: true });
+    await h('PUT', '/api/conta/facebook', sim, { consentir: true, versao: 'fb-2026-12-06' });
     await canalFacebook(true);
     await a.adm.query(`UPDATE balcao.anuncio SET aprovado_em = now() - interval '3 days' WHERE estado = 'ativo'`);
     const an = await anuncioAtivo(sim);
@@ -150,7 +151,10 @@ describe('M4: página do Facebook', () => {
     // sem credencial no servidor (outro BFF): nada é publicado (A86)
     await tick(semFb);
     expect(fake.posts.size).toBe(0);
+    // canal recém-ligado (como o /admin deixa): o tick confere a página e o canal fica ok
+    await a.adm.query(`UPDATE balcao.canal SET estado = 'degradado', erro_codigo = 'SEM_CHECAGEM', aberto_ate = now() WHERE nome = 'facebook'`);
     const c = await tick();
+    expect((await a.adm.query(`SELECT estado, erro_codigo FROM balcao.canal WHERE nome = 'facebook'`)).rows[0]).toEqual({ estado: 'ok', erro_codigo: null });
     expect(c.facebook_feitos).toBe(1);
     expect(fake.posts.size).toBe(1);
     const [postId, texto] = [...fake.posts.entries()][0]!;

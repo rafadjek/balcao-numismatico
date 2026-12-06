@@ -134,7 +134,7 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
   app.put('/api/conta/facebook', async (c) => {
     const { hash, ctx } = await entrada(c, true);
     const b = corpoValidado(c, rotaDe('PUT /conta/facebook').entrada.corpo as z.ZodType) as Obj;
-    const r = await rpc('facebook_consentir', hash, ctx, { consentir: b.consentir });
+    const r = await rpc('facebook_consentir', hash, ctx, { consentir: b.consentir, ...(b.versao !== undefined ? { versao: b.versao } : {}) });
     if (r.status !== 200) throw erroDe(r);
     return c.json(saida('PUT /conta/facebook', 200, situacao(c, r.corpo)));
   });

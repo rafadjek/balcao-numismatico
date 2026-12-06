@@ -456,7 +456,7 @@ CI: só `verificar.yml` e `backup.yml`, com `workflow_dispatch`; nenhum `push`, 
 
 | Local | Nomes |
 |---|---|
-| Pages (produção) | `AMBIENTE`, `SITE_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONTATO_CHAVES`, `TELEFONE_HMAC_CHAVES`, `LIMITE_HMAC_CHAVE`, `EMAIL_HMAC_CHAVES` (refeito pela lista do Auth se a chave se perder), `MIDIA_HMAC_CHAVE`, `BACKUP_NOMES_HMAC`, `PROCESSADOR_URL`, `PROCESSADOR_HMAC`, `TICK_HMAC`, `BACKUP_HMAC`; M2 `GOOGLE_GEMINI_API_KEY`, `GEMINI_MODELOS` (a IA é chamada direto pelo BFF com a foto 480 WebP já recodificada; 05/12/2026); M3 `ROBO_HMAC`, `QR_CHAVE`; M4 `META_PAGE_ID`, `META_ACCESS_TOKEN`. `MODO_DEMO` **não pode** existir aqui |
+| Pages (produção) | `AMBIENTE`, `SITE_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CONTATO_CHAVES`, `TELEFONE_HMAC_CHAVES`, `LIMITE_HMAC_CHAVE`, `EMAIL_HMAC_CHAVES` (refeito pela lista do Auth se a chave se perder), `MIDIA_HMAC_CHAVE`, `BACKUP_NOMES_HMAC`, `PROCESSADOR_URL`, `PROCESSADOR_HMAC`, `TICK_HMAC`, `BACKUP_HMAC`; M2 `GOOGLE_GEMINI_API_KEY`, `GEMINI_MODELOS` (a IA é chamada direto pelo BFF com a foto 480 WebP já recodificada; 05/12/2026); M3 `ROBO_HMAC`, `QR_CHAVE`; M4 `FACEBOOK_PAGINA_ID`, `FACEBOOK_TOKEN` (os dois juntos ou nenhum). `MODO_DEMO` **não pode** existir aqui |
 | Worker agendador | `BFF_URL`, `TICK_HMAC`, `GITHUB_DISPATCH_TOKEN` (só Actions neste repositório; validade até 1 ano; avisos e renovação na seção 12) |
 | Edge Functions | `PROCESSADOR_HMAC`; M2 `IA_FOTO_HMAC`, `GOOGLE_GEMINI_API_KEY`, `GEMINI_MODELOS` |
 | Supabase Auth | Usuário e senha SMTP, apenas no painel |
@@ -685,6 +685,13 @@ Cada marco repete L1 em menor escala: **K (backend, sem paralelo)** adiciona con
 | M3-Q | QA/CTO/Rafael; todos M3 | A64–A85 e testes de vazamento na VM; pareamento com chip exclusivo, 1 recebida, 1 enviada e SAIR. Sem VM/chip/licença aprovada: **"aguardando credencial"**, mas alertas do site seguem |
 | M4-K | Backend; M1, M3 para envio do catálogo | Contratos/tabelas `04xx`, Graph falsa, confirmar versão, permissões, revisão da Meta e tipo do token |
 | M4-B1 → M4-B2 ‖ M4-F | Backend, backend, frontend; M4-K | **B1:** identidade da página, consentimento, publicação e retirada prioritária, post incerto e disjuntor. **B2:** amostras/retirada e catálogo na rotina diária do Actions. Gerar PDF só de dados públicos, validar e enviar a Storage privado; nunca usar artefato. Se um item sair, retirar o arquivo e gerar outro. **F:** consentimento, administração, faixa/n de amostras e catálogo. Envio pelo WhatsApp usa opt-in e teto do M3 |
+
+**Decisões do M4 na implementação (06/12/2026, aprovadas pelo qa-revisor):**
+- Catálogo do dia: página pública `/catalogo`, calculada na hora a partir dos anúncios públicos (imprimir ou salvar em PDF pelo navegador), em vez de arquivo no Storage. Vendido ou removido sai sozinho; não há arquivo para invalidar. WhatsApp: uma vez por dia, das 19 h às 22 h de Brasília, só com o canal ligado e para quem pediu (opção 5 do robô).
+- Aviso ao admin de post que não sai (A89/A91): contador no painel do Facebook (retirar com falha repetida, descartados em 7 dias), sem e-mail.
+- Consentimento do vendedor: tipo `facebook` no registro de consentimentos, com versão (`FACEBOOK_CONSENTIMENTO_VERSAO`); a coluna `conta.facebook_consentido_em` é só cópia.
+- `api.referencia_preco` e `api.catalogo_hoje` ficam com o dono `balcao_app` (só leem, sem SQL montado com texto do usuário). Passar para `balcao_leitura` exigiria abrir `balcao.negociacao` a esse papel, o que expõe mais.
+- O post na página não acompanha mudança de preço ou título (só sai e entra pelo estado do anúncio).
 | M4-Q | QA/CTO/Rafael; todos M4 | A86–A96, catálogo no celular, falhas e A48 repetido; 1 post e 1 retirada reais. Sem Meta ou WhatsApp, o smoke correspondente fica pendente |
 
 ## 20. Riscos, verificações e próximos passos

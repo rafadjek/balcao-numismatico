@@ -6,6 +6,8 @@
 
 /** Versão do texto de consentimento da IA (A52/A59). Mudou o texto = nova versão = pede de novo. */
 export const IA_CONSENTIMENTO_VERSAO = 'ia-2026-12-05';
+/** Versão do texto da autorização de divulgação na página do Facebook (M4, Conta > Divulgação no Facebook). */
+export const FACEBOOK_CONSENTIMENTO_VERSAO = 'fb-2026-12-06';
 
 /** Texto mostrado antes do primeiro uso (A52, A59). Hipótese de redação: a validar (jurídico). */
 export const IA_TEXTO_CONSENTIMENTO = [

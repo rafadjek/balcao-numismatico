@@ -118,7 +118,7 @@ export const ContaPropria = ContaResumo.extend({
   suspensao: Suspensao.nullable()
 });
 export const Consentimento = z.strictObject({
-  tipo: z.enum(['termos', 'privacidade', 'contato', 'ia']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']), em: Instante
+  tipo: z.enum(['termos', 'privacidade', 'contato', 'ia', 'facebook']), versao: VersaoTexto, acao: z.enum(['aceitou', 'revogou']), em: Instante
 });
 export const Consentimentos = z.strictObject({ itens: z.array(Consentimento).max(200) });
 export const NegocioPendenteRevisao = z.strictObject({
@@ -223,6 +223,14 @@ export const SugestaoIaS = z.strictObject({
     caixa: z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable()
   })).max(20)
 });
+/** Filtros de um alerta (M3), sem a regra de "ao menos um" (que vale só ao criar). */
+export const FiltrosAlertaBase = z.strictObject({
+  q: z.string().trim().min(2).max(100).optional(), tipo: TipoPeca.optional(), pais: z.string().trim().min(2).max(60).optional(),
+  material: z.string().trim().min(2).max(60).optional(), conservacao: z.string().max(10).optional(), uf: z.string().regex(/^[A-Z]{2}$/).optional(),
+  categoria: z.enum(['peca_avulsa', 'lote_colecao', 'lote']).optional(), preco_min: z.number().int().min(0).optional(), preco_max: z.number().int().min(0).optional(),
+  ano_min: z.number().int().min(1).max(2100).optional(), ano_max: z.number().int().min(1).max(2100).optional()
+});
+
 export const LinkExportacao = z.strictObject({ link: z.string().regex(/^\/api\/conta\/exportacoes\//).max(300), expira_em: Instante });
 export const Exportacao = z.strictObject({
   gerada_em: Instante,
@@ -237,6 +245,19 @@ export const Exportacao = z.strictObject({
       dia: Dia, tipo: z.enum(['anuncio', 'busca']), resultado: z.enum(['reservado', 'ok', 'falhou', 'nao_enviado']), em: Instante
     })),
     sugestoes: z.array(z.strictObject({ foto_id: Id, sugestao: SugestaoIaS, em: Instante }))
+  }),
+  /** v12 (M3): alertas da conta e do número vinculado, com os filtros salvos. */
+  alertas: z.array(z.strictObject({ id: Id, filtros: FiltrosAlertaBase, site: z.boolean(), whatsapp: z.boolean(), ativo: z.boolean(), criado_em: Instante })),
+  /** v12 (M3): vínculo com o robô do WhatsApp (o número fica cifrado e não sai) e os pedidos de receber mensagens. */
+  whatsapp: z.strictObject({
+    vinculado_em: Instante,
+    optins: z.array(z.strictObject({ tipo: z.enum(['alertas', 'catalogo']), versao: z.string().max(20), aceito_em: Instante, saida_em: Instante.nullable() }))
+  }).nullable(),
+  /** v12 (M4): anúncios da pessoa que foram para a página do Facebook. */
+  facebook: z.strictObject({
+    posts: z.array(z.strictObject({
+      anuncio_codigo: CodigoAnuncio, estado: z.enum(['publicado', 'retirar', 'retirado', 'incerto']), publicado_em: Instante.nullable(), retirado_em: Instante.nullable()
+    }))
   })
 });
 

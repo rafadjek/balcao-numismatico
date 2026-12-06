@@ -3,6 +3,7 @@ import { Aviso } from '../ui/Faixas';
 import { Botao } from '../ui/Botao';
 import { Icone } from '../ui/Icone';
 import { AvisoFalha, dataBr, traduzirErro, useCarga, useEnvio, type Falha } from './comum';
+import { FACEBOOK_CONSENTIMENTO_VERSAO } from '@balcao/shared/dominio';
 
 interface Situacao {
   consentido: boolean;
@@ -37,7 +38,7 @@ export function FacebookConta() {
   async function mudar(consentir: boolean) {
     setFalha(null);
     setAviso('');
-    const r = await executar((api) => api.chamar<Situacao>('PUT /conta/facebook', { corpo: { consentir } }));
+    const r = await executar((api) => api.chamar<Situacao>('PUT /conta/facebook', { corpo: consentir ? { consentir, versao: FACEBOOK_CONSENTIMENTO_VERSAO } : { consentir } }));
     if (!r) return;
     if (!r.ok) return setFalha(traduzirErro(r.erro));
     definir(r.dados);

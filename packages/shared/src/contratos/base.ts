@@ -10,7 +10,7 @@ import { PRECO_MINIMO_CENTAVOS } from '../formatos';
 import { validarTextoPublico } from '../texto';
 
 /** v4 = saúde com prazos/operação e backup (L7); v5 = contato por telefone OU e-mail (decisão C1); v6 = canais da saúde com versão, última checagem e código do erro (L8); v7 = senha na troca de e-mail (L2B2, Auth real); v8 = A20: FOTO_REPETIDA e fotos_em_outras_contas na moderação; v9 = IA por foto (M2); v10 = IA na exportação LGPD e contador da IA na saúde do admin. */
-export const CONTRATO_VERSAO = 11;
+export const CONTRATO_VERSAO = 12;
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',

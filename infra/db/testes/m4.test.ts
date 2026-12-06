@@ -94,7 +94,9 @@ describe('referência de preços (A94)', () => {
     await amostra(20000, { ...ITEM, denominacao: '  2000   RÉIS ' });   // mesma denominação escrita diferente
     r = await rpcS('referencia_preco', null, PERG);
     expect(r.corpo).toMatchObject({ suficiente: true, n: 5, menor_centavos: 9000, maior_centavos: 20000 });
-    expect(typeof r.corpo.de).toBe('string');
+    // período só com o mês (início do mês em Brasília), nunca a data e a hora de uma negociação
+    expect(r.corpo.de).toMatch(/-01T03:00:00(\.0+)?Z$/);
+    expect(r.corpo.ate).toMatch(/-01T03:00:00(\.0+)?Z$/);
     expect(JSON.stringify(r.corpo)).not.toMatch(/justo|mercado/i);
   });
 
@@ -145,11 +147,20 @@ describe('catálogo do dia (A92, A93)', () => {
     expect((await rpcI('robo_catalogo', { numero_hmac: quer, ligar: false, texto_versao: 'wa-2026-12-06' })).corpo).toEqual({ catalogo: false });
     expect(await q(`SELECT 1 FROM balcao.wa_envio WHERE tipo = 'catalogo' AND estado = 'pendente'`)).toHaveLength(0);
     expect((await rpcI('robo_catalogo', { numero_hmac: saiu, ligar: true, texto_versao: 'wa-2026-12-06' })).status).toBe(404);
+    // canal desligado: o dia fica em aberto (ligar às 20 h ainda envia); depois das 22 h, não envia mais naquele dia
+    expect((await rpcI('robo_catalogo', { numero_hmac: quer, ligar: true, texto_versao: 'wa-2026-12-06' })).status).toBe(200);
+    await adm.query(`UPDATE balcao.canal SET ligado = false, estado = 'desligado' WHERE nome = 'whatsapp'`);
+    expect(await em('2030-01-11 19:30')).toEqual({ situacao: 'sem_canal' });
+    await adm.query(`UPDATE balcao.canal SET ligado = true, estado = 'ok' WHERE nome = 'whatsapp'`);
+    expect(await em('2030-01-11 20:00')).toMatchObject({ situacao: 'gerado', envios: 1 });
+    expect(await em('2030-01-12 22:10')).toEqual({ situacao: 'tarde' });
+    expect(await q(`SELECT 1 FROM balcao.catalogo_dia WHERE dia = '2030-01-12'`)).toHaveLength(0);
   });
 });
 
 describe('página do Facebook (A86–A91)', () => {
   const EXEC = 'bff-teste';
+  const VFB = 'fb-2026-12-06';
   const reservar = async (): Promise<Array<Record<string, any>>> => { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await rpcI('fb_reservar', { executor: EXEC });
     expect(r.status, JSON.stringify(r.corpo)).toBe(200);
@@ -167,7 +178,7 @@ describe('página do Facebook (A86–A91)', () => {
     const k = (await q(`SELECT ligado, erro_codigo FROM balcao.canal WHERE nome = 'facebook'`))[0]!;
     expect(k).toEqual({ ligado: false, erro_codigo: 'AGUARDANDO_CREDENCIAL' });
     const c = await mkConta();
-    await rpcS('facebook_consentir', c.hash, { consentir: true });
+    await rpcS('facebook_consentir', c.hash, { consentir: true, versao: VFB });
     const a = await anuncio(c); await ativar(a.id);
     expect(await reservar()).toEqual([]);
   });
@@ -175,7 +186,7 @@ describe('página do Facebook (A86–A91)', () => {
   it('só anúncio ativo de quem consentiu; publica, retira ao vender e trata post inexistente (A87, A89)', async () => {
     await ligarCanal();
     const sim = await mkConta(); const nao = await mkConta();
-    const s = await rpcS('facebook_consentir', sim.hash, { consentir: true });
+    const s = await rpcS('facebook_consentir', sim.hash, { consentir: true, versao: VFB });
     expect(s.corpo).toMatchObject({ consentido: true, canal_ligado: true });
     const a = await anuncio(sim); await ativar(a.id);
     const b = await anuncio(nao); await ativar(b.id);
@@ -196,7 +207,7 @@ describe('página do Facebook (A86–A91)', () => {
   it('tirar o consentimento retira o que estava publicado; falha ao retirar repete (A89)', async () => {
     await ligarCanal();
     const c = await mkConta();
-    await rpcS('facebook_consentir', c.hash, { consentir: true });
+    await rpcS('facebook_consentir', c.hash, { consentir: true, versao: VFB });
     const a = await anuncio(c); await ativar(a.id);
     expect((await reservar())[0]).toMatchObject({ acao: 'publicar' });
     await resultado(a.id, 'ok', { post_id: '333_444' });
@@ -209,12 +220,40 @@ describe('página do Facebook (A86–A91)', () => {
     expect((await reservar())[0]).toMatchObject({ acao: 'retirar' });
     expect((await resultado(a.id, 'ok')).corpo).toEqual({ estado: 'retirado' });
     expect(await q(`SELECT 1 FROM balcao.supressao WHERE referencia = $1 AND efeito = 'revogou:facebook'`, [c.id])).toHaveLength(1);
+    // registro de consentimento com a versão (restauração e exportação usam este registro)
+    expect(await q(`SELECT versao, acao FROM balcao.consentimento WHERE conta_id = $1 AND tipo = 'facebook' ORDER BY id`, [c.id]))
+      .toEqual([{ versao: VFB, acao: 'aceitou' }, { versao: VFB, acao: 'revogou' }]);
+    expect((await q(`SELECT facebook_consentido_em FROM balcao.conta WHERE id = $1`, [c.id]))[0]!.facebook_consentido_em).toBeNull();
+    const exp = (await q(`SELECT interno.exportacao_montar($1) AS e`, [c.id]))[0]!.e;
+    expect(exp.consentimentos.filter((k: { tipo: string }) => k.tipo === 'facebook')).toHaveLength(2);
+    expect(exp.facebook.posts).toEqual([expect.objectContaining({ anuncio_codigo: `#NUM-${a.numero}`, estado: 'retirado' })]);
+    expect(exp).toMatchObject({ alertas: [], whatsapp: null });
+    // autorizar sem a versão do texto é recusado
+    expect((await rpcS('facebook_consentir', c.hash, { consentir: true })).status).toBe(400);
+    expect((await rpcS('facebook_consentir', c.hash, { consentir: true, versao: 'x' })).status).toBe(400);
+  });
+
+  it('canal recém-ligado pede a checagem da página; checagem boa deixa o canal ok (sem "SEM_CHECAGEM" no painel)', async () => {
+    await ligarCanal();
+    await adm.query(`UPDATE balcao.canal SET estado = 'degradado', erro_codigo = 'SEM_CHECAGEM', aberto_ate = now() WHERE nome = 'facebook'`);
+    let r = await rpcI('fb_reservar', { executor: EXEC });
+    expect(r.corpo.checar).toBe(true);
+    expect((await rpcI('canal_checagem', { nome: 'facebook', ok: true })).corpo).toMatchObject({ estado: 'ok' });
+    r = await rpcI('fb_reservar', { executor: EXEC });
+    expect(r.corpo.checar).toBe(false);
+    expect((await q(`SELECT estado, erro_codigo FROM balcao.canal WHERE nome = 'facebook'`))[0]).toEqual({ estado: 'ok', erro_codigo: null });
+    // checagem ruim: pausa de 15 min e nada de nova checagem enquanto pausado
+    await rpcI('canal_checagem', { nome: 'facebook', ok: false, codigo: 'PAGINA_ERRADA' });
+    r = await rpcI('fb_reservar', { executor: EXEC });
+    expect(r.corpo.checar).toBe(false);
+    await adm.query(`UPDATE balcao.canal SET aberto_ate = now() - interval '1 second' WHERE nome = 'facebook'`);
+    expect((await rpcI('fb_reservar', { executor: EXEC })).corpo.checar).toBe(true);
   });
 
   it('token vencido degrada o canal 15 min sem parar as retiradas; incerto confere antes de repetir; 48 h descarta (A91)', async () => {
     await ligarCanal();
     const c = await mkConta();
-    await rpcS('facebook_consentir', c.hash, { consentir: true });
+    await rpcS('facebook_consentir', c.hash, { consentir: true, versao: VFB });
     const a = await anuncio(c); await ativar(a.id);
     const b = await anuncio(c); await ativar(b.id);
     const [j1] = await reservar();
@@ -233,7 +272,13 @@ describe('página do Facebook (A86–A91)', () => {
     await adm.query(`UPDATE balcao.fb_post SET disponivel_em = now() WHERE anuncio_id = $1`, [j2!.anuncio_id]);
     const [j3] = await reservar();
     expect(j3).toMatchObject({ anuncio_id: j2!.anuncio_id, acao: 'conferir' });
-    expect((await resultado(j3!.anuncio_id, 'achado', { post_id: '5_6' })).corpo).toEqual({ estado: 'publicado' });
+    // 1ª busca sem resultado: o feed pode atrasar; procura de novo em 5 min antes de publicar outra vez
+    expect((await resultado(j3!.anuncio_id, 'nao_achado')).corpo).toEqual({ estado: 'incerto' });
+    expect(await reservar()).toEqual([]);
+    await adm.query(`UPDATE balcao.fb_post SET disponivel_em = now() WHERE anuncio_id = $1`, [j2!.anuncio_id]);
+    const [j4] = await reservar();
+    expect(j4).toMatchObject({ anuncio_id: j2!.anuncio_id, acao: 'conferir' });
+    expect((await resultado(j4!.anuncio_id, 'achado', { post_id: '5_6' })).corpo).toEqual({ estado: 'publicado' });
     // o outro ficou na fila mais de 48 h: descartado com aviso
     const outro = j2!.anuncio_id === a.id ? b.id : a.id;
     await adm.query(`UPDATE balcao.fb_post SET criado_em = now() - interval '49 hours', disponivel_em = now(), reservado_ate = NULL, executor = NULL WHERE anuncio_id = $1`, [outro]);
@@ -244,7 +289,7 @@ describe('página do Facebook (A86–A91)', () => {
   it('ligar o canal não despeja o acervo; painel e verificação (A90) só para admin', async () => {
     await ligarCanal();
     const c = await mkConta();
-    await rpcS('facebook_consentir', c.hash, { consentir: true });
+    await rpcS('facebook_consentir', c.hash, { consentir: true, versao: VFB });
     const a = await anuncio(c); await ativar(a.id);
     await adm.query(`UPDATE balcao.canal SET alterada_em = now() + interval '1 minute' WHERE nome = 'facebook'`);
     expect(await reservar()).toEqual([]);

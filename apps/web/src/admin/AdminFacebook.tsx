@@ -31,7 +31,8 @@ const ERROS: Record<string, string> = {
   META_INDISPONIVEL: 'O Facebook não respondeu. O robô tenta de novo sozinho.',
   META_RECUSOU: 'O Facebook recusou uma publicação.',
   REDE: 'Falha de conexão com o Facebook. O robô tenta de novo sozinho.',
-  FALHA: 'Uma publicação falhou. O robô tenta de novo sozinho.'
+  FALHA: 'Uma publicação falhou. O robô tenta de novo sozinho.',
+  CHECAGEM_FALHOU: 'A conferência da página falhou. O site tenta de novo em 15 minutos.'
 };
 
 /** Página do Facebook (M4): estado, fila e verificação da página (senha confirmada). Ligar e desligar fica em Canais. */
@@ -68,11 +69,15 @@ export function AdminFacebook() {
   }
 
   const pronto = p.ligado && p.estado === 'ok';
+  // Recém-ligado: o site confere a página no próximo minuto (não é problema).
+  const conferindo = p.ligado && p.erro_codigo === 'SEM_CHECAGEM';
   const situacao = !p.configurado
     ? 'A página e o token ainda não foram cadastrados no servidor. Nada é publicado.'
     : pronto
       ? 'Ligado. Anúncios aprovados de quem autorizou vão para a página; vendidos e removidos saem sozinhos.'
-      : p.ligado
+      : conferindo
+        ? 'Ligado. O site está conferindo a página (leva até um minuto); toque em Atualizar.'
+        : p.ligado
         ? 'Ligado, mas pausado por um problema (veja abaixo). O site continua normal.'
         : 'Desligado. Nada é publicado. Depois de verificar a página, ligue em Canais.';
   return (
@@ -90,7 +95,7 @@ export function AdminFacebook() {
           {p.ultima_checagem && <span className="adm-nota"> Última checagem: {dataHoraBr(p.ultima_checagem)}.</span>}
         </span>
       </p>
-      {p.erro_codigo && <p className="adm-nota adm-nota--alerta">{ERROS[p.erro_codigo] ?? `Último erro: ${p.erro_codigo}.`}</p>}
+      {p.erro_codigo && !conferindo && <p className="adm-nota adm-nota--alerta">{ERROS[p.erro_codigo] ?? `Último erro: ${p.erro_codigo}.`}</p>}
       <dl className="adm-canal__dados whats-admin__dados">
         <div>
           <dt>Na página agora</dt>
@@ -112,7 +117,7 @@ export function AdminFacebook() {
           </dd>
         </div>
         <div>
-          <dt>Descartados (48 h na fila)</dt>
+          <dt>Descartados em 7 dias (48 h sem sair)</dt>
           <dd>{p.fila.descartados_7d}</dd>
         </div>
         <div>

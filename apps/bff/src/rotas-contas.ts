@@ -6,7 +6,7 @@
 import type { Hono } from 'hono';
 import {
   CODIGOS_ERRO, MENSAGEM_REAUTENTICACAO_INCOMPLETA, NegocioPendenteRevisao, ROTAS_M1, ReautenticacaoOk, Sessao, TrocaEmailConfirmada, ContaResumo,
-  ContaPropria, ContatoProprio, Consentimentos, TextoVigente, TipoTexto, Exclusao, Exportacao, LinkExportacao, type CodigoErro
+  ContaPropria, ContatoProprio, Consentimentos, TextoVigente, TipoTexto, Exclusao, Exportacao, FiltrosAlertaBase, LinkExportacao, type CodigoErro
 } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
@@ -19,6 +19,19 @@ import { TEXTOS } from './textos-legais.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
 import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
 import { corpoValidado } from './validar.ts';
+
+/** Filtro de alerta na exportação: só as chaves no formato do contrato (o banco aceita, por exemplo, país de 1 letra). Nunca falha. */
+function filtrosExportaveis(f: unknown): Record<string, unknown> {
+  const forma = FiltrosAlertaBase.shape as Record<string, { safeParse: (v: unknown) => { success: boolean; data?: unknown } }>;
+  const saida: Record<string, unknown> = {};
+  if (f && typeof f === 'object') {
+    for (const [k, v] of Object.entries(f)) {
+      const r = forma[k]?.safeParse(v);
+      if (r?.success) saida[k] = r.data;
+    }
+  }
+  return saida;
+}
 
 export const COOKIE_SESSAO = '__Host-balcao_sessao';
 const MAX_NORMAL_S = 30 * 24 * 3600;
@@ -592,7 +605,11 @@ export function registrarRotasContas(app: App, d: DepsContas): void {
     const arquivo = Exportacao.safeParse({
       gerada_em: r.corpo.gerada_em, perfil, anuncios, interesses: dados.interesses, avaliacoes: dados.avaliacoes, consentimentos: dados.consentimentos,
       // exportação gerada antes da 0242 (vale 24 h) não tem o bloco: nada da IA guardado nela
-      ia: dados.ia ?? { usos: [], sugestoes: [] }
+      ia: dados.ia ?? { usos: [], sugestoes: [] },
+      // v12 (0410): exportação gerada antes não tem os blocos
+      alertas: ((dados.alertas ?? []) as Array<Record<string, unknown>>).map((a) => ({ ...a, filtros: filtrosExportaveis(a.filtros) })),
+      whatsapp: dados.whatsapp ?? null,
+      facebook: dados.facebook ?? { posts: [] }
     });
     if (!arquivo.success) {
       d.log({ evento: 'exportacao_fora_do_contrato' });

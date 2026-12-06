@@ -158,7 +158,7 @@ test('Conta: autorizar e retirar a divulgação no Facebook, sem pedir contato (
   await expect(card).toContainText('Nunca o seu telefone ou e-mail');
   await card.getByRole('button', { name: 'Autorizar a divulgação' }).click();
   await expect(card.getByText(/Autorizado desde/)).toBeVisible();
-  expect(s.chamadas.find((c) => c.chave === 'PUT /conta/facebook')!.body).toEqual({ consentir: true });
+  expect(s.chamadas.find((c) => c.chave === 'PUT /conta/facebook')!.body).toEqual({ consentir: true, versao: 'fb-2026-12-06' });
   await card.getByRole('button', { name: 'Não divulgar mais' }).click();
   await expect(card.getByRole('button', { name: 'Autorizar a divulgação' })).toBeVisible();
   await limpo(s.page);

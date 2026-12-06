@@ -65,6 +65,13 @@ async function jobsInternos(d: DepsTick & { auth: AuthPort }, reqId: string, lot
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** O token é da página configurada (A90)? Outra página ou perfil pessoal = recusa e pausa. */
+async function conferirPagina(fb: NonNullable<DepsTick['facebook']>): Promise<{ ok: true } | { ok: false; codigo: string; degradar: boolean }> {
+  const q = await fb.porta.quemSou();
+  if (q.tipo !== 'ok') return { ok: false, codigo: q.codigo, degradar: q.degradar };
+  return q.id === fb.cfg.paginaId ? { ok: true } : { ok: false, codigo: 'PAGINA_ERRADA', degradar: true };
+}
+
 /**
  * Fila da página do Facebook (M4): o banco concilia e entrega os jobs (retiradas primeiro); aqui só a Graph API.
  * Antes da primeira publicação do lote, confere de quem é o token (A90): outra página ou perfil pessoal = recusa e pausa.
@@ -75,6 +82,12 @@ export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }
   const r = await d.banco.chamar('fb_reservar', null, ctx, { executor });
   if (r.status !== 200 || !Array.isArray(r.corpo.jobs)) throw new Error('reserva do facebook sem resposta válida');
   let pagina: { ok: true } | { ok: false; codigo: string; degradar: boolean } | null = null;
+  // Canal recém-ligado ou saindo da pausa: confere de quem é o token e grava como checagem (ok tira o "SEM_CHECAGEM" do painel).
+  if (r.corpo.checar === true) {
+    pagina = await conferirPagina(fb);
+    const ck = await d.banco.chamar('canal_checagem', null, ctx, { nome: 'facebook', ok: pagina.ok, ...(pagina.ok ? {} : { codigo: pagina.codigo }) });
+    if (ck.status !== 200) d.log({ evento: 'facebook_checagem_sem_resposta', status: ck.status });
+  }
   let feitos = 0; let falhos = 0;
   for (const j of r.corpo.jobs as Obj[]) {
     let res: Obj;
@@ -82,11 +95,8 @@ export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }
       const x = await fb.porta.retirar(String(j.post_id));
       res = x.tipo === 'falha' ? { resultado: 'falha', codigo: x.codigo, degradar: x.degradar } : { resultado: x.tipo };
     } else {
-      if (!pagina) {
-        const q = await fb.porta.quemSou();
-        pagina = q.tipo === 'ok' ? (q.id === fb.cfg.paginaId ? { ok: true } : { ok: false, codigo: 'PAGINA_ERRADA', degradar: true }) : { ok: false, codigo: q.codigo, degradar: q.degradar };
-        if (!pagina.ok) d.log({ evento: 'facebook_pagina_recusada', codigo: pagina.codigo });
-      }
+      if (!pagina) pagina = await conferirPagina(fb);
+      if (!pagina.ok) d.log({ evento: 'facebook_pagina_recusada', codigo: pagina.codigo });
       const a = (j.anuncio ?? {}) as Obj;
       const codigo = String(a.codigo ?? `#NUM-${j.numero}`);
       if (!pagina.ok) res = { resultado: 'falha', codigo: pagina.codigo, degradar: pagina.degradar };

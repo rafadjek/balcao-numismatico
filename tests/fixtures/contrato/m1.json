@@ -1,5 +1,5 @@
 {
- "contrato_versao": 11,
+ "contrato_versao": 12,
  "rotas": {
   "GET /saude": {
    "valido": {
@@ -2035,6 +2035,23 @@
         "em": "2026-12-01T14:00:01Z"
        }
       ]
+     },
+     "alertas": [
+      {
+       "id": "a0000000-0000-4000-8000-00000000000a",
+       "filtros": {
+        "q": "2000 réis",
+        "tipo": "moeda"
+       },
+       "site": true,
+       "whatsapp": false,
+       "ativo": true,
+       "criado_em": "2026-12-01T16:00:00Z"
+      }
+     ],
+     "whatsapp": null,
+     "facebook": {
+      "posts": []
      }
     }
    },
