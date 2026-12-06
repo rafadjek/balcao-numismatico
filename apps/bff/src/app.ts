@@ -21,6 +21,8 @@ import { registrarRotasNegociacao } from './rotas-negociacao.ts';
 import { registrarRotasBackup } from './rotas-backup.ts';
 import { registrarRotasIa } from './rotas-ia.ts';
 import { registrarRotasM3 } from './rotas-m3.ts';
+import { registrarRotasM4 } from './rotas-m4.ts';
+import { criarFacebookGraph, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 
 export interface OpcoesApp {
   /** Adaptador do IP confiável. Cabeçalhos do cliente nunca entram aqui. */
@@ -38,6 +40,8 @@ export interface OpcoesApp {
   armazenamento?: ArmazenamentoPort;
   /** IA por foto (M2). Padrão: o Gemini real, montado pela configuração (GOOGLE_GEMINI_API_KEY, GEMINI_MODELOS); os testes passam o simulado. */
   ia?: IaPort;
+  /** Página do Facebook (M4). Padrão: a Graph API real com FACEBOOK_PAGINA_ID e FACEBOOK_TOKEN; os testes passam o simulado. */
+  facebook?: (cfg: ConfigFacebook) => FacebookPort;
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
   /** index.html da SPA (para o HTML de /anuncio/:codigo). */
@@ -110,11 +114,15 @@ export function criarApp(op: OpcoesApp) {
 
   // Valor único no banco quando houver banco (o Worker não guarda estado); memória só quando o teste passar a sua.
   const nonces = op.nonces ?? (op.banco ? criarNoncesNoBanco(op.banco) : undefined);
+  const fabricaFacebook = op.facebook ?? ((cfg: ConfigFacebook) => criarFacebookGraph(cfg));
   app.post('/api/interno/tick', async (c) => {
     await verificarAssinatura(c, c.get('config').tickHmac, agora(), nonces);
     const { lote } = corpoValidado(c, z.strictObject({ lote: z.number().int().min(1).max(5) }));
     const contagens: Record<string, number> = op.banco
-      ? await executarTick({ banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined) }, c.get('reqId'), lote)
+      ? await executarTick({
+        banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined), site: c.get('config').siteOrigin,
+        ...(c.get('config').facebook ? { facebook: { cfg: c.get('config').facebook as ConfigFacebook, porta: fabricaFacebook(c.get('config').facebook as ConfigFacebook) } } : {})
+      }, c.get('reqId'), lote)
       : { processados: 0 };
     return c.json(ContagensTick.parse({ contagens }));
   });
@@ -132,6 +140,7 @@ export function criarApp(op: OpcoesApp) {
     registrarRotasNegociacao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasBackup(app, { banco: op.banco, agora, nonces, log: op.log ?? (() => undefined) });
     registrarRotasM3(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora, nonces });
+    registrarRotasM4(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), armazenamento: op.armazenamento, fabricaFacebook });
     registrarRotasIa(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), armazenamento: op.armazenamento, ...(op.ia ? { ia: op.ia } : {}) });
   }
 

@@ -6,6 +6,7 @@
  *   3. Fotos na fila do Storage (L3B1b).
  */
 import { ErroApi } from './erros.ts';
+import { textoPost, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 import { limparFotos } from './rotas-anuncios.ts';
 import type { ArmazenamentoPort, AuthPort, Banco } from './portas.ts';
 
@@ -14,6 +15,9 @@ export interface DepsTick {
   auth?: AuthPort;
   armazenamento?: ArmazenamentoPort;
   log: (e: Record<string, unknown>) => void;
+  /** M4: página do Facebook (só com FACEBOOK_PAGINA_ID e FACEBOOK_TOKEN) e endereço do site para os links. */
+  facebook?: { porta: FacebookPort; cfg: ConfigFacebook };
+  site?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,6 +63,50 @@ async function jobsInternos(d: DepsTick & { auth: AuthPort }, reqId: string, lot
   return { feitos, falhos };
 }
 
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * Fila da página do Facebook (M4): o banco concilia e entrega os jobs (retiradas primeiro); aqui só a Graph API.
+ * Antes da primeira publicação do lote, confere de quem é o token (A90): outra página ou perfil pessoal = recusa e pausa.
+ */
+export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<{ feitos: number; falhos: number }> {
+  const ctx = { req_id: reqId };
+  const executor = `bff-${reqId}`.slice(0, 64);
+  const r = await d.banco.chamar('fb_reservar', null, ctx, { executor });
+  if (r.status !== 200 || !Array.isArray(r.corpo.jobs)) throw new Error('reserva do facebook sem resposta válida');
+  let pagina: { ok: true } | { ok: false; codigo: string; degradar: boolean } | null = null;
+  let feitos = 0; let falhos = 0;
+  for (const j of r.corpo.jobs as Obj[]) {
+    let res: Obj;
+    if (j.acao === 'retirar') {
+      const x = await fb.porta.retirar(String(j.post_id));
+      res = x.tipo === 'falha' ? { resultado: 'falha', codigo: x.codigo, degradar: x.degradar } : { resultado: x.tipo };
+    } else {
+      if (!pagina) {
+        const q = await fb.porta.quemSou();
+        pagina = q.tipo === 'ok' ? (q.id === fb.cfg.paginaId ? { ok: true } : { ok: false, codigo: 'PAGINA_ERRADA', degradar: true }) : { ok: false, codigo: q.codigo, degradar: q.degradar };
+        if (!pagina.ok) d.log({ evento: 'facebook_pagina_recusada', codigo: pagina.codigo });
+      }
+      const a = (j.anuncio ?? {}) as Obj;
+      const codigo = String(a.codigo ?? `#NUM-${j.numero}`);
+      if (!pagina.ok) res = { resultado: 'falha', codigo: pagina.codigo, degradar: pagina.degradar };
+      else if (j.acao === 'conferir') {
+        const x = await fb.porta.procurar(codigo);
+        res = x.tipo === 'achado' ? { resultado: 'achado', post_id: x.postId } : x.tipo === 'nao_achado' ? { resultado: 'nao_achado' } : { resultado: 'falha', codigo: x.codigo, degradar: x.degradar };
+      } else {
+        const link = `${site}/anuncio/${codigo.replace(/^#/, '')}`;
+        const texto = textoPost({ titulo: String(a.titulo ?? ''), preco_formatado: String(a.preco_formatado ?? ''), uf: String(a.uf ?? ''), codigo, replica: a.replica === true }, link);
+        const x = await fb.porta.publicar(texto, link);
+        res = x.tipo === 'ok' ? { resultado: 'ok', post_id: x.postId } : x.tipo === 'incerto' ? { resultado: 'incerto' } : { resultado: 'falha', codigo: x.codigo, degradar: x.degradar };
+      }
+    }
+    const fim = await d.banco.chamar('fb_resultado', null, ctx, { anuncio_id: j.anuncio_id, executor, ...res });
+    if (fim.status === 200 && res.resultado !== 'falha') feitos++;
+    else falhos++;
+  }
+  return { feitos, falhos };
+}
+
 export async function executarTick(d: DepsTick, reqId: string, lote: number): Promise<Record<string, number>> {
   let r;
   try {
@@ -84,5 +132,22 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
     }
   }
   if (d.armazenamento) contagens.fotos_apagadas = await limparFotos(d.banco, d.armazenamento, d.log);
+  // M4: catálogo do dia pelo WhatsApp (o banco decide a hora e faz uma vez por dia) e fila do Facebook. Falha de um não para o resto.
+  try {
+    const c = await d.banco.chamar('catalogo_enfileirar', null, { req_id: reqId }, {});
+    if (c.status === 200 && c.corpo.situacao === 'gerado') contagens.catalogo_envios = typeof c.corpo.envios === 'number' ? c.corpo.envios : 0;
+  } catch {
+    contagens.erros = (contagens.erros ?? 0) + 1;
+  }
+  if (d.facebook && d.site) {
+    try {
+      const f = await executarFacebook(d, d.facebook, d.site, reqId);
+      contagens.facebook_feitos = f.feitos;
+      contagens.facebook_falhos = f.falhos;
+    } catch {
+      d.log({ evento: 'facebook_falhou' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
+  }
   return contagens;
 }

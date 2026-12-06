@@ -6,6 +6,8 @@
 
 /** Versão do texto de consentimento dos alertas pelo WhatsApp (guardada no opt-in). */
 export const TEXTO_VERSAO_ALERTAS = 'wa-2026-12-06';
+/** Versão do texto de consentimento do catálogo diário pelo WhatsApp (A93). */
+export const TEXTO_VERSAO_CATALOGO = 'wa-cat-2026-12-06';
 
 /** Maiúsculas, sem acento, sem pontuação nas pontas e com espaços simples. */
 export function normalizar(t: string): string {
@@ -36,6 +38,7 @@ export type Comando =
   | { tipo: 'vincular'; codigo: string }
   | { tipo: 'vendido'; numero: number }
   | { tipo: 'sim'; q: string }
+  | { tipo: 'catalogo'; ligar: boolean }
   | { tipo: 'nao' };
 
 /** O que a pessoa pediu, a partir do texto e do ponto da conversa (estado guardado no banco por 2 h). */
@@ -54,6 +57,8 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
   if (n === '2' || n === 'MEUS ANUNCIOS') return { tipo: 'meus' };
   if (n === '3' || n === 'ALERTAS' || n === 'MEUS ALERTAS') return { tipo: 'alertas' };
   if (n === '4' || n === 'VINCULAR') return { tipo: 'vincular_ajuda' };
+  if (n === 'CATALOGO PARAR' || n === 'PARAR CATALOGO' || n === 'SAIR CATALOGO' || n === 'SAIR DO CATALOGO') return { tipo: 'catalogo', ligar: false };
+  if (n === '5' || n === 'CATALOGO' || n === 'CATALOGO DO DIA') return { tipo: 'catalogo', ligar: true };
   const q = texto.replace(/\s+/g, ' ').trim();
   if ((estado === 'buscar' || estado === 'alerta_oferta') && q.length >= 2 && q.length <= 100) return { tipo: 'buscar', q };
   return { tipo: 'menu', naoEntendi: true };
@@ -67,6 +72,7 @@ export const TEXTO_MENU = [
   '*2* Meus anúncios',
   '*3* Meus alertas',
   '*4* Ligar este WhatsApp à sua conta do site',
+  '*5* Receber o catálogo do dia (peças novas, uma mensagem por dia)',
   '',
   'Para não receber mais mensagens, responda *SAIR*.'
 ].join('\n');
@@ -122,4 +128,9 @@ export const TEXTO_VINCULADO = (nome: string | null) => `Pronto${nome ? `, ${nom
 export const TEXTO_CODIGO_INVALIDO = 'Código inválido ou vencido. Gere um novo no site, em Minha conta > WhatsApp. O código vale 10 minutos.';
 export const TEXTO_CODIGO_LIMITE = 'Muitas tentativas. Espere uma hora e gere um código novo no site.';
 export const TEXTO_VENDIDO = (codigo: string, titulo: string) => `Pronto! ${codigo} ${titulo} foi marcado como vendido e saiu da vitrine.`;
+export const TEXTO_CATALOGO_LIGADO = (site: string) =>
+  `Pronto! Todo dia, a partir das 19h, mando aqui uma mensagem curta com o link das peças novas (só nos dias em que houver).
+Para ver agora: ${site}/catalogo
+Para parar só o catálogo, responda *CATALOGO PARAR*. Para parar tudo, *SAIR*.`;
+export const TEXTO_CATALOGO_DESLIGADO = 'Pronto, você não recebe mais o catálogo do dia. Os seus alertas continuam.';
 export const TEXTO_VENDIDO_NAO = 'Não achei esse anúncio entre os seus publicados ou pausados. Confira o código em *2* Meus anúncios.';

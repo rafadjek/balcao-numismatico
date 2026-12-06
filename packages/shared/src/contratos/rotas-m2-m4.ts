@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { Id, Instante, VersaoTexto } from './base';
-import { Aceito, CampoIa, Canal, EstadoCanal, SugestaoIaS, TipoPeca } from './esquemas';
+import { Aceito, CampoIa, SugestaoIaS, TipoPeca } from './esquemas';
 import { rota, type Rota } from './rota';
 
 const IdParam = z.strictObject({ id: Id });
@@ -34,6 +34,24 @@ const AdminWhatsapp = z.strictObject({
   chip_confirmado_em: Instante.nullable(), ligado: z.boolean(), estado: z.enum(['desligado', 'ok', 'degradado']),
   fila: z.strictObject({ pendentes: z.number().int().min(0), enviados_hora: z.number().int().min(0), enviados_dia: z.number().int().min(0), falhas_dia: z.number().int().min(0), por_hora: z.number().int().min(0), por_dia: z.number().int().min(0) }),
   contatos: z.number().int().min(0), vinculados: z.number().int().min(0)
+});
+const ReferenciaPreco = z.strictObject({
+  suficiente: z.boolean(), n: z.number().int().min(0), minimo: z.number().int().min(1),
+  menor_centavos: z.number().int().min(0).optional(), maior_centavos: z.number().int().min(0).optional(), de: Instante.optional(), ate: Instante.optional()
+});
+const ItemCatalogo = z.strictObject({
+  codigo: z.string().regex(/^#NUM-\d+$/), titulo: z.string().max(120), tipo: TipoPeca, preco_centavos: z.number().int().nullable(), preco_formatado: z.string().max(40),
+  replica: z.boolean(), uf: z.string().regex(/^[A-Z]{2}$/), aprovado_em: Instante,
+  foto: z.strictObject({ id: Id, alt: z.string().max(180), largura: z.number().int().min(1), altura: z.number().int().min(1), url: z.string().max(600) }).nullable()
+});
+const CatalogoHoje = z.strictObject({ gerado_em: Instante, itens: z.array(ItemCatalogo).min(1).max(60) });
+const SituacaoFacebook = z.strictObject({ consentido: z.boolean(), consentido_em: Instante.nullable(), canal_ligado: z.boolean(), publicados: z.number().int().min(0), pagina_url: z.string().max(200).nullable() });
+const AdminFacebook = z.strictObject({
+  configurado: z.boolean(), pagina_url: z.string().max(200).nullable(), ligado: z.boolean(), estado: z.enum(['desligado', 'ok', 'degradado']), erro_codigo: z.string().max(40).nullable(),
+  ultima_checagem: Instante.nullable(), versao: z.number().int().min(1),
+  fila: z.strictObject({ publicar: z.number().int().min(0), publicados: z.number().int().min(0), retirar: z.number().int().min(0), retirar_com_falha: z.number().int().min(0), descartados_7d: z.number().int().min(0), publicados_24h: z.number().int().min(0) }),
+  consentimentos: z.number().int().min(0),
+  verificacao: z.strictObject({ ok: z.boolean(), codigo: z.string().max(40).nullable(), pagina_nome: z.string().max(120).nullable() }).optional()
 });
 export const ROTAS_M2_M4: Rota[] = [
   rota({
@@ -80,6 +98,17 @@ export const ROTAS_M2_M4: Rota[] = [
     corpo: z.strictObject({ estado: z.enum(['aguardando_qr', 'conectado', 'desconectado', 'banido']), qr: z.string().min(10).max(4000).optional() }),
     saidas: { 200: Aceito }
   }),
-  rota({ marco: 'M4', m: 'GET', p: '/referencias-preco', papel: 'V', publica: true, query: z.strictObject({ tipo: TipoPeca, denominacao: z.string().max(60), ano: z.coerce.number().int().min(1000).max(2100), conservacao: z.string().max(10) }), saidas: { 200: z.strictObject({ suficiente: z.boolean(), n: z.number().int().min(0) }) } }),
-  rota({ marco: 'M4', m: 'PATCH', p: '/admin/canais/facebook', papel: 'A', reauth: true, corpo: z.strictObject({ ligado: z.boolean() }), saidas: { 200: z.strictObject({ nome: Canal, estado: EstadoCanal }) } })
+  // M4: referência de preços (6.6, A94). Abaixo de 5 amostras só a contagem; nunca "preço justo".
+  rota({
+    marco: 'M4', m: 'GET', p: '/referencias-preco', papel: 'V', publica: true,
+    query: z.strictObject({ tipo: TipoPeca, denominacao: z.string().trim().min(1).max(60), ano: z.coerce.number().int().min(1).max(2100), conservacao: z.enum(['FDC', 'SOB', 'MBC', 'BC', 'R']) }),
+    saidas: { 200: ReferenciaPreco }
+  }),
+  // M4: catálogo do dia (A92): anúncios aprovados nas últimas 24 h, sem contato; 404 sem novidade.
+  rota({ marco: 'M4', m: 'GET', p: '/catalogos/hoje', papel: 'V', publica: true, saidas: { 200: CatalogoHoje }, erros: ['NAO_ENCONTRADO'] }),
+  // M4: página do Facebook (F11): consentimento do vendedor, painel e verificação da página (A90).
+  rota({ marco: 'M4', m: 'GET', p: '/conta/facebook', papel: 'U', saidas: { 200: SituacaoFacebook } }),
+  rota({ marco: 'M4', m: 'PUT', p: '/conta/facebook', papel: 'U', corpo: z.strictObject({ consentir: z.boolean() }), saidas: { 200: SituacaoFacebook } }),
+  rota({ marco: 'M4', m: 'GET', p: '/admin/facebook', papel: 'A', saidas: { 200: AdminFacebook } }),
+  rota({ marco: 'M4', m: 'POST', p: '/admin/facebook/verificar', papel: 'A', reauth: true, corpo: z.strictObject({}), saidas: { 200: AdminFacebook } })
 ];

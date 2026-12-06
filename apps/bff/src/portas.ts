@@ -20,6 +20,7 @@ export type FuncaoRpc =
   | 'auditoria_listar' | 'config_definir' | 'dados_contato_pedir'
   | 'ia_reservar' | 'ia_concluir' | 'ia_conferir'
   | 'alertas_listar' | 'alerta_criar' | 'alerta_excluir' | 'whatsapp_situacao' | 'whatsapp_codigo' | 'whatsapp_desvincular' | 'whatsapp_admin' | 'whatsapp_chip'
+  | 'referencia_preco' | 'catalogo_hoje' | 'facebook_situacao' | 'facebook_consentir' | 'facebook_admin' | 'facebook_verificado'
   | FuncaoInterna;
 
 /**
@@ -28,7 +29,8 @@ export type FuncaoRpc =
  */
 export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'outbox_concluir', 'outbox_falhar',
   'backup_iniciar', 'backup_diario', 'backup_objetos', 'backup_foto_conferir', 'backup_concluir',
-  'robo_receber', 'robo_responder', 'robo_vincular', 'robo_meus', 'robo_vendido', 'robo_alerta', 'robo_alertas', 'robo_reservar', 'robo_resultado', 'robo_estado'] as const;
+  'robo_receber', 'robo_responder', 'robo_vincular', 'robo_meus', 'robo_vendido', 'robo_alerta', 'robo_alertas', 'robo_reservar', 'robo_resultado', 'robo_estado',
+  'catalogo_enfileirar', 'robo_catalogo', 'fb_reservar', 'fb_resultado'] as const;
 export type FuncaoInterna = (typeof RPC_INTERNAS)[number];
 export const ehInterna = (fn: FuncaoRpc): fn is FuncaoInterna => (RPC_INTERNAS as readonly string[]).includes(fn);
 

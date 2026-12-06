@@ -44,6 +44,9 @@ const Esquema = z.object({
   // Robô do WhatsApp (M3): chave PRÓPRIA da VM (diferente do tick e do backup) e o número público do chip, só dígitos.
   ROBO_HMAC: chave.optional(),
   WHATSAPP_ROBO_NUMERO: z.string().regex(/^\d{10,15}$/).optional(),
+  // M4: página do Facebook (F11). Token de PÁGINA (nunca de perfil pessoal); só o BFF o vê, nunca o banco nem o log.
+  FACEBOOK_PAGINA_ID: z.string().regex(/^\d{5,25}$/).optional(),
+  FACEBOOK_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{40,600}$/).optional(),
   GOOGLE_GEMINI_API_KEY: z.unknown().optional(),
   GEMINI_MODELOS: z.unknown().optional()
 });
@@ -66,6 +69,8 @@ export interface Config {
   ia?: { chave: string; modelos: string[] };
   /** Robô do WhatsApp (M3). Sem ROBO_HMAC as rotas internas do robô respondem 503; sem o número, o site não mostra o link do WhatsApp. */
   robo?: { hmac: string | null; numero: string | null };
+  /** Página do Facebook (M4). Sem os dois, o canal fica "aguardando credencial" e nada tenta publicar (A86). */
+  facebook?: { paginaId: string; token: string };
 }
 
 /** Modelos padrão (prova de cota gratuita do M2-K): o seguinte é tentado em 404, 429 ou 5xx. */
@@ -149,6 +154,10 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     const outras = [d.LIMITE_HMAC_CHAVE, d.TICK_HMAC, d.MIDIA_HMAC_CHAVE, d.BACKUP_HMAC, d.BACKUP_NOMES_HMAC, d.PROCESSADOR_HMAC];
     if (d.ROBO_HMAC !== undefined && outras.includes(d.ROBO_HMAC)) return { ok: false, motivo: 'chave do robô repetida' };
     config.robo = { hmac: d.ROBO_HMAC ?? null, numero: d.WHATSAPP_ROBO_NUMERO ?? null };
+  }
+  if (d.FACEBOOK_PAGINA_ID !== undefined || d.FACEBOOK_TOKEN !== undefined) {
+    if (!d.FACEBOOK_PAGINA_ID || !d.FACEBOOK_TOKEN) return { ok: false, motivo: 'facebook incompleto (página e token)' };
+    config.facebook = { paginaId: d.FACEBOOK_PAGINA_ID, token: d.FACEBOOK_TOKEN };
   }
   const ia = configIa(d.GOOGLE_GEMINI_API_KEY, d.GEMINI_MODELOS);
   if (ia) config.ia = ia;

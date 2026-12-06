@@ -253,6 +253,17 @@ const etapas: Record<string, () => Promise<void>> = {
       if (!/^55\d{10,11}$/.test(n)) throw new Error('whatsapp-numero.txt: use só dígitos com 55 e DDD');
       env.WHATSAPP_ROBO_NUMERO = n;
     }
+    // M4: página do Facebook. facebook-pagina-id.txt (só dígitos) e facebook-token.txt (token de PÁGINA, de longa duração).
+    // Os dois ou nenhum: sem eles o canal fica "aguardando credencial" e nada tenta publicar.
+    if (existe('facebook-pagina-id.txt') || existe('facebook-token.txt')) {
+      if (!existe('facebook-pagina-id.txt') || !existe('facebook-token.txt')) throw new Error('Facebook: faltam facebook-pagina-id.txt ou facebook-token.txt (são os dois juntos)');
+      const id = fs.readFileSync(path.join(DIR, 'facebook-pagina-id.txt'), 'utf8').replace(/\D/g, '');
+      const tk = fs.readFileSync(path.join(DIR, 'facebook-token.txt'), 'utf8').trim();
+      if (!/^\d{5,25}$/.test(id)) throw new Error('facebook-pagina-id.txt: só os dígitos do identificador da página');
+      if (!/^[A-Za-z0-9_-]{40,600}$/.test(tk)) throw new Error('facebook-token.txt fora do formato (cole só o token, sem espaços)');
+      env.FACEBOOK_PAGINA_ID = id;
+      env.FACEBOOK_TOKEN = tk;
+    }
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
     fs.rmSync(pasta, { recursive: true, force: true });

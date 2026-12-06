@@ -15,7 +15,7 @@ import { verificarAssinatura } from './interno.ts';
 import { ipHmac } from './ip.ts';
 import type { Banco, FuncaoRpc, RespostaRpc } from './portas.ts';
 import {
-  TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
+  TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
   TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehSair, interpretar, textoAlertas, textoBusca, textoMeus,
   type Comando, type ItemBusca
 } from './robo-menu.ts';
@@ -213,6 +213,11 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         if (r.status === 429) return { textos: [TEXTO_CODIGO_LIMITE], estado: 'menu', contexto: {} };
         if (r.status === 200 && r.corpo.situacao === 'vinculado') return { textos: [TEXTO_VINCULADO(typeof r.corpo.nome === 'string' ? r.corpo.nome : null)], estado: 'menu', contexto: {} };
         return { textos: [TEXTO_CODIGO_INVALIDO], estado: 'vincular', contexto: {} };
+      }
+      case 'catalogo': {
+        const r = await rpcI('robo_catalogo', ctx, { numero_hmac: num, ligar: cmd.ligar, texto_versao: TEXTO_VERSAO_CATALOGO });
+        if (r.status !== 200) return menu('Não consegui mudar o catálogo agora. Tente de novo em alguns minutos.');
+        return { textos: [cmd.ligar ? TEXTO_CATALOGO_LIGADO(site) : TEXTO_CATALOGO_DESLIGADO], estado: 'menu', contexto: {} };
       }
       case 'vendido': {
         const r = await rpcI('robo_vendido', ctx, { numero_hmac: num, numero: cmd.numero });
