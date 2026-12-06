@@ -242,6 +242,17 @@ const etapas: Record<string, () => Promise<void>> = {
       env.GOOGLE_GEMINI_API_KEY = chave;
       console.log('site: IA por foto com chave (ligar o canal "IA" no /admin)');
     } else console.log('site: sem gemini.txt; a chave antiga, se houver, é apagada abaixo');
+    // M3: chave própria da VM do robô (robo-hmac.txt) e o número público do chip (whatsapp-numero.txt, só dígitos com 55). Sem eles, robô 503 e sem link.
+    if (existe('robo-hmac.txt')) {
+      const k = fs.readFileSync(path.join(DIR, 'robo-hmac.txt'), 'utf8').trim();
+      if (!/^[A-Za-z0-9_-]{43,128}$/.test(k)) throw new Error('robo-hmac.txt fora do formato');
+      env.ROBO_HMAC = k;
+    }
+    if (existe('whatsapp-numero.txt')) {
+      const n = fs.readFileSync(path.join(DIR, 'whatsapp-numero.txt'), 'utf8').replace(/\D/g, '');
+      if (!/^55\d{10,11}$/.test(n)) throw new Error('whatsapp-numero.txt: use só dígitos com 55 e DDD');
+      env.WHATSAPP_ROBO_NUMERO = n;
+    }
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
     fs.rmSync(pasta, { recursive: true, force: true });
