@@ -359,6 +359,9 @@ export function Rodape() {
       <div className="pagina rodape__base">
         <ul className="rodape__links">
           <li>
+            <Link href="/catalogo">Catálogo do dia</Link>
+          </li>
+          <li>
             <Link href="/termos">Termos</Link>
           </li>
           <li>

@@ -29,6 +29,7 @@ const Anunciar = lazy(() => import('./anunciar/Anunciar'));
 const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
 const Avisos = lazy(() => import('./usuario/Avisos'));
 const Alertas = lazy(() => import('./usuario/Alertas'));
+const Catalogo = lazy(() => import('./anuncios/Catalogo'));
 const Decisoes = lazy(() => import('./usuario/Decisoes'));
 const Favoritos = lazy(() => import('./negocio/Favoritos'));
 const Negociacoes = lazy(() => import('./negocio/Negociacoes'));
@@ -128,6 +129,13 @@ export function App() {
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <MeusAnuncios />
+      </Suspense>
+    );
+  }
+  else if (caminho === '/catalogo') {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Catalogo />
       </Suspense>
     );
   }

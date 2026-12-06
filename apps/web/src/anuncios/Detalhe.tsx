@@ -65,6 +65,52 @@ export function Medidas({ anuncio, tipos }: { anuncio: DetalheAnuncio; tipos: Ti
   );
 }
 
+interface Referencia {
+  suficiente: boolean;
+  n: number;
+  minimo: number;
+  menor_centavos?: number;
+  maior_centavos?: number;
+  de?: string;
+  ate?: string;
+}
+const CONSERVACOES = new Set(['FDC', 'SOB', 'MBC', 'BC', 'R']);
+const mesAno = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric', timeZone: 'America/Sao_Paulo' });
+
+/**
+ * Referência de preços da casa (M4, A94): só peça avulsa, não réplica, com denominação, ano e conservação. Vem de negociações
+ * confirmadas pelas duas partes. Abaixo de 5 amostras mostra só a contagem. Nunca "preço justo".
+ */
+export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
+  const c = anuncio.campos_dominio as Record<string, unknown>;
+  const ok = anuncio.categoria === 'peca_avulsa' && !anuncio.replica && typeof c.denominacao === 'string' && typeof c.ano === 'number' && typeof c.conservacao === 'string' && CONSERVACOES.has(c.conservacao);
+  const query = ok ? { tipo: anuncio.tipo, denominacao: c.denominacao as string, ano: c.ano as number, conservacao: c.conservacao as string } : null;
+  const { estado } = useCargaPublica<Referencia>(query ? JSON.stringify(query) : null, (api, sinal) => api.chamar<Referencia>('GET /referencias-preco', { query: query ?? {}, sinal }));
+  if (!query || estado.fase !== 'ok') return null;
+  const r = estado.dados;
+  const peca = `${query.denominacao} ${query.ano}, ${ROTULO_CONSERVACAO[query.conservacao] ?? query.conservacao}`;
+  return (
+    <section className="detalhe__secao referencia" aria-labelledby="referencia-titulo">
+      <h2 id="referencia-titulo">Referência desta plataforma</h2>
+      {r.suficiente && r.menor_centavos !== undefined && r.maior_centavos !== undefined ? (
+        <>
+          <p className="referencia__faixa medida">
+            {formatarReais(r.menor_centavos)} a {formatarReais(r.maior_centavos)}
+          </p>
+          <p className="detalhe__nota">
+            {r.n} vendas confirmadas de {peca}
+            {r.de && r.ate ? `, de ${mesAno(r.de)} a ${mesAno(r.ate)}` : ''}. Referência desta plataforma, não é avaliação.
+          </p>
+        </>
+      ) : (
+        <p className="detalhe__nota">
+          Sem amostras suficientes ({r.n} de {r.minimo}) de {peca}. A referência aparece quando houver {r.minimo} vendas confirmadas pelas duas partes.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Vendedor({ anuncio }: { anuncio: DetalheAnuncio }) {
   const v = anuncio.vendedor;
   const { estado: perfil } = useCargaPublica(v.id, (api, sinal) => api.chamar<Perfil>('GET /perfis/:id', { params: { id: v.id }, sinal }));
@@ -215,6 +261,7 @@ export default function Detalhe() {
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>
           </p>
           <Medidas anuncio={a} tipos={tipos.estado.fase === 'ok' ? tipos.estado.dados : null} />
+          <ReferenciaPreco anuncio={a} />
           {a.descricao && (
             <section className="detalhe__secao" aria-labelledby="descricao-titulo">
               <h2 id="descricao-titulo">Descrição</h2>

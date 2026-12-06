@@ -681,3 +681,85 @@
 .perfil .aviso-fixo {
   margin-top: var(--e-4);
 }
+
+/* Referência de preços da casa (M4): faixa em ouro, sóbria; o rótulo "não é avaliação" vem logo abaixo */
+.referencia__faixa {
+  color: var(--ouro-claro);
+  font-size: 1.375rem;
+  font-weight: 600;
+  margin-bottom: var(--e-1);
+}
+
+/* Catálogo do dia (M4): cabeçalho de "folheto" em ouro, grade igual à vitrine; impresso vira folha clara e limpa */
+.catalogo__cabeca {
+  text-align: center;
+  padding: var(--e-5) 0 var(--e-5);
+  margin-bottom: var(--e-5);
+  border-bottom: 1px solid var(--linha-ouro);
+}
+.catalogo__sobre {
+  color: var(--ouro);
+  font-family: "Cinzel", serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.8125rem;
+  margin-bottom: var(--e-2);
+}
+.catalogo__cabeca h1 {
+  margin-bottom: var(--e-2);
+}
+.catalogo__resumo {
+  color: var(--texto-2);
+}
+.catalogo__cabeca p,
+.catalogo__rodape,
+.catalogo__vazio p {
+  margin-inline: auto;
+}
+.catalogo__acoes {
+  justify-content: center;
+  margin-top: var(--e-4);
+}
+.catalogo__copiado {
+  align-self: center;
+  color: var(--sucesso-texto);
+}
+.catalogo__vazio {
+  text-align: center;
+  max-width: 34rem;
+  margin: var(--e-6) auto;
+}
+.catalogo__vazio .acoes-linha {
+  justify-content: center;
+}
+.catalogo__rodape {
+  color: var(--texto-2);
+  font-size: 0.875rem;
+  text-align: center;
+  margin-top: var(--e-6);
+}
+
+@media print {
+  .topo, .cabecalho, .periodos, .rodape, .garantias, .barra-inferior, .catalogo__acoes, .cartela__favorito, .pular {
+    display: none !important;
+  }
+  body, .app, .pagina {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .catalogo__sobre { color: #6b5428; }
+  .catalogo__resumo, .catalogo__rodape { color: #333; }
+  .catalogo .grade-cartelas {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 10px !important;
+  }
+  .catalogo .cartela {
+    break-inside: avoid;
+    background: #fff !important;
+    border: 1px solid #bbb !important;
+    box-shadow: none !important;
+  }
+  .catalogo .cartela * {
+    color: #000 !important;
+  }
+}

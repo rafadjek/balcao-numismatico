@@ -10,6 +10,7 @@ import { Selecao } from '../ui/Selecao';
 import { navegar } from '../roteador';
 import { ContatoVenda } from './ContatoVenda';
 import { WhatsappConta } from './WhatsappConta';
+import { FacebookConta } from './FacebookConta';
 import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, FaixaSuspensa, PedeEntrar, dataBr, traduzirErro, useCarga, useEnvio, useFocoNoErro, type Falha } from './comum';
 
 type Dados = z.infer<typeof ContaPropria>;
@@ -181,6 +182,9 @@ export default function Conta() {
         </CartelaConta>
         <CartelaConta icone="conversa" titulo="WhatsApp" nivel={2} id="whatsapp">
           <WhatsappConta />
+        </CartelaConta>
+        <CartelaConta icone="pessoas" titulo="Divulgação no Facebook" nivel={2} id="facebook">
+          <FacebookConta />
         </CartelaConta>
         <CartelaConta icone="etiqueta" titulo="Seus anúncios" nivel={2} id="anuncios">
           <p>Veja o estado de cada anúncio, pause, marque como vendido ou corrija um recusado.</p>

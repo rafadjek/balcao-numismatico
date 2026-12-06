@@ -395,6 +395,8 @@
 
 /* ---------------------------------------------------------------- WhatsApp na conta e no admin (M3) */
 .whats-conta,
+.fb-conta,
+.catalogo-admin,
 .whats-admin {
   display: grid;
   gap: var(--e-3);

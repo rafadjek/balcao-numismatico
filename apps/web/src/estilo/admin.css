@@ -203,3 +203,22 @@
 .exclusao-listas li {
   margin-block: 2px;
 }
+
+/* Catálogo do dia no admin (M4): caixa de texto alta, letra do corpo, pronta para copiar */
+.catalogo-admin__texto {
+  min-height: 16rem;
+  padding: var(--e-3);
+  line-height: 1.5;
+  font-family: inherit;
+  resize: vertical;
+}
+.adm-nota--alerta {
+  color: var(--aviso-texto);
+}
+.adm-alerta {
+  color: var(--aviso-texto);
+}
+.catalogo-admin .campo {
+  display: grid;
+  gap: var(--e-2);
+}
