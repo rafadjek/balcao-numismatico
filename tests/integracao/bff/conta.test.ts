@@ -40,11 +40,12 @@ const envia = (s: Sessao | null, metodo: string, caminho: string, corpo?: unknow
 const TEL = '+5511987654321';
 
 describe('textos legais (público)', () => {
-  it('GET /textos/:tipo devolve a versão vigente (2026-12-05, a da 0220), com o texto completo; tipo sem texto = 404; sem login', async () => {
-    for (const [tipo, titulo] of [['termos', 'Termos de uso'], ['privacidade', 'Política de privacidade']]) {
+  it('GET /textos/:tipo devolve a versão vigente (termos 2026-12-06 da 0420, privacidade 2026-12-05 da 0220), com o texto completo; tipo sem texto = 404; sem login', async () => {
+    for (const [tipo, titulo, versao] of [['termos', 'Termos de uso', '2026-12-06'], ['privacidade', 'Política de privacidade', '2026-12-05']]) {
       const r = await get(null, `/api/textos/${tipo}`);
       expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ tipo, versao: '2026-12-05', vigente_desde: '2026-12-05', titulo });
+      expect(r.json).toMatchObject({ tipo, versao, vigente_desde: versao, titulo });
+      if (tipo === 'termos') expect(r.json.conteudo).toMatch(/aparece no site assim que você o publica/);
       expect(r.json.conteudo).toMatch(/^## 1\. /m);
       expect(r.json.conteudo).not.toMatch(/RASCUNHO/);
       expect(r.headers.get('cache-control')).toBe('no-store');
@@ -103,7 +104,7 @@ describe('consentimentos', () => {
     const s = await pessoa();
     const h = await get(s, '/api/conta/consentimentos');
     expect(h.status).toBe(200);
-    expect(h.json.itens.map((x: { tipo: string; versao: string; acao: string }) => `${x.tipo}:${x.versao}:${x.acao}`).sort()).toEqual(['privacidade:2026-12-05:aceitou', 'termos:2026-12-05:aceitou']);
+    expect(h.json.itens.map((x: { tipo: string; versao: string; acao: string }) => `${x.tipo}:${x.versao}:${x.acao}`).sort()).toEqual(['privacidade:2026-12-05:aceitou', 'termos:2026-12-06:aceitou']);
     expect(h.json.itens[0].em).toMatch(/^\d{4}-\d\d-\d\dT/);
     const rev = await envia(s, 'POST', '/api/conta/consentimentos', { tipo: 'privacidade', versao: '2026-12-05', acao: 'revogou' });
     expect(rev.status).toBe(201);
@@ -354,7 +355,7 @@ describe('canal de e-mail degradado', () => {
     flags.canalReal = true;
     try {
       const falho = await a.criarBff({ auth: { ...criarAuthSimulado(a.auth.url), convidar: async () => null } });
-      const corpo = () => ({ email: novoEmail(), nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true });
+      const corpo = () => ({ email: novoEmail(), nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-06', privacidade: '2026-12-05' }, maioridade: true });
       const r1 = await http(falho.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: corpo() });
       expect(r1.status).toBe(503);
       expect(r1.json.erro.codigo).toBe('EMAIL_INDISPONIVEL');
@@ -397,7 +398,7 @@ describe('recuperar x canal degradado: a resposta nunca depende do tipo da conta
   async function tipos(): Promise<Array<{ tipo: string; email: string }>> {
     const conc = await criarConta(a, A);
     const pend = novoEmail();
-    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } });
+    await http(A.url, 'POST', '/api/auth/cadastro', { ip: novoIp(), corpo: { email: pend, nome: 'Pessoa Ficticia', uf: 'SP', aceites: { termos: '2026-12-06', privacidade: '2026-12-05' }, maioridade: true } });
     return [{ tipo: 'desconhecida', email: novoEmail() }, { tipo: 'pendente', email: pend }, { tipo: 'concluida', email: conc.email }];
   }
   const rec = (bff: Bff, email: string): Promise<Resp> => http(bff.url, 'POST', '/api/auth/recuperar', { ip: novoIp(), corpo: { email } });

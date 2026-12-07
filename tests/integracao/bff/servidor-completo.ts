@@ -170,6 +170,11 @@ const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
     if (res.pedido !== 'concluido') console.error(JSON.stringify({ ticks: ticks.slice(-3), pedido: await a.q(`SELECT * FROM balcao.pedido_exclusao WHERE conta_id = $1`, [id]) }));
     return res;
   },
+  /** 0420: liga (1) ou desliga (0) a publicação automática; desligada, o anúncio enviado vai para a fila da moderação. */
+  async publicacao(d) {
+    await a.q(`UPDATE balcao.config SET valor = to_jsonb($1::int) WHERE chave = 'publicacao_automatica'`, [d.ligada === '0' ? 0 : 1]);
+    return { ligada: d.ligada !== '0' };
+  },
   async anuncio(d) {
     return (await a.q(`SELECT estado, titulo FROM balcao.anuncio WHERE titulo = $1`, [d.titulo]))[0] ?? null;
   }

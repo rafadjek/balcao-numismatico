@@ -50,7 +50,7 @@ function decifrar(e: { cifrado: string; nonce: string; versao: number }, conta: 
 async function contaCompleta(estado = 'ativa'): Promise<{ id: string; hash: string; email: string; emailHmac: string }> {
   const email = `pessoa-${uniq()}@exemplo.invalid`;
   const emailHmac = sha(email);
-  const r = await rpc(c0(), 'iniciar_cadastro', null, { email_hmac: emailHmac, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
+  const r = await rpc(c0(), 'iniciar_cadastro', null, { email_hmac: emailHmac, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-06', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
   expect(r.status).toBe(200);
   const id = crypto.randomUUID();
   expect((await rpc(c0(), 'vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id })).status).toBe(200);
@@ -146,14 +146,14 @@ describe('0111: estrutura e acesso', () => {
 describe('texto_legal e versoes_vigentes', () => {
   it('rascunho-1 (0111) e 2026-12-05 (0220) de cada tipo, marcados a validar; vale a 2026-12-05; versão futura não vale; a mais recente em vigor ganha', async () => {
     const r = await rpcV('versoes_vigentes', null, {});
-    expect(r).toEqual({ status: 200, corpo: { termos: '2026-12-05', privacidade: '2026-12-05' } });
+    expect(r).toEqual({ status: 200, corpo: { termos: '2026-12-06', privacidade: '2026-12-05' } });
     const linhas = await q<{ tipo: string; versao: string; a_validar_juridicamente: boolean; conteudo_sha256: string }>('SELECT * FROM balcao.texto_legal ORDER BY tipo, vigente_desde');
     expect(linhas.map((x) => [x.tipo, x.versao, x.a_validar_juridicamente])).toEqual([
-      ['privacidade', 'rascunho-1', true], ['privacidade', '2026-12-05', true], ['termos', 'rascunho-1', true], ['termos', '2026-12-05', true]
+      ['privacidade', 'rascunho-1', true], ['privacidade', '2026-12-05', true], ['termos', 'rascunho-1', true], ['termos', '2026-12-05', true], ['termos', '2026-12-06', true]
     ]);
     expect(linhas.every((x) => /^[0-9a-f]{64}$/.test(x.conteudo_sha256))).toBe(true);
     await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-futura', now() + interval '1 day', $1)`, [sha('f')]);
-    expect((await rpcV('versoes_vigentes', null, {})).corpo.termos).toBe('2026-12-05');
+    expect((await rpcV('versoes_vigentes', null, {})).corpo.termos).toBe('2026-12-06');
     await adm.query(`INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256) VALUES ('termos', 'v-ontem', now() - interval '1 second', $1)`, [sha('o')]);
     expect((await rpcV('versoes_vigentes', null, {})).corpo.termos).toBe('v-ontem');
     expect(await comoPapel(adm, 'balcao_app', `UPDATE balcao.texto_legal SET versao = 'x'`)).toEqual({ ok: false, code: '42501' }); // versões não se editam
@@ -298,7 +298,7 @@ describe('caso_recuperacao: classifica sem criar linha', () => {
     const c = await contaCompleta();
     expect(await rpcV('caso_recuperacao', null, { email_hmac: c.emailHmac })).toEqual({ status: 200, corpo: { caso: 'concluida', auth_user_id: c.id } });
     const hp = emailK();
-    const p = await rpc(c0(), 'iniciar_cadastro', null, { email_hmac: hp, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
+    const p = await rpc(c0(), 'iniciar_cadastro', null, { email_hmac: hp, nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-06', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
     const pend = await rpcV('caso_recuperacao', null, { email_hmac: hp });
     expect(pend.corpo).toMatchObject({ caso: 'pendente', cadastro_id: p.corpo.cadastro_id });
     const n1 = Number((await q<{ n: string }>('SELECT count(*) AS n FROM balcao.cadastro_pendente'))[0]?.n);
@@ -359,7 +359,7 @@ describe('e-mail cifrado, sessao_conta, revisão e exclusão', () => {
 
   it('gravar_email_cifrado: só com cadastro em conclusão, nunca sobrescreve, valida base64, nonce e versão', async () => {
     const email = `x-${uniq()}@exemplo.invalid`;
-    const r = await rpcV('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
+    const r = await rpcV('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Pessoa Ficticia', uf: 'SP', versao_termos: '2026-12-06', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
     const id = crypto.randomUUID();
     await rpcV('vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id });
     const hc = sha(`tokc-${uniq()}`);
@@ -385,7 +385,7 @@ describe('e-mail cifrado, sessao_conta, revisão e exclusão', () => {
 
   it('revisao_cadastro: nome e uf do cadastro; recuperação sem dados; sessão normal ou inexistente = 401', async () => {
     const email = `r-${uniq()}@exemplo.invalid`;
-    const r = await rpcV('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Maria Silva', uf: 'MG', versao_termos: '2026-12-05', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
+    const r = await rpcV('iniciar_cadastro', null, { email_hmac: sha(email), nome: 'Maria Silva', uf: 'MG', versao_termos: '2026-12-06', versao_privacidade: '2026-12-05', aceite: true, maioridade: true }, ctxDe(ipK()));
     const id = crypto.randomUUID();
     await rpcV('vincular_auth_cadastro', null, { cadastro_id: r.corpo.cadastro_id, auth_user_id: id });
     const hc = sha(`tokc-${uniq()}`);

@@ -90,6 +90,75 @@ Estes Termos seguem as leis do Brasil. Conflitos podem ser levados ao foro do se
 ## 12. Contato
 Dúvidas sobre estes Termos: ${CONTATO_PRIVACIDADE}.`;
 
+/** 06/12/2026: publicação automática (0420). Só o item 3 muda em relação à 2026-12-05. */
+const TERMOS_2026_12_06 = `Estes Termos explicam como funciona o Balcão e as regras para usar o site. Ao criar a sua conta, você declara que leu e concorda com eles e com a Política de privacidade.
+
+## 1. O que é o Balcão
+O Balcão é um site gratuito onde colecionadores anunciam e procuram moedas, cédulas, selos, medalhas e itens afins. Ele é um projeto independente, mantido por uma pessoa física no Brasil, sem ligação com nenhuma loja.
+O Balcão só aproxima quem vende de quem compra. Ele não vende nada, não recebe pagamento, não faz entrega, não guarda dinheiro de ninguém e não participa da negociação.
+- O Balcão não garante a autenticidade, a conservação, o peso, as medidas ou a origem de nenhuma peça. Tudo o que aparece num anúncio é informado pelo vendedor.
+- O Balcão não garante que a negociação aconteça, nem que o pagamento ou a entrega deem certo.
+- O Balcão não cobra nada pelo uso e não mostra propaganda.
+
+## 2. Quem pode usar
+- Para criar conta é preciso ter 18 anos ou mais. No cadastro você declara essa idade.
+- Cada pessoa tem uma conta só, com e-mail e senha próprios. A mesma conta serve para comprar e para vender.
+- Você é responsável pelo que acontece na sua conta. Não compartilhe a senha. Se perceber uso estranho, troque a senha na página Segurança.
+- Dados falsos no cadastro, contas repetidas para driblar uma suspensão ou contas criadas por programas automáticos podem ser encerradas.
+
+## 3. Anúncios
+- Você só anuncia o que é seu ou o que está autorizado a vender.
+- O anúncio precisa ter fotos reais da própria peça (frente e verso), sem imagens tiradas de catálogos ou de outros anúncios.
+- Descreva a peça com honestidade: tipo, país, ano, material, conservação e defeitos que conhecer.
+- O anúncio aparece no site assim que você o publica. A moderação acompanha o site e as denúncias e pode pausar, pedir ajuste ou retirar um anúncio, e sempre informa o motivo. Em caso de abuso, a publicação pode voltar a passar pela moderação antes de aparecer.
+- O preço é em reais. O Balcão não calcula frete nem parcela pagamento: forma de pagamento e envio são combinados entre as partes.
+- As regras completas de anúncio, com o que é proibido, estão na página Regras de anúncio e fazem parte destes Termos.
+
+## 4. Proibido no Balcão
+- Peças falsificadas ou reproduções apresentadas como originais. Réplica só pode ser anunciada com a marcação "Réplica" no anúncio e na foto.
+- Peças roubadas, sob disputa ou de origem duvidosa, inclusive bens arqueológicos ou de valor histórico protegidos por lei.
+- Qualquer item fora do tema do site.
+- Telefone, e-mail, endereço ou link de contato escritos no título, na descrição ou na foto. O contato é mostrado pelo botão próprio, com registro.
+- Pedir pagamento adiantado para terceiros, enviar links de pagamento suspeitos ou tentar levar a pessoa para golpes.
+- Ofensas, discriminação, ameaças, assédio ou divulgação de dados de outras pessoas.
+- Usar programas para copiar o conteúdo do site em massa, sobrecarregar o serviço ou contornar os limites de uso.
+
+## 5. Contato entre as pessoas
+- O vendedor escolhe se quer mostrar um telefone ou um e-mail de contato. Esse contato só aparece para quem entrou na conta e pediu para ver, dentro de um limite por dia, e cada pedido fica registrado.
+- Use o contato só para tratar da peça anunciada. Mensagem em massa, propaganda ou insistência depois de um "não" são proibidas.
+- A conversa, o pagamento e a entrega acontecem fora do Balcão, por conta e risco das partes. Desconfie de preço muito abaixo do normal, de pressa e de pedido de pagamento a terceiros.
+- Depois de uma venda confirmada pelas duas partes, o comprador pode avaliar o vendedor. A avaliação deve ser verdadeira e respeitosa.
+
+## 6. Moderação, denúncias e bloqueios
+- Qualquer pessoa com conta pode denunciar um anúncio, um perfil ou uma avaliação, e pode bloquear outra conta.
+- A moderação pode retirar conteúdo, avisar, suspender por um prazo ou encerrar a conta de quem descumprir estes Termos. O motivo aparece para a própria pessoa na página Contestações.
+- Você pode contestar uma decisão em até 30 dias pela página Contestações. A contestação é revista por outra pessoa da moderação, sempre que houver.
+- Em caso de crime, o Balcão pode guardar as informações necessárias e entregá-las às autoridades quando houver ordem judicial ou obrigação legal.
+
+## 7. O seu conteúdo
+- Os textos e as fotos continuam sendo seus. Ao publicar, você autoriza o Balcão a guardar, adaptar o tamanho e mostrar esse conteúdo no site enquanto o anúncio estiver no ar, sem pagamento por isso.
+- As fotos são convertidas e perdem os dados escondidos do arquivo (como local e aparelho) antes de serem guardadas.
+- Você declara que tem o direito de usar as fotos e os textos que publica.
+
+## 8. Limites de responsabilidade
+- O Balcão é oferecido de graça e do jeito que está. Ele pode ficar fora do ar, ter erros ou mudar de funcionamento, inclusive por limites dos serviços gratuitos que usa.
+- O Balcão não responde pelo que é combinado entre as partes, pela qualidade das peças, por pagamentos, entregas ou prejuízos decorrentes da negociação. Isso não afasta os direitos que a lei garante a você.
+- Cada pessoa responde pelo que publica e pelo que faz no site.
+
+## 9. Encerrar a conta
+- Você pode pedir a exclusão da conta a qualquer momento na página Privacidade. Os seus anúncios saem do ar na hora, e você tem 7 dias para desistir. Depois disso, a conta é apagada como descrito na Política de privacidade.
+- O Balcão pode encerrar uma conta que descumprir estes Termos, avisando o motivo.
+- O Balcão pode deixar de funcionar. Nesse caso, avisa no site com pelo menos 30 dias de antecedência, para você exportar os seus dados.
+
+## 10. Mudanças nestes Termos
+Quando estes Termos mudarem, a nova versão ganha uma data nova, aparece no site e passa a valer para quem a aceitar. Mudanças importantes serão avisadas no site. Se não concordar, você pode excluir a conta.
+
+## 11. Lei e foro
+Estes Termos seguem as leis do Brasil. Conflitos podem ser levados ao foro do seu domicílio, como prevê o Código de Defesa do Consumidor.
+
+## 12. Contato
+Dúvidas sobre estes Termos: ${CONTATO_PRIVACIDADE}.`;
+
 const PRIVACIDADE_2026_12_05 = `Esta Política explica quais dados o Balcão guarda, para quê, com quem eles são tratados, por quanto tempo e como você exerce os seus direitos, segundo a Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).
 
 ## 1. Quem cuida dos seus dados
@@ -186,7 +255,8 @@ export const TEXTOS: Readonly<Record<string, Readonly<Record<string, TextoLegal>
         '- suspensão, contestação e exclusão da conta;\n' +
         '- limites de responsabilidade e foro (a definir pelo jurídico).'
     },
-    '2026-12-05': { titulo: 'Termos de uso', conteudo: TERMOS_2026_12_05 }
+    '2026-12-05': { titulo: 'Termos de uso', conteudo: TERMOS_2026_12_05 },
+    '2026-12-06': { titulo: 'Termos de uso', conteudo: TERMOS_2026_12_06 }
   },
   privacidade: {
     'rascunho-1': {

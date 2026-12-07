@@ -50,8 +50,8 @@ export const COMO_FUNCIONA = `O Balcão é um site gratuito onde colecionadores 
 
 ## Para vender
 - Crie a sua conta com e-mail e senha. Ela serve para comprar e para vender.
-- Em Anunciar, escolha o tipo da peça, envie as fotos e preencha a descrição e o preço.
-- A moderação analisa o anúncio antes de ele aparecer no site.
+- Em Anunciar, envie as fotos, confira os dados da peça e coloque a descrição e o preço. Veja o vídeo: balcao-numismatico.pages.dev/video/como-anunciar.mp4
+- O anúncio entra no ar assim que você publica. A moderação acompanha as denúncias e pode pausar ou retirar um anúncio.
 - Escolha como os compradores falam com você: um telefone ou um e-mail de contato. Ele só aparece para quem pedir, com registro.
 
 ## O que o Balcão não faz

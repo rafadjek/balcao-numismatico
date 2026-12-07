@@ -40,7 +40,7 @@ async function foto(p: Pessoa): Promise<string> {
 const pedir = (p: Pessoa, conta: string, corpo: Record<string, unknown>): Promise<Resp> => h('POST', `/api/moderacao/contas/${conta}/dados-contato`, p, corpo);
 
 beforeAll(async () => {
-  a = await montarAmbiente();
+  a = await montarAmbiente({ publicacaoAutomatica: false });
   A = await a.criarBff();
   vend = await pessoa('Vendedor Ficticio'); denunciante = await pessoa('Denunciante Ficticio'); estranho = await pessoa('Estranho Ficticio');
   mod = await pessoa('Moderador Ficticio'); mod2 = await pessoa('Moderador Dois'); adm = await pessoa('Admin Ficticio');

@@ -64,7 +64,7 @@ async function rascunhoComFotos(p: Pessoa): Promise<{ id: string; versao: number
 const alvo = { rascunho: '', ativo: '', fotoSolta: '', negociacao: '', token: '', versaoRascunho: 0 };
 
 beforeAll(async () => {
-  a = await montarAmbiente();
+  a = await montarAmbiente({ publicacaoAutomatica: false });
   A = await a.criarBff();
   demo = await iniciarBff({ AMBIENTE: 'producao', SITE_ORIGIN: ORIGEM, MODO_DEMO: 'true' });
   dono = await pessoa('Dono Ficticio');

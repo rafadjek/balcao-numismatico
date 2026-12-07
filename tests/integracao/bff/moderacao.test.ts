@@ -68,7 +68,7 @@ const numDe = async (id: string): Promise<string> => `NUM-${String((await a.adm.
 let dono: Pessoa; let comum: Pessoa; let mod1: Pessoa; let mod2: Pessoa; let adm1: Pessoa; let d1: Pessoa; let d2: Pessoa; let d3: Pessoa; let alvo: Pessoa;
 
 beforeAll(async () => {
-  a = await montarAmbiente();
+  a = await montarAmbiente({ publicacaoAutomatica: false });
   await a.config('foto_proc_conta', 20);
   A = await a.criarBff(); B = await a.criarBff();
   dono = await pessoa(A, 'Vendedora Ficticia'); comum = await pessoa(B, 'Comum Ficticia'); mod1 = await pessoa(A, 'Moderador Um'); mod2 = await pessoa(B, 'Moderador Dois');

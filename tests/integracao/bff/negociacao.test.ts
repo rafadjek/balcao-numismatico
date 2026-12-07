@@ -59,7 +59,7 @@ let anuncio: { id: string; versao: number }; let anuncioSemContato: { id: string
 let varreduraAntes = ''; let logsAntes = '';
 
 beforeAll(async () => {
-  a = await montarAmbiente();
+  a = await montarAmbiente({ publicacaoAutomatica: false });
   await a.config('foto_proc_conta', 20);
   A = await a.criarBff(); B = await a.criarBff();
   vend = await pessoa(A, 'Vendedora Ficticia'); semc = await pessoa(B, 'Sem Contato Ficticio'); comp1 = await pessoa(A, 'Comprador Um'); comp2 = await pessoa(B, 'Comprador Dois');

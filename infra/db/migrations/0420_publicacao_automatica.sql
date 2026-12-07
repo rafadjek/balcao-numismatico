@@ -7,6 +7,11 @@
 --      Se a publicação automática for recusada (pausa de denúncia aberta, por exemplo), o anúncio fica pendente para a moderação.
 --      Os gatilhos de alertas (M3), catálogo e Facebook (M4) reagem ao estado 'ativo' como numa aprovação manual.
 --   3. Os anúncios que estavam pendentes são publicados agora pelo mesmo caminho.
+--   4. Chave 'publicacao_automatica' (1 = ligada, padrão; 0 = volta a fila de aprovação manual, freio de emergência
+--      contra spam), alterada pelo admin em PATCH /admin/config/publicacao_automatica (com reautenticação e auditoria).
+--   5. Termos de uso versão "2026-12-06" (só o item 3 muda: o anúncio aparece ao publicar). Conteúdo em
+--      apps/bff/src/textos-legais.ts; aqui só o SHA-256 (teste: tests/verificacao/textos-legais.test.ts).
+--      ORDEM NA PRODUÇÃO: publicar o site (que já conhece a versão) ANTES desta migração.
 -- A segurança que continua automática: filtro de contato no texto, foto repetida (A20), limite de anúncios e a pausa
 -- automática na 3ª denúncia de contas diferentes (A25/A26).
 -- Quem executa: o papel de migração, pelo executor, que abre a transação.
@@ -16,6 +21,98 @@ GRANT USAGE, CREATE ON SCHEMA api TO balcao_app;
 GRANT CREATE ON SCHEMA balcao, interno TO balcao_app;
 
 SET LOCAL ROLE balcao_app;
+
+-- ---------------------------------------------------------------------------
+-- 0. Configuração (0300 + publicacao_automatica)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION interno.config_valida(p_chave text, p_valor jsonb)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS
+$f$
+  SELECT CASE
+    WHEN p_valor IS NULL OR pg_catalog.jsonb_typeof(p_valor) IS DISTINCT FROM 'number' OR (p_valor #>> '{}') !~ '^[0-9]{1,9}$' THEN false
+    ELSE CASE p_chave
+      WHEN 'login_janela_s'        THEN (p_valor #>> '{}')::bigint BETWEEN 60 AND 86400
+      WHEN 'login_limite_par'      THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'login_limite_conta'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 10000
+      WHEN 'login_limite_ip'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100000
+      WHEN 'login_teto_min_par'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'login_teto_min_ip'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 10000
+      WHEN 'reaut_janela_s'        THEN (p_valor #>> '{}')::bigint BETWEEN 60 AND 86400
+      WHEN 'reaut_limite'          THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'reaut_teto_min'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'indef_janela_s'        THEN (p_valor #>> '{}')::bigint BETWEEN 10 AND 600
+      WHEN 'indef_retry_max_s'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 600
+      WHEN 'cadastro_janela_s'     THEN (p_valor #>> '{}')::bigint BETWEEN 60 AND 86400
+      WHEN 'cadastro_limite_ip'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'cadastro_validade_dias' THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 90
+      WHEN 'cadastro_trava_s'      THEN (p_valor #>> '{}')::bigint BETWEEN 30 AND 3600
+      WHEN 'sessao_ociosa_dias'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 90
+      WHEN 'sessao_total_dias'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 365
+      WHEN 'sessao_uso_min'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1440
+      WHEN 'sessao_restrita_min'   THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 120
+      WHEN 'reaut_validade_min'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 120
+      WHEN 'email_dest_limite'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      WHEN 'email_dest_janela_s'   THEN (p_valor #>> '{}')::bigint BETWEEN 3600 AND 604800
+      WHEN 'email_rec_ip_limite'   THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'email_rec_ip_janela_s' THEN (p_valor #>> '{}')::bigint BETWEEN 60 AND 86400
+      WHEN 'email_teto_dia'        THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 1000000
+      WHEN 'email_teto_janela_s'   THEN (p_valor #>> '{}')::bigint BETWEEN 3600 AND 604800
+      WHEN 'email_cadastro_pct'    THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 100
+      WHEN 'email_canal_degradado' THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 1
+      WHEN 'confirmar_janela_s'    THEN (p_valor #>> '{}')::bigint BETWEEN 60 AND 86400
+      WHEN 'confirmar_limite_ip'   THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'troca_email_horas'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 168
+      WHEN 'canal_email_aberto_s'  THEN (p_valor #>> '{}')::bigint BETWEEN 30 AND 86400
+      WHEN 'anuncio_criacoes_max'      THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'anuncio_criacoes_janela_h' THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 168
+      WHEN 'anuncio_limite_ativos'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 10000
+      WHEN 'anuncio_desfazer_dias'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 90
+      WHEN 'anuncio_moderador_unico_h' THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 168
+      WHEN 'anuncio_itens_max'         THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 200
+      WHEN 'anuncio_fotos_max'         THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 20
+      WHEN 'anuncio_fotos_min'         THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 8
+      WHEN 'anuncio_pagina_padrao'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 50
+      WHEN 'anuncio_pagina_max'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 50
+      WHEN 'anuncio_pagina_dono_max'   THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      WHEN 'foto_limite_dia'           THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100000
+      WHEN 'foto_reserva_s'            THEN (p_valor #>> '{}')::bigint BETWEEN 10 AND 3600
+      WHEN 'foto_proc_conta'           THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 20
+      WHEN 'foto_proc_total'           THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      -- 0130: moderação
+      WHEN 'denuncia_limite_dia'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'denuncia_limiar'           THEN (p_valor #>> '{}')::bigint BETWEEN 2 AND 100
+      WHEN 'contestacao_prazo_dias'    THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 365
+      WHEN 'suspensao_max_dias'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 3650
+      WHEN 'moderacao_pagina_max'      THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      -- 0140: negociação
+      WHEN 'revelacao_limite_dia'      THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      -- 0190: dados de contato pedidos pela moderação
+      WHEN 'dados_contato_limite_dia'  THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      -- 0240: IA por foto (A58)
+      WHEN 'ia_limite_dia_conta'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'ia_teto_dia'               THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 100000
+      -- 0241: falhas da IA por conta e dia (abuso da cota grátis)
+      WHEN 'ia_falhas_dia_conta'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'wa_por_hora'           THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'wa_por_dia'            THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 10000
+      WHEN 'wa_espaco_min_s'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 60
+      WHEN 'wa_espaco_max_s'       THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 120
+      WHEN 'wa_alertas_dia'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      WHEN 'wa_entrada_min'        THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 1000
+      WHEN 'alertas_max_conta'     THEN (p_valor #>> '{}')::bigint BETWEEN 1 AND 100
+      -- 0420: publicação automática (1 ligada, 0 fila manual)
+      WHEN 'publicacao_automatica' THEN (p_valor #>> '{}')::bigint BETWEEN 0 AND 1
+      ELSE false
+    END
+  END
+$f$;
+
+INSERT INTO balcao.config (chave, valor) VALUES ('publicacao_automatica', '1') ON CONFLICT (chave) DO NOTHING;
+
+-- Termos 2026-12-06 (a Política segue na 2026-12-05)
+INSERT INTO balcao.texto_legal (tipo, versao, vigente_desde, conteudo_sha256, a_validar_juridicamente) VALUES
+  ('termos', '2026-12-06', TIMESTAMPTZ '2026-12-06 00:00:00-03', '95c60f7614340b9347be93f871a610359ae9ecabfbcbd0f5e1c3f09b075aa359', true)
+ON CONFLICT (tipo, versao) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- 1. Regra de transição (igual à 0120, mais o ramo do sistema em pendente -> ativo)
@@ -182,7 +279,8 @@ $f$
 DECLARE r jsonb; p jsonb;
 BEGIN
   r := interno.transicionar_regra(p_anuncio, p_para, p_papel, p_ator, p_versao, p_opcoes, p_req);
-  IF (r ->> 'status')::integer = 200 AND r -> 'corpo' ->> 'estado' = 'pendente' THEN
+  IF (r ->> 'status')::integer = 200 AND r -> 'corpo' ->> 'estado' = 'pendente'
+     AND COALESCE((SELECT (c.valor #>> '{}')::integer FROM balcao.config c WHERE c.chave = 'publicacao_automatica'), 1) = 1 THEN
     p := interno.transicionar_regra(p_anuncio, 'ativo', 'sistema', NULL, NULL, '{"motivo":"publicação automática"}'::jsonb, p_req);
     IF (p ->> 'status')::integer = 200 THEN
       r := pg_catalog.jsonb_set(r, '{corpo}', (r -> 'corpo') || pg_catalog.jsonb_build_object('estado', p -> 'corpo' ->> 'estado', 'versao', (p -> 'corpo' ->> 'versao')::integer, 'publicado_automatico', true));
@@ -197,6 +295,8 @@ END $f$;
 DO $$
 DECLARE a record;
 BEGIN
+  -- Com o freio ligado (publicacao_automatica = 0) uma reaplicação não esvazia a fila da moderação.
+  IF COALESCE((SELECT (c.valor #>> '{}')::integer FROM balcao.config c WHERE c.chave = 'publicacao_automatica'), 1) <> 1 THEN RETURN; END IF;
   FOR a IN SELECT id FROM balcao.anuncio WHERE estado = 'pendente' ORDER BY enviado_em NULLS LAST, id LOOP
     PERFORM interno.transicionar_regra(a.id, 'ativo', 'sistema', NULL, NULL, '{"motivo":"publicação automática"}'::jsonb, 'migracao-0420');
   END LOOP;

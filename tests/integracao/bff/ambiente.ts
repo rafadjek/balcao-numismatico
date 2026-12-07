@@ -87,7 +87,8 @@ export interface Ambiente {
   encerrar: () => Promise<void>;
 }
 
-export async function montarAmbiente(): Promise<Ambiente> {
+/** publicacaoAutomatica: false liga o freio da 0420 (fila de moderação), para os testes escritos sobre a aprovação manual. */
+export async function montarAmbiente(o: { publicacaoAutomatica?: boolean } = {}): Promise<Ambiente> {
   exigirAmbienteSeguro();
   const { jaEstavaRodando } = await iniciar(undefined, () => undefined);
   const run = crypto.randomBytes(4).toString('hex');
@@ -98,6 +99,7 @@ export async function montarAmbiente(): Promise<Ambiente> {
   const m = await conectarMigrador(banco);
   await executar(m);
   await m.end();
+  if (o.publicacaoAutomatica === false) await adm.query(`UPDATE balcao.config SET valor = '0' WHERE chave = 'publicacao_automatica'`);
   const logins = await abrirLogins(adm, banco, 'service_role', 80);
   const clientes = [...logins.clientes];
   const simulador = await authSim.iniciarSimulador();
@@ -233,14 +235,14 @@ export const semId = (r: Resp): { status: number; corpo: unknown; cab: Record<st
 export async function criarConta(a: Ambiente, bff: Bff, nome = 'Pessoa Ficticia'): Promise<{ email: string; senha: string; id: string }> {
   const email = novoEmail();
   const ip = novoIp();
-  const cad = await http(bff.url, 'POST', '/api/auth/cadastro', { ip, corpo: { email, nome, uf: 'SP', aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } });
+  const cad = await http(bff.url, 'POST', '/api/auth/cadastro', { ip, corpo: { email, nome, uf: 'SP', aceites: { termos: '2026-12-06', privacidade: '2026-12-05' }, maioridade: true } });
   if (cad.status !== 202) throw new Error(`cadastro ${cad.status} ${cad.texto}`);
   const link = (await a.caixa()).filter((m) => m.para === email).pop()?.link ?? '';
   const th = /th=([^&]+)/.exec(link)?.[1] ?? '';
   const conf = await http(bff.url, 'POST', '/api/auth/confirmar', { ip, corpo: { token_hash: th, tipo: 'convite' } });
   if (conf.status !== 200) throw new Error(`confirmar ${conf.status} ${conf.texto}`);
   const ck = cookieDe(conf) as string;
-  const fim = await http(bff.url, 'POST', '/api/auth/concluir', { ip, cookie: ck, corpo: { nome, uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-05', privacidade: '2026-12-05' }, maioridade: true } });
+  const fim = await http(bff.url, 'POST', '/api/auth/concluir', { ip, cookie: ck, corpo: { nome, uf: 'SP', senha: SENHA, aceites: { termos: '2026-12-06', privacidade: '2026-12-05' }, maioridade: true } });
   if (fim.status !== 201) throw new Error(`concluir ${fim.status} ${fim.texto}`);
   return { email, senha: SENHA, id: fim.json.conta.id as string };
 }

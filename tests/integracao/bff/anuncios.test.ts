@@ -66,7 +66,7 @@ const semLinks = (s: string): string =>
   s.replace(/e=\d+&(amp;)?a=[\w-]+/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>');
 
 beforeAll(async () => {
-  a = await montarAmbiente();
+  a = await montarAmbiente({ publicacaoAutomatica: false });
   await a.config('foto_proc_conta', 5);   // vários envios seguidos nos testes; o limite de 1 por conta é provado no banco
   A = await a.criarBff({ armazenamento: contarLeituras });
   B = await a.criarBff();

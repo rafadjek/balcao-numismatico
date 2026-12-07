@@ -8,7 +8,7 @@ import { deflateSync } from 'node:zlib';
 /**
  * L8 (A48, A14, A42): o fluxo inteiro no Edge contra o servidor REAL (banco local, BFF em HTTP; só Auth, Storage e o
  * processador de fotos são simulados). Nada é simulado dentro da página.
- * Cadastro → anúncio → moderação → busca → contato → denúncia → exclusão, em 390 (canais externos fora do ar)
+ * Cadastro → anúncio (publicado na hora, 0420) → busca → contato → denúncia → moderação → exclusão, em 390 (canais externos fora do ar)
  * e em 1280 (canais externos ausentes). O título leva `<img onerror>` e precisa aparecer como texto em toda parte.
  */
 const CAPTURAS = process.env.CAPTURAS_L8_DIR ?? 'D:/Temp/balcao-l8/capturas';
@@ -127,10 +127,33 @@ async function cadastrar(pp: Pessoa, largura: number, capturar = false): Promise
 }
 
 const continuar = (p: Page) => p.getByRole('button', { name: 'Continuar' }).click();
-const etapa = (p: Page, n: number, nome: string) => expect(p.getByText(`Etapa ${n} de 4: ${nome}`)).toBeVisible();
-const marcarTudo = async (p: Page) => {
-  for (const t of ['Fotos da peça', 'Título e descrição', 'Não é item proibido', 'Réplica está', 'Sem telefone']) await p.getByLabel(new RegExp(`^${t}`)).check();
-};
+const etapa = (p: Page, n: number, nome: string) => expect(p.getByText(`Etapa ${n} de 3: ${nome}`)).toBeVisible();
+const prontas = (p: Page) => p.locator('.foto-n[data-estado="ok"]');
+const duasFotos = (cor: readonly number[], a = 900, b = 700) => [
+  { name: 'frente.png', mimeType: 'image/png', buffer: png(a, a, [cor[0]!, cor[1]!, cor[2]!]) },
+  { name: 'verso.png', mimeType: 'image/png', buffer: png(b, b, [cor[2]!, cor[1]!, cor[0]!]) }
+];
+/** Anunciar em 3 etapas pelo mouse: fotos e dados da peça, descrição e preço, publicar. */
+async function preencherAnuncio(p: Page, titulo: string, cor: readonly number[], d: { descricao: string; denominacao: string; preco: string }): Promise<void> {
+  await p.goto(`${web}/anunciar`);
+  await etapa(p, 1, 'Fotos');
+  await p.locator('input[data-slot="fotos"]').setInputFiles(duasFotos(cor));
+  await expect(prontas(p)).toHaveCount(2, { timeout: 20_000 });
+  await p.getByLabel('Tipo', { exact: true }).selectOption({ label: 'Moeda' });
+  await p.getByLabel('Título', { exact: true }).fill(titulo);
+  await p.getByLabel('País', { exact: true }).fill('Brasil');
+  await p.getByLabel('Denominação', { exact: true }).fill(d.denominacao);
+  await p.getByRole('button', { name: 'Editar material' }).click();
+  await p.getByLabel('Material', { exact: true }).fill('Prata');
+  await p.getByLabel('Material', { exact: true }).press('Enter');
+  await continuar(p);
+  await etapa(p, 2, 'Descrição e preço');
+  await p.getByRole('textbox', { name: 'Descrição' }).fill(d.descricao);
+  await p.getByLabel(/^Preço/).fill(d.preco);
+  await continuar(p);
+  await etapa(p, 3, 'Publicar');
+  await p.getByRole('checkbox', { name: /Conferi os dados e declaro/ }).check();
+}
 async function entrarComo(pp: Pessoa, papel: 'moderador' | 'admin'): Promise<void> {
   await controle('papel', { nome: pp.nome, papel });
 }
@@ -164,57 +187,19 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
     await dlgContato.getByRole('button', { name: 'Salvar contato' }).click();
     await expect(p.getByText(/Contato salvo/)).toBeVisible();
 
-    // 2. Anúncio com <img onerror> no título
-    await p.goto(`${web}/anunciar`);
-    await etapa(p, 1, 'Fotos');
-    await p.locator('input[data-slot="anverso-arquivo"]').setInputFiles({ name: 'frente.png', mimeType: 'image/png', buffer: png(900, 900, [...cor]) });
-    await p.locator('input[data-slot="reverso-arquivo"]').setInputFiles({ name: 'verso.png', mimeType: 'image/png', buffer: png(700, 700, [cor[2], cor[1], cor[0]]) });
-    await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 20_000 });
-    await continuar(p);
-    await etapa(p, 2, 'Peça');
-    await p.getByRole('radio', { name: 'Moeda', exact: true }).check();
-    await p.getByLabel('Título').fill(titulo);
-    await p.getByLabel('Descrição').fill(`Pátina natural e leves marcas de uso. ${XSS} Sem limpeza.`);
-    await p.getByLabel('País').fill('Brasil');
-    await p.getByLabel(/^Denominação/).fill('1000 Réis');
-    await p.getByLabel('Material').fill('Prata');
-    await p.getByRole('radio', { name: 'Não, é original' }).check();
-    await continuar(p);
-    await etapa(p, 3, 'Preço');
-    await p.getByRole('radio', { name: 'Informar o valor' }).check();
-    await p.getByLabel(/^Valor/).fill('125,00');
-    await continuar(p);
-    await etapa(p, 4, 'Revisar');
-    await p.getByRole('checkbox', { name: /Declaro/ }).check();
-    await conferir(vend, '03-anunciar-revisar', largura, axeAchados);
-    await p.getByRole('button', { name: 'Enviar para análise' }).click();
-    await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
-    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('pendente');
+    // 2. Anúncio com <img onerror> no título: publicado na hora (0420)
+    await preencherAnuncio(p, titulo, cor, { descricao: `Pátina natural e leves marcas de uso. ${XSS} Sem limpeza.`, denominacao: '1000 Réis', preco: '125,00' });
+    await expect(p.locator('.previa-anuncio')).toContainText(XSS);
+    await conferir(vend, '03-anunciar-publicar', largura, axeAchados);
+    await p.getByRole('button', { name: 'Publicar anúncio' }).click();
+    await expect(p.getByRole('heading', { name: 'Anúncio publicado' })).toBeVisible();
+    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
 
-    // 3. Moderação aprova (o título aparece como texto na fila e no caso)
+    // 3. Moderadora (decide a denúncia adiante) e admin
     const mod = await abrir(largura, `Moderadora ${largura}`, `198.51.101.${largura % 250}`);
     await cadastrar(mod, largura);
     await entrarComo(mod, 'moderador');
     await entrarComo(mod, 'admin');
-    p = mod.page;
-    await p.goto(`${web}/moderacao`);
-    const caso = p.getByRole('button', { name: new RegExp(`L${largura}`) });
-    await expect(caso).toBeVisible();
-    await expect(caso).toContainText(XSS);
-    await conferir(mod, '04-moderacao-fila', largura, axeAchados);
-    await caso.click();
-    await expect(p.getByRole('heading', { name: titulo }).first()).toBeVisible();
-    for (const r of ['País', 'Denominação', 'Material']) await expect(p.locator('.mod-detalhe dt', { hasText: r }).first()).toBeVisible();
-    // fotos reais (medidas do servidor): principal e miniaturas quadradas, nada esticado
-    for (const img of await p.locator('.mod-foto img, .mod-miniatura img').all()) {
-      const c = await img.boundingBox();
-      expect(c && Math.abs(c.width - c.height) <= 2, `foto ${JSON.stringify(c)}`).toBe(true);
-    }
-    await marcarTudo(p);
-    await conferir(mod, '05-moderacao-caso', largura, axeAchados);
-    await p.getByRole('button', { name: 'Aprovar' }).click();
-    await expect(p.getByText(/aprovado/).first()).toBeVisible();
-    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
 
     // 4. Compradora: busca, detalhe, contato e denúncia
     const comp = await abrir(largura, `Compradora ${largura}`, `198.51.102.${largura % 250}`);
@@ -304,27 +289,18 @@ async function entrarPelaTela(pp: Pessoa): Promise<void> {
   await botao(p, 'Entrar').click();
   await expect(p).toHaveURL(/\/conta$/);
 }
-/** Anúncio enviado pela tela, já na fila da moderação. */
+/** Anúncio enviado pela tela com a publicação automática desligada (freio da 0420): fica na fila da moderação. */
 async function anuncioPendente(vend: Pessoa, titulo: string, cor: [number, number, number]): Promise<void> {
   const p = vend.page;
-  await p.goto(`${web}/anunciar`);
-  await p.locator('input[data-slot="anverso-arquivo"]').setInputFiles({ name: 'frente.png', mimeType: 'image/png', buffer: png(800, 800, cor) });
-  await p.locator('input[data-slot="reverso-arquivo"]').setInputFiles({ name: 'verso.png', mimeType: 'image/png', buffer: png(640, 640, [cor[2], cor[0], cor[1]]) });
-  await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 20_000 });
-  await continuar(p);
-  await p.getByRole('radio', { name: 'Moeda', exact: true }).check();
-  await p.getByLabel('Título').fill(titulo);
-  await p.getByLabel('Descrição').fill('Peça com pátina escura e marcas de circulação leves.');
-  await p.getByLabel('País').fill('Brasil');
-  await p.getByLabel(/^Denominação/).fill('500 Réis');
-  await p.getByRole('radio', { name: 'Não, é original' }).check();
-  await continuar(p);
-  await p.getByRole('radio', { name: 'Informar o valor' }).check();
-  await p.getByLabel(/^Valor/).fill('80,00');
-  await continuar(p);
-  await p.getByRole('checkbox', { name: /Declaro/ }).check();
-  await p.getByRole('button', { name: 'Enviar para análise' }).click();
-  await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
+  await controle('publicacao', { ligada: '0' });
+  try {
+    await preencherAnuncio(p, titulo, cor, { descricao: 'Peça com pátina escura e marcas de circulação leves.', denominacao: '500 Réis', preco: '80,00' });
+    await p.getByRole('button', { name: 'Publicar anúncio' }).click();
+    await expect(p.getByRole('heading', { name: 'Anúncio enviado' })).toBeVisible();
+  } finally {
+    await controle('publicacao', { ligada: '1' });
+  }
+  expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('pendente');
 }
 /** O elemento está visível e não fica por baixo de uma barra fixa (o ponto central é dele). */
 async function naoEscondido(p: Page, l: ReturnType<Page['getByRole']>): Promise<void> {
@@ -534,19 +510,19 @@ async function tabRadio(t: Teclado, alvo: Locator): Promise<void> {
   await expect(alvo).toBeChecked();
 }
 const escutaSeletor = new WeakSet<Page>();
-/** Foto pelo botão "Da galeria" (Enter abre o seletor de arquivos do sistema). */
-async function tabFoto(t: Teclado, slot: string, arquivo: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+/** Fotos pelo botão "Adicionar fotos" (Enter abre o seletor de arquivos do sistema; várias de uma vez). */
+async function tabFotos(t: Teclado, arquivos: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
   // A interceptação do seletor liga de forma assíncrona quando alguém escuta o evento: ligada só junto com o Enter,
   // às vezes chega tarde e o navegador abre o seletor nativo (fechado sozinho sem janela). Liga antes do Tab.
   if (!escutaSeletor.has(t.p)) {
     escutaSeletor.add(t.p);
     t.p.on('filechooser', () => undefined);
   }
-  await tabAte(t, t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /Da galeria/ }));
+  await tabAte(t, t.p.getByRole('button', { name: /Adicionar fotos|Mais fotos/ }));
   const [seletor] = await Promise.all([t.p.waitForEvent('filechooser', { timeout: 15_000 }), t.p.keyboard.press('Enter')]);
-  await seletor.setFiles(arquivo);
-  // a foto entra no quadro antes do próximo passo, como a pessoa vê
-  await expect(t.p.locator(`.slot[data-slot="${slot}"]`).getByRole('button', { name: /^Remover/ })).toBeVisible();
+  await seletor.setFiles(arquivos);
+  // as fotos entram numeradas antes do próximo passo, como a pessoa vê
+  await expect(t.p.getByRole('button', { name: `Remover a foto ${arquivos.length}` })).toBeVisible();
 }
 async function focoNoDialogo(t: Teclado): Promise<void> {
   await expect(t.p.getByRole('dialog')).toBeVisible();
@@ -612,46 +588,37 @@ for (const largura of [1280, 390]) {
     const navAnunciar = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Sua conta', exact: true });
     await tabEnter(t, navAnunciar.getByRole('link', { name: 'Anunciar' }));
     await etapa(p, 1, 'Fotos');
-    await tabFoto(t, 'anverso', { name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) });
-    await tabFoto(t, 'reverso', { name: 'verso.png', mimeType: 'image/png', buffer: png(660, 660, [120, 160, 90]) });
-    await expect(p.locator('.slot__pronta')).toHaveCount(2, { timeout: 20_000 });
+    await tabFotos(t, [{ name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) }, { name: 'verso.png', mimeType: 'image/png', buffer: png(660, 660, [120, 160, 90]) }]);
+    await expect(prontas(p)).toHaveCount(2, { timeout: 20_000 });
+    await tabAte(t, p.getByLabel('Tipo', { exact: true }));
+    await p.keyboard.type('Moeda');
+    await expect(p.getByLabel('Tipo', { exact: true })).toHaveValue('moeda');
+    await tabDigitar(t, p.getByLabel('Título', { exact: true }), titulo);
+    await tabDigitar(t, p.getByLabel('País', { exact: true }), 'Brasil');
+    await tabDigitar(t, p.getByLabel('Denominação', { exact: true }), '2000 Réis');
+    // linha opcional: o lápis abre, Enter confirma e o foco volta ao lápis
+    await tabEnter(t, p.getByRole('button', { name: 'Editar material' }));
+    await expect(p.getByLabel('Material', { exact: true })).toBeFocused();
+    await p.keyboard.type('Prata');
+    await p.keyboard.press('Enter');
+    await expect(p.getByRole('button', { name: 'Editar material' })).toBeFocused();
     await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
-    await etapa(p, 2, 'Peça');
-    await tabRadio(t, p.getByRole('radio', { name: 'Moeda', exact: true }));
-    await tabDigitar(t, p.getByLabel('Título'), titulo);
-    await tabDigitar(t, p.getByLabel('Descrição'), 'Pátina natural, sem limpeza.');
-    await tabDigitar(t, p.getByLabel('País'), 'Brasil');
-    await tabDigitar(t, p.getByLabel(/^Denominação/), '2000 Réis');
-    await tabRadio(t, p.getByRole('radio', { name: 'Não, é original' }));
-    await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
-    await etapa(p, 3, 'Preço');
-    await tabRadio(t, p.getByRole('radio', { name: 'Informar o valor' }));
-    await tabAte(t, p.getByLabel(/^Valor/));
+    await etapa(p, 2, 'Descrição e preço');
+    await tabDigitar(t, p.getByRole('textbox', { name: 'Descrição' }), 'Pátina natural, sem limpeza.');
+    await tabAte(t, p.getByLabel(/^Preço/));
     await p.keyboard.type('210,00');
     await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
-    await etapa(p, 4, 'Revisar');
-    await tabEspaco(t, p.getByRole('checkbox', { name: /Declaro/ }));
-    await tabEnter(t, p.getByRole('button', { name: 'Enviar para análise' }));
-    await expect(p.getByRole('heading', { name: 'Enviado para análise' })).toBeVisible();
-    await focoNaoPerdido(t, 'enviar o anúncio');
-    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('pendente');
+    await etapa(p, 3, 'Publicar');
+    await tabEspaco(t, p.getByRole('checkbox', { name: /Conferi os dados e declaro/ }));
+    await tabEnter(t, p.getByRole('button', { name: 'Publicar anúncio' }));
+    await expect(p.getByRole('heading', { name: 'Anúncio publicado' })).toBeVisible();
+    await focoNaoPerdido(t, 'publicar o anúncio');
+    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
 
-    // 2. Moderadora aprova pelo teclado
+    // 2. Moderadora (decide a denúncia adiante)
     const mod = await abrir(largura, `Moderadora Teclado ${largura}`, `198.51.105.${largura % 250}`);
     await cadastrarTeclado(mod, achados);
     await entrarComo(mod, 'moderador');
-    t = teclado(mod, achados);
-    p = mod.page;
-    await p.reload(); // o papel novo aparece no menu
-    const navMod = largura < 768 ? p.getByRole('navigation', { name: 'Principal no celular' }) : p.getByRole('navigation', { name: 'Principal', exact: true });
-    await tabEnter(t, navMod.getByRole('link', { name: 'Moderação' }));
-    await tabEnter(t, p.getByRole('button', { name: new RegExp(`K${largura}`) }));
-    await expect(p.getByRole('heading', { name: titulo }).first()).toBeVisible();
-    for (const c of ['Fotos da peça', 'Título e descrição', 'Não é item proibido', 'Réplica está', 'Sem telefone']) await tabEspaco(t, p.getByLabel(new RegExp(`^${c}`)));
-    await tabEnter(t, p.getByRole('button', { name: 'Aprovar' }));
-    await expect(p.getByText(/aprovado/).first()).toBeVisible();
-    await focoNaoPerdido(t, 'aprovar o anúncio');
-    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('ativo');
 
     // 3. Compradora: busca, detalhe, fotos, contato e denúncia
     const comp = await abrir(largura, `Compradora Teclado ${largura}`, `198.51.106.${largura % 250}`);

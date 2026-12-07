@@ -91,6 +91,8 @@ beforeAll(async () => {
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
   expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242', '0250', '0300', '0400', '0410', '0420']);
+  // 0420: estes testes cobrem a fila de aprovação manual (publicacao_automatica = 0, o freio de emergência).
+  await adm.query(`UPDATE balcao.config SET valor = '0' WHERE chave = 'publicacao_automatica'`);
   const l = await abrirLogins(adm, banco, 'service_role', 40);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -354,6 +356,45 @@ describe('venda, pausas e visibilidade', () => {
     const proibidas = ['telefone', 'email', 'cifra', 'versao', 'sha256', 'phash', 'dono_id', 'contato', 'nonce', 'hmac', 'req_id'];
     const json = JSON.stringify([lista.corpo, (await publico(ids.ativo!)).corpo]).toLowerCase();
     for (const p of proibidas) expect(json, p).not.toContain(`"${p}"`);
+  });
+});
+
+describe('0420: publicação automática', () => {
+  it('ligada: envio publica na hora (evento do sistema); edição sensível republica; pausa de denúncia segura em pendente; desligada volta à fila', async () => {
+    await cfg('publicacao_automatica', 1);
+    try {
+      expect((await q<{ v: boolean }>(`SELECT interno.config_valida('publicacao_automatica', '2') AS v`))[0]!.v).toBe(false);
+      expect((await q<{ v: boolean }>(`SELECT interno.config_valida('publicacao_automatica', '0') AS v`))[0]!.v).toBe(true);
+      const dono = await mkConta();
+      const a = await rascunho(dono);
+      const env = await R('anuncio_acao', dono.hash, { id: a.id, acao: 'enviar', versao: a.versao });
+      expect([env.status, env.corpo.estado, env.corpo.publicado_automatico], JSON.stringify(env.corpo)).toEqual([200, 'ativo', true]);
+      expect(env.corpo.versao).toBe((await estadoDe(a.id)).versao);
+      expect((await publico(a.id)).status).toBe(200);
+      expect(await q(`SELECT de, para, ator_tipo, ator_id FROM balcao.anuncio_evento WHERE anuncio_id = $1 AND de IS NOT NULL ORDER BY id`, [a.id]))
+        .toEqual([{ de: 'rascunho', para: 'pendente', ator_tipo: 'dono', ator_id: dono.id }, { de: 'pendente', para: 'ativo', ator_tipo: 'sistema', ator_id: null }]);
+      // só o preço: continua ativo, sem passar por pendente
+      const pr = await R('anuncio_editar', dono.hash, { id: a.id, versao: (await estadoDe(a.id)).versao, preco_centavos: 21000 });
+      expect([pr.status, pr.corpo.estado]).toEqual([200, 'ativo']);
+      // edição sensível: volta ao ar na mesma chamada
+      const ed = await R('anuncio_editar', dono.hash, { id: a.id, versao: (await estadoDe(a.id)).versao, titulo: 'Titulo editado ficticio' });
+      expect([ed.status, ed.corpo.estado], JSON.stringify(ed.corpo)).toEqual([200, 'ativo']);
+      expect((await publico(a.id)).status).toBe(200);
+      // pausa de denúncia aberta: a edição sensível fica pendente para a moderação
+      await forcar(a.id, 'pausado'); await pausar(a.id, 'denuncia');
+      const ed2 = await R('anuncio_editar', dono.hash, { id: a.id, versao: (await estadoDe(a.id)).versao, titulo: 'Outro titulo editado' });
+      expect(ed2.status, JSON.stringify(ed2.corpo)).toBe(200);
+      expect(['pausado', 'pendente']).toContain(ed2.corpo.estado);
+      expect((await publico(a.id)).status).toBe(404);
+      // desligada: o envio fica pendente (freio de emergência)
+      await cfg('publicacao_automatica', 0);
+      const b = await rascunho(dono);
+      const env2 = await R('anuncio_acao', dono.hash, { id: b.id, acao: 'enviar', versao: b.versao });
+      expect([env2.status, env2.corpo.estado, env2.corpo.publicado_automatico]).toEqual([200, 'pendente', undefined]);
+      expect((await publico(b.id)).status).toBe(404);
+    } finally {
+      await cfg('publicacao_automatica', 0);
+    }
   });
 });
 

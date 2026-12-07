@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { TEXTOS } from '../../apps/bff/src/textos-legais.ts';
 import { varrerTextos } from '../../scripts/verificar-textos.ts';
 
-const MIGRACAO = fileURLToPath(new URL('../../infra/db/migrations/0220_textos_legais_v1.sql', import.meta.url));
+const MIGRACOES = ['0220_textos_legais_v1.sql', '0420_publicacao_automatica.sql'].map((m) => fileURLToPath(new URL(`../../infra/db/migrations/${m}`, import.meta.url)));
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
 describe('textos legais', () => {
-  it('cada versão registrada na 0220 tem o mesmo SHA-256 do conteúdo servido pelo BFF', () => {
-    const sql = fs.readFileSync(MIGRACAO, 'utf8');
+  it('cada versão registrada na 0220 e na 0420 tem o mesmo SHA-256 do conteúdo servido pelo BFF', () => {
+    const sql = MIGRACOES.map((m) => fs.readFileSync(m, 'utf8')).join('\n');
     const linhas = [...sql.matchAll(/\('(termos|privacidade)', '([^']+)', TIMESTAMPTZ '[^']+', '([0-9a-f]{64})'/g)];
-    expect(linhas.length).toBe(2);
+    expect(linhas.length).toBe(3);
     for (const [, tipo, versao, hash] of linhas) {
       const t = TEXTOS[tipo as string]?.[versao as string];
       expect(t, `${tipo} ${versao} sem conteúdo no BFF`).toBeDefined();
