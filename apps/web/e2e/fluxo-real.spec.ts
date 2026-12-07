@@ -643,10 +643,10 @@ for (const largura of [1280, 390]) {
     await expect(cartela).toHaveCount(1);
     await tabEnter(t, cartela.getByRole('link').first());
     await expect(p.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
-    // abas das fotos: seta troca para o verso
+    // miniaturas das fotos: seta troca para a segunda
     await tabAte(t, p.getByRole('tab', { selected: true }));
     await p.keyboard.press('ArrowRight');
-    await expect(p.getByRole('tab', { name: 'Reverso' })).toHaveAttribute('aria-selected', 'true');
+    await expect(p.getByRole('tab', { name: /^Foto 2 de/ })).toHaveAttribute('aria-selected', 'true');
     const verContato = p.getByRole('button', { name: 'Ver contato' });
     await tabEnter(t, verContato);
     await tabEnter(t, p.getByRole('button', { name: 'Mostrar o contato' }));

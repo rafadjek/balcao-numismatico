@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
-import type { TiposPeca } from '@balcao/shared/contratos';
+import type { GarimpoAnuncio, TiposPeca } from '@balcao/shared/contratos';
 import { formatarReais } from '@balcao/shared/formatos';
 import { Aviso, FaixaEstado } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
@@ -72,15 +72,42 @@ interface Referencia {
   minimo: number;
   menor_centavos?: number;
   maior_centavos?: number;
+  medio_centavos?: number;
   de?: string;
   ate?: string;
 }
+type Garimpo = z.infer<typeof GarimpoAnuncio>;
 const CONSERVACOES = new Set(['FDC', 'SOB', 'MBC', 'BC', 'R']);
 const mesAno = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric', timeZone: 'America/Sao_Paulo' });
 
+/** Ponto do preço na régua do termômetro, de 0 a 100. Fora da faixa fica encostado na ponta (com folga para o rótulo). */
+export function posicaoNaFaixa(valor: number, menor: number, maior: number): number {
+  if (maior <= menor) return 50;
+  return Math.min(100, Math.max(0, ((valor - menor) / (maior - menor)) * 100));
+}
+
+/** A régua do termômetro: faixa das vendas, a média e onde está o preço deste anúncio. Posições por variável CSS (CSP). */
+function Regua({ menor, medio, maior, preco }: { menor: number; medio: number; maior: number; preco: number | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--medio', `${posicaoNaFaixa(medio, menor, maior)}%`);
+    if (preco !== null) el.style.setProperty('--preco', `${posicaoNaFaixa(preco, menor, maior)}%`);
+  }, [menor, medio, maior, preco]);
+  const lado = preco === null ? '' : preco < menor ? ' termometro__preco--abaixo' : preco > maior ? ' termometro__preco--acima' : '';
+  return (
+    <div ref={ref} className="termometro__regua" aria-hidden="true">
+      <span className="termometro__faixa" />
+      <span className="termometro__medio" />
+      {preco !== null && <span className={`termometro__preco${lado}`} />}
+    </div>
+  );
+}
+
 /**
- * Referência de preços da casa (M4, A94): só peça avulsa, não réplica, com denominação, ano e conservação. Vem de negociações
- * confirmadas pelas duas partes. Abaixo de 5 amostras mostra só a contagem. Nunca "preço justo".
+ * Termômetro de preços (M4, A94; 0460): mínimo, médio e máximo das vendas confirmadas pelas duas partes. Só peça avulsa, não
+ * réplica, com denominação, ano e conservação. Abaixo de 5 vendas mostra só a contagem. Nunca "preço justo" nem avaliação.
  */
 export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
   const c = anuncio.campos_dominio as Record<string, unknown>;
@@ -90,14 +117,41 @@ export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
   if (!query || estado.fase !== 'ok') return null;
   const r = estado.dados;
   const peca = `${query.denominacao} ${query.ano}, ${ROTULO_CONSERVACAO[query.conservacao] ?? query.conservacao}`;
+  const completo = r.suficiente && r.menor_centavos !== undefined && r.maior_centavos !== undefined;
+  const medio = r.medio_centavos ?? (completo ? Math.round((r.menor_centavos! + r.maior_centavos!) / 2) : 0);
+  const preco = anuncio.preco_centavos ?? null;
   return (
-    <section className="detalhe__secao referencia" aria-labelledby="referencia-titulo">
-      <h2 id="referencia-titulo">Referência desta plataforma</h2>
-      {r.suficiente && r.menor_centavos !== undefined && r.maior_centavos !== undefined ? (
+    <section className="detalhe__secao referencia termometro" aria-labelledby="referencia-titulo">
+      <h2 id="referencia-titulo">
+        <Icone nome="termometro" tamanho={20} />
+        Termômetro de preços
+      </h2>
+      {completo ? (
         <>
-          <p className="referencia__faixa medida">
-            {formatarReais(r.menor_centavos)} a {formatarReais(r.maior_centavos)}
-          </p>
+          <dl className="termometro__valores">
+            <div>
+              <dt>Mínimo</dt>
+              <dd className="medida">{formatarReais(r.menor_centavos!)}</dd>
+            </div>
+            <div className="termometro__valor-medio">
+              <dt>Médio</dt>
+              <dd className="medida">{formatarReais(medio)}</dd>
+            </div>
+            <div>
+              <dt>Máximo</dt>
+              <dd className="medida">{formatarReais(r.maior_centavos!)}</dd>
+            </div>
+          </dl>
+          <Regua menor={r.menor_centavos!} medio={medio} maior={r.maior_centavos!} preco={preco} />
+          {preco !== null && (
+            <p className="termometro__este">
+              <span className="termometro__marca" aria-hidden="true" />
+              <span>
+                Este anúncio: <strong className="medida">{formatarReais(preco)}</strong>
+                {preco < r.menor_centavos! ? ', abaixo de todas as vendas' : preco > r.maior_centavos! ? ', acima de todas as vendas' : ''}
+              </span>
+            </p>
+          )}
           <p className="detalhe__nota">
             {r.n} vendas confirmadas de {peca}
             {r.de && r.ate ? `, de ${mesAno(r.de)} a ${mesAno(r.ate)}` : ''}. Referência desta plataforma, não é avaliação.
@@ -105,9 +159,36 @@ export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
         </>
       ) : (
         <p className="detalhe__nota">
-          Sem amostras suficientes ({r.n} de {r.minimo}) de {peca}. A referência aparece quando houver {r.minimo} vendas confirmadas pelas duas partes.
+          Sem amostras suficientes ({r.n} de {r.minimo}) de {peca}. O termômetro aparece quando houver {r.minimo} vendas confirmadas pelas duas partes.
         </p>
       )}
+    </section>
+  );
+}
+
+/** Radar de garimpo no anúncio: indício da IA e preço abaixo da média. Sempre "indício, confira". */
+function SinaisGarimpo({ g }: { g: Garimpo }) {
+  if (!g.indicio && !g.abaixo) return null;
+  return (
+    <section className="detalhe__secao garimpo-detalhe" aria-labelledby="garimpo-titulo">
+      <h2 id="garimpo-titulo">
+        <Icone nome="garimpo" tamanho={20} />
+        Radar de garimpo
+      </h2>
+      <ul className="garimpo-detalhe__lista">
+        {g.indicio && (
+          <li>
+            <strong>Indício da IA:</strong> {g.indicio.texto}
+            {g.indicio.caixa ? '. O ponto dourado na foto mostra onde.' : '.'}
+          </li>
+        )}
+        {g.abaixo && (
+          <li>
+            <strong>{g.abaixo.percentual}% abaixo</strong> da média de <span className="medida">{formatarReais(g.abaixo.medio_centavos)}</span> em {g.abaixo.n} vendas confirmadas aqui.
+          </li>
+        )}
+      </ul>
+      <p className="detalhe__nota">É um indício, confira. A IA pode errar: peça fotos de perto ao vendedor antes de negociar.</p>
     </section>
   );
 }
@@ -187,6 +268,7 @@ export default function Detalhe() {
   const visao = useVisao();
   const tipos = useCargaPublica('tipos', (api, sinal) => api.chamar<Tipos>('GET /tipos-peca', { sinal }));
   const [removido, setRemovido] = useState(false);
+  const garimpo = useCargaPublica<Garimpo>(`garimpo:${codigo}`, (api, sinal) => api.chamar<Garimpo>('GET /anuncios/:codigo/garimpo', { params: { codigo }, sinal }));
 
   useEffect(() => {
     if (estado.fase !== 'ok') return;
@@ -238,7 +320,7 @@ export default function Detalhe() {
         </div>
       )}
       <div className="detalhe__grade">
-        <Galeria fotos={a.fotos} />
+        <Galeria fotos={a.fotos} codigo={a.codigo} indicio={garimpo.estado.fase === 'ok' ? garimpo.estado.dados.indicio : null} />
         <div className="detalhe__info">
           <header className="detalhe__cabeca">
             <div className="detalhe__etiquetas">
@@ -264,6 +346,7 @@ export default function Detalhe() {
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>
           </p>
           <Medidas anuncio={a} tipos={tipos.estado.fase === 'ok' ? tipos.estado.dados : null} />
+          {garimpo.estado.fase === 'ok' && <SinaisGarimpo g={garimpo.estado.dados} />}
           <ReferenciaPreco anuncio={a} />
           {a.descricao && (
             <section className="detalhe__secao" aria-labelledby="descricao-titulo">

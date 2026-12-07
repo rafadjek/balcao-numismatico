@@ -18,6 +18,8 @@ interface Painel {
   versao: number;
   fila: { publicar: number; publicados: number; retirar: number; retirar_com_falha: number; descartados_7d: number; publicados_24h: number };
   consentimentos: number;
+  vitrine: { semana: string; estado: 'publicar' | 'publicado' | 'retirado' | 'falhou'; itens: number; publicado_em: string | null; erro_codigo: string | null } | null;
+  comentarios: { erro_codigo: string | null; ok_em: string | null; respondidos_7d: number } | null;
   verificacao?: { ok: boolean; codigo: string | null; pagina_nome: string | null };
 }
 
@@ -34,6 +36,15 @@ const ERROS: Record<string, string> = {
   FALHA: 'Uma publicação falhou. O robô tenta de novo sozinho.',
   CHECAGEM_FALHOU: 'A conferência da página falhou. O site tenta de novo em 15 minutos.'
 };
+
+function textoVitrine(v: Painel['vitrine']): string {
+  if (!v) return 'ainda não saiu (sai aos domingos, das 10h às 21h, com 3 peças ou mais)';
+  const semana = v.semana.split('-').reverse().join('/');
+  if (v.estado === 'publicado') return `semana de ${semana}: ${v.itens} peças${v.publicado_em ? `, publicada em ${dataHoraBr(v.publicado_em)}` : ''}`;
+  if (v.estado === 'publicar') return `semana de ${semana}: na fila`;
+  if (v.estado === 'retirado') return `semana de ${semana}: retirada`;
+  return `semana de ${semana}: falhou${v.erro_codigo ? ` (${v.erro_codigo})` : ''}`;
+}
 
 /** Página do Facebook (M4): estado, fila e verificação da página (senha confirmada). Ligar e desligar fica em Canais. */
 export function AdminFacebook() {
@@ -124,6 +135,17 @@ export function AdminFacebook() {
           <dt>Vendedores que autorizaram</dt>
           <dd>{p.consentimentos}</dd>
         </div>
+        <div>
+          <dt>Vitrine de domingo</dt>
+          <dd>{textoVitrine(p.vitrine)}</dd>
+        </div>
+        <div>
+          <dt>Respostas a comentários (7 dias)</dt>
+          <dd>
+            {p.comentarios ? p.comentarios.respondidos_7d : 0}
+            {p.comentarios?.erro_codigo && <strong className="adm-alerta"> ({p.comentarios.erro_codigo === 'SEM_PERMISSAO' ? 'o token não pode ler comentários: gere um token novo com as permissões de comentários e mensagens' : `último erro: ${p.comentarios.erro_codigo}`})</strong>}
+          </dd>
+        </div>
       </dl>
       <div className="acoes-linha">
         <Botao variante="secundario" carregando={enviando} textoCarregando="Verificando…" onClick={() => setPedido(true)} {...(p.configurado ? {} : { motivoDesabilitado: "Cadastre a página e o token no servidor primeiro." })}>
@@ -140,7 +162,7 @@ export function AdminFacebook() {
         </button>
       </div>
       <p className="adm-nota">
-        Só entram anúncios publicados de vendedores que autorizaram na Conta, no máximo 10 por hora. O post leva foto, título, preço, UF e link; nunca telefone ou e-mail.
+        Só entram anúncios publicados de vendedores que autorizaram na Conta, no máximo 10 por hora. O post leva todas as fotos, título, preço, UF e link; nunca telefone ou e-mail. Aos domingos sai a vitrine da semana (até 10 destaques). Quem comentar pedindo informação (“quero”, “valor?”, “ainda tem?”) recebe o link.
       </p>
       {pedido && (
         <ModalReautenticar

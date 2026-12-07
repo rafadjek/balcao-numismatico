@@ -30,15 +30,16 @@ export function pontoNoQuadro(largura: number, altura: number, caixa: [number, n
 function PinoIndicio({ foto, indicio }: { foto: Foto; indicio: IndicioFoto }) {
   const ref = useRef<HTMLDivElement>(null);
   const [aberto, setAberto] = useState(false);
+  // O balão fica na largura da foto (não sai pela borda no celular): embaixo, ou em cima se o pino estiver embaixo.
+  const acima = indicio.caixa ? pontoNoQuadro(foto.largura, foto.altura, indicio.caixa).y > 55 : false;
   useEffect(() => {
     if (!indicio.caixa || !ref.current) return;
     const p = pontoNoQuadro(foto.largura, foto.altura, indicio.caixa);
     ref.current.style.setProperty('--px', `${p.x}%`);
     ref.current.style.setProperty('--py', `${p.y}%`);
-    ref.current.classList.toggle('pino-indicio--esquerda', p.x > 60);
-    ref.current.classList.toggle('pino-indicio--acima', p.y > 70);
   }, [foto, indicio]);
   return (
+    <>
     <div ref={ref} className={`pino-indicio${indicio.caixa ? '' : ' pino-indicio--canto'}`}>
       <button
         type="button"
@@ -51,12 +52,13 @@ function PinoIndicio({ foto, indicio }: { foto: Foto; indicio: IndicioFoto }) {
       >
         <span className="pino-indicio__miolo" aria-hidden="true" />
       </button>
-      {aberto && (
-        <p className="pino-indicio__balao" role="status">
-          <strong>Indício da IA:</strong> {indicio.texto}. Confira com o vendedor: a IA pode errar.
-        </p>
-      )}
     </div>
+    {aberto && (
+      <p className={`pino-indicio__balao${acima ? ' pino-indicio__balao--acima' : ''}`} role="status">
+        <strong>Indício da IA:</strong> {indicio.texto}. Confira com o vendedor: a IA pode errar.
+      </p>
+    )}
+    </>
   );
 }
 

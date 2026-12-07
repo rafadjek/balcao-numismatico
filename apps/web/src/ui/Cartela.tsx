@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useFaltaNoAlbum } from '../negocio/album';
+import { useFaltaNoAlbum } from '../negocio/album-loja';
 import { Icone } from './Icone';
 import { Link } from './Link';
 import { EtiquetaPreco, EtiquetaReplica, EtiquetaTipo, EtiquetaUf, type TipoPeca } from './Etiqueta';

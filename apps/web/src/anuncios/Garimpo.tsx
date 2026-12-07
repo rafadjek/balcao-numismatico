@@ -44,9 +44,9 @@ export function SinalGarimpo({ g }: { g: Item['garimpo'] }) {
 export default function Garimpo() {
   const { estado, recarregar } = useCargaPublica<Lista>('garimpo', (api, sinal) => api.chamar<Lista>('GET /garimpo', { query: { limite: 60 }, sinal }));
   return (
-    <section className="garimpo" aria-labelledby="garimpo-titulo">
-      <header className="garimpo__topo">
-        <span className="garimpo__icone" aria-hidden="true">
+    <section className="pagina-conta garimpo" aria-labelledby="garimpo-titulo">
+      <header className="radar__topo">
+        <span className="radar__icone" aria-hidden="true">
           <Icone nome="garimpo" tamanho={34} />
         </span>
         <div>

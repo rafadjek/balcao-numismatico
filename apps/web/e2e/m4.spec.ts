@@ -47,7 +47,7 @@ const detalhe = (extra: Json = {}) => ({
 });
 const SAUDE = { canais: [{ nome: 'whatsapp', estado: 'desligado', versao: 1, ultima_checagem: null, erro_codigo: null }, { nome: 'ia', estado: 'desligado', versao: 1, ultima_checagem: null, erro_codigo: null }, { nome: 'facebook', estado: 'aguardando_credencial', versao: 1, ultima_checagem: null, erro_codigo: 'AGUARDANDO_CREDENCIAL' }, { nome: 'email', estado: 'ligado', versao: 1, ultima_checagem: null, erro_codigo: null }], uso: { banco_percentual: 12, arquivos_percentual: 8 }, ultimo_backup: { estado: 'ok', em: '2026-12-05T03:00:00Z' }, prazos: [{ nome: 'oauth_drive', alerta: 'ok', vence_em: '2027-03-01T00:00:00Z' }, { nome: 'disparo', alerta: 'ok', vence_em: '2027-04-01T00:00:00Z' }], operacao: { restaurado: false, cadastro_fechado: false }, ia: null };
 const PAINEL_WA = { conexao: 'desligado', atualizado_em: null, qr: null, qr_expira_em: null, chip_confirmado_em: null, ligado: false, estado: 'desligado', fila: { pendentes: 0, enviados_hora: 0, enviados_dia: 0, falhas_dia: 0, por_hora: 60, por_dia: 250 }, contatos: 0, vinculados: 0 };
-const PAINEL_FB = { configurado: true, pagina_url: 'https://www.facebook.com/1234567890', ligado: false, estado: 'desligado', erro_codigo: 'AGUARDANDO_CREDENCIAL', ultima_checagem: null, versao: 1, fila: { publicar: 0, publicados: 0, retirar: 0, retirar_com_falha: 0, descartados_7d: 0, publicados_24h: 0 }, consentimentos: 2 };
+const PAINEL_FB = { configurado: true, pagina_url: 'https://www.facebook.com/1234567890', ligado: false, estado: 'desligado', erro_codigo: 'AGUARDANDO_CREDENCIAL', ultima_checagem: null, versao: 1, fila: { publicar: 0, publicados: 0, retirar: 0, retirar_com_falha: 0, descartados_7d: 0, publicados_24h: 0 }, consentimentos: 2, vitrine: null, comentarios: null };
 const CONTA = { id: U(1), nome: 'Rafael Teste', uf: 'SP', email: 'r@exemplo.com', email_confirmado: true, estado: 'ativa', cidade: 'Campinas', criada_em: '2026-12-01T15:00:00Z', contato: { tipo: 'telefone', mascarado: '+55 ******* 1234' }, suspensao: null };
 
 type Resp = { status: number; body?: unknown } | ((u: URL, body: any) => { status: number; body?: unknown });
@@ -120,11 +120,15 @@ test('catálogo do dia: peças novas com link, imprimir e compartilhar; sem novi
 test('referência de preços no anúncio: faixa com n e período rotulada; abaixo de 5 só a contagem; réplica nem pergunta (A94)', async () => {
   const s = await abrir(1280, {
     'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1042': ok(detalhe()),
-    'GET /referencias-preco': ok({ suficiente: true, n: 7, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' })
+    'GET /referencias-preco': ok({ suficiente: true, n: 7, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, medio_centavos: 14000, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' })
   });
   await ir(s, '/anuncio/NUM-1042');
-  const ref = s.page.getByRole('region', { name: 'Referência desta plataforma' });
-  await expect(ref).toContainText('R$ 110,00 a R$ 190,00');
+  const ref = s.page.getByRole('region', { name: 'Termômetro de preços' });
+  await expect(ref).toContainText('MínimoR$ 110,00');
+  await expect(ref).toContainText('MédioR$ 140,00');
+  await expect(ref).toContainText('MáximoR$ 190,00');
+  await expect(ref).toContainText('Este anúncio: R$ 150,00');
+  await expect(ref).toContainText('Referência desta plataforma');
   await expect(ref).toContainText('7 vendas confirmadas');
   await expect(ref).toContainText('não é avaliação');
   await expect(ref).not.toContainText(/justo|mercado/i);

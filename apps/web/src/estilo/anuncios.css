@@ -464,33 +464,6 @@
   gap: var(--e-2);
   margin-top: var(--e-3);
 }
-.abas {
-  display: inline-flex;
-  border: 1px solid var(--borda-campo);
-  border-radius: var(--raio);
-  overflow: hidden;
-  background: var(--superficie);
-}
-.aba {
-  min-height: var(--alvo);
-  padding: 0 var(--e-4);
-  background: transparent;
-  color: var(--texto);
-  border: 0;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 120ms;
-}
-.aba + .aba {
-  border-left: 1px solid var(--borda-campo);
-}
-.aba[aria-selected="true"] {
-  background: var(--primaria);
-  color: var(--sobre-primaria);
-}
-.aba:focus-visible {
-  outline-offset: -3px;
-}
 .galeria__lupa {
   gap: var(--e-2);
 }

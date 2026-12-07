@@ -157,7 +157,8 @@ describe('exportação (A35)', () => {
     const lido = await R('exportacao_ler', A.hash, { token });
     expect(lido.status).toBe(200);
     const d = lido.corpo.dados;
-    expect(Object.keys(d).sort()).toEqual(['alertas', 'anuncios', 'avaliacoes', 'consentimentos', 'facebook', 'ia', 'interesses', 'perfil', 'whatsapp']);
+    expect(Object.keys(d).sort()).toEqual(['album', 'alertas', 'anuncios', 'avaliacoes', 'consentimentos', 'facebook', 'ia', 'interesses', 'perfil', 'whatsapp']);
+    expect(d.album).toEqual([]);   // 0460: Meu Álbum vazio (o caso com dados está no m5)
     expect(d.ia).toEqual({ usos: [], sugestoes: [] });   // 0242: sem uso da IA, blocos vazios (o caso com dados está na integração)
     expect(d.perfil.id).toBe(A.id);
     expect(d.anuncios.map((x: { id: string }) => x.id)).toContain(adA);

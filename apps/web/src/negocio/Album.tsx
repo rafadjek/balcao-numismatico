@@ -9,7 +9,7 @@ import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
 import { AvisoFalha, CartelaCarregando, ErroCarga, PedeEntrar, carregarApi, dataBr, traduzirErro, useCarga, useEnvio, type Falha } from '../conta/comum';
 import type { CartaoAnuncio, PaginaAnuncios } from '../anuncios/dados';
-import { guardarAlbum, type Album as DadosAlbum } from './album';
+import { guardarAlbum, type Album as DadosAlbum } from './album-loja';
 import { useVisao } from './util';
 
 /** Quantos itens do álbum entram na procura automática de "À venda agora" (uma busca por item). */

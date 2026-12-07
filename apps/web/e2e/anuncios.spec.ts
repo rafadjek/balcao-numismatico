@@ -418,14 +418,28 @@ test('Detalhe: foto primeiro, abas anverso/reverso por teclado, lupa por teclado
   expect(foto.width).toBeGreaterThanOrEqual(340);
   await expect(s.page.getByRole('img', { name: 'Anverso da moeda de 1000 réis, 1925' })).toBeVisible();
 
-  // Abas: setas trocam a foto sem arrastar.
-  const abaAnverso = s.page.getByRole('tab', { name: 'Anverso' });
-  await expect(abaAnverso).toHaveAttribute('aria-selected', 'true');
-  await abaAnverso.focus();
+  // Miniaturas: as setas do teclado trocam a foto sem arrastar; sem rótulo Anverso/Reverso embaixo da foto.
+  const primeira = s.page.getByRole('tab', { name: 'Foto 1 de 2' });
+  await expect(primeira).toHaveAttribute('aria-selected', 'true');
+  await expect(s.page.locator('.galeria').getByText('Anverso', { exact: true })).toHaveCount(0);
+  await primeira.focus();
   await s.page.keyboard.press('ArrowRight');
-  await expect(s.page.getByRole('tab', { name: 'Reverso' })).toHaveAttribute('aria-selected', 'true');
+  await expect(s.page.getByRole('tab', { name: 'Foto 2 de 2' })).toHaveAttribute('aria-selected', 'true');
   await expect(s.page.getByRole('img', { name: 'Reverso da moeda de 1000 réis, 1925' })).toBeVisible();
-  await s.page.getByRole('tab', { name: 'Anverso' }).click();
+  await expect(s.page.getByText('2 de 2', { exact: true })).toBeVisible();
+  // Setas sobre a foto: dão a volta.
+  await s.page.getByRole('button', { name: /^Próxima foto/ }).click();
+  await expect(s.page.getByRole('img', { name: 'Anverso da moeda de 1000 réis, 1925' })).toBeVisible();
+  await s.page.getByRole('button', { name: /^Foto anterior/ }).click();
+  await expect(s.page.getByRole('img', { name: 'Reverso da moeda de 1000 réis, 1925' })).toBeVisible();
+  // Deslizar o dedo para a esquerda passa para a próxima.
+  const q = (await s.page.locator('.quadro').boundingBox())!;
+  await s.page.mouse.move(q.x + q.width * 0.7, q.y + q.height * 0.3);
+  await s.page.mouse.down();
+  await s.page.mouse.move(q.x + q.width * 0.4, q.y + q.height * 0.32, { steps: 6 });
+  await s.page.mouse.up();
+  await expect(s.page.getByRole('tab', { name: 'Foto 1 de 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(s.page.getByRole('link', { name: 'Mesa de inspeção' })).toHaveAttribute('href', '/inspecao/NUM-1234');
 
   // Lupa por teclado.
   const botao = s.page.getByRole('button', { name: 'Ampliar a foto' });
@@ -451,9 +465,9 @@ test('Detalhe: foto primeiro, abas anverso/reverso por teclado, lupa por teclado
   await expect.poll(escala).toBeGreaterThan(2.4);
   await s.page.locator('.quadro').click();
   await expect.poll(escala).toBeLessThan(1.05);
-  // Trocar de aba desliga a lupa.
+  // Trocar de foto desliga a lupa.
   await s.page.getByRole('button', { name: 'Ampliar a foto' }).click();
-  await s.page.getByRole('tab', { name: 'Reverso' }).click();
+  await s.page.getByRole('tab', { name: 'Foto 2 de 2' }).click();
   await expect(s.page.getByRole('button', { name: 'Ampliar a foto' })).toBeVisible();
   await limpo(s.page);
   await s.page.context().close();
@@ -579,7 +593,7 @@ test('Contra o simulador, sem mock de dados: lista, detalhe e perfil do contrato
   await s.page.locator('.cartela__titulo').first().getByRole('link').click();
   await expect(s.page.getByRole('heading', { level: 1 })).toContainText('1000');
   await expect(s.page.getByText('Informado pelo vendedor.')).toBeVisible();
-  await expect(s.page.getByRole('tab', { name: 'Reverso' })).toBeVisible();
+  await expect(s.page.getByRole('tab', { name: 'Foto 2 de 2' })).toBeVisible();
   await s.page.getByRole('link', { name: 'Colecionador Sul' }).click();
   await expect(s.page.getByRole('heading', { level: 1, name: 'Colecionador Sul' })).toBeVisible();
   expect(s.chamadas.map((c) => c.chave)).toEqual(expect.arrayContaining(['GET /anuncios', 'GET /anuncios/:codigo', 'GET /perfis/:id']));

@@ -30,6 +30,9 @@ const MeusAnuncios = lazy(() => import('./anuncios/MeusAnuncios'));
 const Avisos = lazy(() => import('./usuario/Avisos'));
 const Alertas = lazy(() => import('./usuario/Alertas'));
 const Catalogo = lazy(() => import('./anuncios/Catalogo'));
+const Garimpo = lazy(() => import('./anuncios/Garimpo'));
+const Inspecao = lazy(() => import('./anuncios/Inspecao'));
+const Album = lazy(() => import('./negocio/Album'));
 const Decisoes = lazy(() => import('./usuario/Decisoes'));
 const Favoritos = lazy(() => import('./negocio/Favoritos'));
 const Negociacoes = lazy(() => import('./negocio/Negociacoes'));
@@ -132,10 +135,11 @@ export function App() {
       </Suspense>
     );
   }
-  else if (caminho === '/catalogo') {
+  else if (caminho === '/catalogo' || caminho === '/garimpo' || caminho === '/album' || parametros('/inspecao/:codigo', caminho)) {
+    const Tela = caminho === '/catalogo' ? Catalogo : caminho === '/garimpo' ? Garimpo : caminho === '/album' ? Album : Inspecao;
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
-        <Catalogo />
+        <Tela />
       </Suspense>
     );
   }

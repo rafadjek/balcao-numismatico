@@ -52,7 +52,7 @@ const AdminFacebook = z.strictObject({
   ultima_checagem: Instante.nullable(), versao: z.number().int().min(1),
   fila: z.strictObject({ publicar: z.number().int().min(0), publicados: z.number().int().min(0), retirar: z.number().int().min(0), retirar_com_falha: z.number().int().min(0), descartados_7d: z.number().int().min(0), publicados_24h: z.number().int().min(0) }),
   consentimentos: z.number().int().min(0),
-  vitrine: z.strictObject({ semana: z.string().regex(/^d{4}-d{2}-d{2}$/), estado: z.enum(['publicar', 'publicado', 'retirado', 'falhou']), itens: z.number().int().min(0), publicado_em: Instante.nullable(), erro_codigo: z.string().max(40).nullable() }).nullable(),
+  vitrine: z.strictObject({ semana: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), estado: z.enum(['publicar', 'publicado', 'retirado', 'falhou']), itens: z.number().int().min(0), publicado_em: Instante.nullable(), erro_codigo: z.string().max(40).nullable() }).nullable(),
   comentarios: z.strictObject({ erro_codigo: z.string().max(40).nullable(), ok_em: Instante.nullable(), respondidos_7d: z.number().int().min(0) }).nullable(),
   verificacao: z.strictObject({ ok: z.boolean(), codigo: z.string().max(40).nullable(), pagina_nome: z.string().max(120).nullable() }).optional()
 });
@@ -141,7 +141,7 @@ export const ROTAS_M2_M4: Rota[] = [
     marco: 'M4', m: 'GET', p: '/garimpo', papel: 'V', publica: true, query: z.strictObject({ limite: z.coerce.number().int().min(1).max(60).optional() }),
     saidas: { 200: z.strictObject({ itens: z.array(CartaoGarimpo).max(60) }) }, nota: 'Indício de variante da IA ou preço 20% abaixo da média (mínimo 5 vendas). Sempre "indício, confira".'
   }),
-  rota({ marco: 'M4', m: 'GET', p: '/anuncios/:codigo/garimpo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-d{4,9}$/) }), saidas: { 200: GarimpoAnuncio } }),
+  rota({ marco: 'M4', m: 'GET', p: '/anuncios/:codigo/garimpo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-\d{4,9}$/) }), saidas: { 200: GarimpoAnuncio } }),
   rota({ marco: 'M4', m: 'GET', p: '/album', papel: 'U', saidas: { 200: ListaAlbum } }),
   rota({ marco: 'M4', m: 'POST', p: '/album', papel: 'U', corpo: z.strictObject({ texto: z.string().trim().min(2).max(80) }), saidas: { 201: ListaAlbum }, erros: ['LIMITE_ATINGIDO'] }),
   rota({ marco: 'M4', m: 'DELETE', p: '/album/:id', papel: 'U', params: IdParam, saidas: { 200: ListaAlbum }, erros: ['NAO_ENCONTRADO'] })

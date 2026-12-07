@@ -11,7 +11,7 @@ import { ORIGEM, criarConta, entrar, http, montarAmbiente, novoIp, sha, type Amb
 let a: Ambiente; let F: Bff; let semFb: Bff;
 const PAGINA = '1234567890';
 const TOKEN = 'EAAB'.padEnd(80, 'x');
-const fake = { modo: 'ok' as 'ok' | 'rede' | 'vencido' | 'outra', posts: new Map<string, string>(), retirados: [] as string[], n: 0 };
+const fake = { modo: 'ok' as 'ok' | 'rede' | 'vencido' | 'outra', posts: new Map<string, string>(), retirados: [] as string[], fotos: [] as number[], n: 0 };
 const fabrica = (): FacebookPort => ({
   async quemSou() {
     if (fake.modo === 'vencido') return { tipo: 'falha', codigo: 'TOKEN_EXPIRADO', degradar: true };
@@ -23,6 +23,17 @@ const fabrica = (): FacebookPort => ({
     fake.posts.set(id, texto);
     return { tipo: 'ok', postId: id };
   },
+  // Post com fotos (0460): mesmo comportamento; guarda quantas fotos foram.
+  async publicarFotos(texto, urls) {
+    if (fake.modo === 'rede') return { tipo: 'incerto' };
+    const id = `${PAGINA}_${++fake.n}`;
+    fake.posts.set(id, texto);
+    fake.fotos.push(urls.length);
+    return { tipo: 'ok', postId: id };
+  },
+  async comentarios() { return { tipo: 'ok', itens: [] }; },
+  async responderPrivado() { return { tipo: 'ok' }; },
+  async responderComentario() { return { tipo: 'ok' }; },
   async retirar(id) { fake.retirados.push(id); return fake.posts.delete(id) ? { tipo: 'ok' } : { tipo: 'nao_existe' }; },
   async procurar(codigo) {
     for (const [id, t] of fake.posts) if (t.includes(`Código ${codigo}\n`)) return { tipo: 'achado', postId: id };
