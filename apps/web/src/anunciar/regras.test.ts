@@ -63,10 +63,14 @@ describe('peça', () => {
     expect(Object.keys(validarPeca({ ...FORM_VAZIO }))).toEqual(['titulo']);
     expect(validarPeca({ ...BOM, tipo: '', campos: {}, replica: '' })).toEqual({});
   });
-  it('lote exige quantidade de 2 a 9999', () => {
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' }).quantidade).toBeTruthy();
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '10000' }).quantidade).toBeTruthy();
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }).quantidade).toBeUndefined();
+  it('lote antigo: quantidade válida segue; inválida vira peça avulsa e não trava a etapa', () => {
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' })).toEqual({});
+    const ok = montarCorpo({ ...BOM, categoria: 'lote', quantidade: '12' }, MOEDA, 1);
+    expect([ok.categoria, ok.quantidade]).toEqual(['lote', 12]);
+    for (const quantidade of ['1', '10000', 'abc']) {
+      const c = montarCorpo({ ...BOM, categoria: 'lote', quantidade }, MOEDA, 1);
+      expect([c.categoria, c.quantidade]).toEqual(['peca_avulsa', 1]);
+    }
   });
   it('barra telefone e link no texto (o filtro vem do pacote compartilhado)', () => {
     expect(validarDescricao({ ...BOM, descricao: ['Me chame no (11)', ' 9123', '4-5678 para combinar'].join('') }).descricao).toBeTruthy();

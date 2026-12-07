@@ -139,10 +139,6 @@ export function validarPeca(f: Formulario): Erros {
     const r = validarTextoPublico(titulo);
     if (!r.ok) e.titulo = r.mensagem;
   }
-  if (ehLote(f.categoria)) {
-    const q = quantidadeNum(f);
-    if (!Number.isInteger(q) || q < 2 || q > 9999) e.quantidade = 'Informe quantas peças tem o lote, de 2 a 9.999.';
-  }
   return e;
 }
 
@@ -223,13 +219,16 @@ export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, v
   const ordenadas = f.fotos.filter((x): x is FotoForm & { id: string } => Boolean(x.id) && x.estado === 'ok');
   const titulo = f.titulo.trim();
   const preco = precoCentavos(f);
+  // A tela não mostra mais lote: um rascunho antigo de lote com quantidade inválida vai como peça avulsa.
+  const q = quantidadeNum(f);
+  const lote = ehLote(f.categoria) && Number.isInteger(q) && q >= 2 && q <= 9999;
   return {
     tipo: tipoFinal(f),
-    categoria: f.categoria,
+    categoria: lote ? f.categoria : 'peca_avulsa',
     titulo,
     descricao: f.descricao.trim(),
     preco_centavos: preco === 'invalido' ? null : preco,
-    quantidade: quantidadeNum(f) || 1,
+    quantidade: lote ? q : 1,
     replica: f.replica === 'sim',
     campos_dominio: campos,
     fotos: ordenadas.slice(0, FOTOS_MAX).map((x, i) => ({

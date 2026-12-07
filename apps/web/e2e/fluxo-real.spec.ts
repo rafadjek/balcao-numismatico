@@ -142,7 +142,7 @@ async function preencherAnuncio(p: Page, titulo: string, cor: readonly number[],
   // 07/12/2026: a tela pede só o título (tipo, país e denominação não aparecem mais; o tipo sai do título).
   await expect(p.getByLabel('Tipo', { exact: true })).toHaveCount(0);
   await expect(p.getByLabel('País', { exact: true })).toHaveCount(0);
-  await p.getByLabel('Título', { exact: true }).fill(`${titulo} ${d.denominacao}`);
+  await p.getByLabel('Título', { exact: true }).fill(titulo);
   await continuar(p);
   await etapa(p, 2, 'Descrição e preço');
   await p.getByRole('textbox', { name: 'Descrição' }).fill(d.descricao);
@@ -587,7 +587,7 @@ for (const largura of [1280, 390]) {
     await etapa(p, 1, 'Fotos');
     await tabFotos(t, [{ name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) }, { name: 'verso.png', mimeType: 'image/png', buffer: png(660, 660, [120, 160, 90]) }]);
     await expect(prontas(p)).toHaveCount(2, { timeout: 20_000 });
-    await tabDigitar(t, p.getByLabel('Título', { exact: true }), `${titulo} 2000 Réis`);
+    await tabDigitar(t, p.getByLabel('Título', { exact: true }), titulo);
     await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
     await etapa(p, 2, 'Descrição e preço');
     await tabDigitar(t, p.getByRole('textbox', { name: 'Descrição' }), 'Pátina natural, sem limpeza.');
