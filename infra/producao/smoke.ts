@@ -3,7 +3,7 @@
  *
  *   node infra/producao/smoke.ts <pasta-com-2-fotos-jpeg>
  *
- * Fluxo: saúde do admin (tick do agendador), vendedor cria anúncio com 2 fotos reais (processador real), envia, admin aprova,
+ * Fluxo: saúde do admin (tick do agendador), vendedor cria anúncio com 2 fotos reais (processador real), envia (publica na hora; com o freio, admin aprova),
  * busca e detalhe públicos, página HTML do anúncio, foto pública, 404 real; no fim o vendedor RETIRA o anúncio (produção limpa).
  * Segredos em D:\Backups\balcao\producao (fora do Git). Nada sensível é impresso.
  */
@@ -74,10 +74,14 @@ async function vendedor(): Promise<Pessoa> {
 }
 
 try {
-  const adm = await entrar(adminCred.email, adminCred.senha);
-  conferir('login do admin', !!adm.id);
-  const saude = exigir(await http('GET', '/api/admin/saude', { p: adm }), 200, 'saúde');
-  console.log(`  saúde: ${JSON.stringify(saude.j).slice(0, 600)}`);
+  // O admin pode ter trocado a senha pelo site: sem login dele, a fumaça segue só com o vendedor (publicação automática, 0420).
+  const loginAdm = await http('POST', '/api/auth/login', { corpo: { email: adminCred.email, senha: adminCred.senha } });
+  const adm = loginAdm.status === 200 ? await entrar(adminCred.email, adminCred.senha) : null;
+  console.log(adm ? '  admin: login ok' : `  admin: sem login (HTTP ${loginAdm.status}); senha em admin.json desatualizada? Saúde e aprovação manual puladas.`);
+  if (adm) {
+    const saude = exigir(await http('GET', '/api/admin/saude', { p: adm }), 200, 'saúde');
+    console.log(`  saúde: ${JSON.stringify(saude.j).slice(0, 600)}`);
+  }
 
   const dono = await vendedor();
   conferir('login do vendedor', !!dono.id);
@@ -97,12 +101,18 @@ try {
   const e = exigir(await http('PUT', `/api/meus-anuncios/${c.j.id}`, { p: dono, corpo: { ...DADOS, versao: c.j.versao, declaracao_itens_proibidos: true,
     fotos: [{ id: ids[0], papel: 'anverso', ordem: 0, alt: 'anverso' }, { id: ids[1], papel: 'reverso', ordem: 1, alt: 'reverso' }] } }), 200, 'editar');
   const env = exigir(await http('POST', `/api/meus-anuncios/${c.j.id}/acoes`, { p: dono, corpo: { acao: 'enviar', versao: e.j.versao } }), 200, 'enviar');
-  conferir('anúncio enviado para moderação', true);
-  const fila = exigir(await http('GET', '/api/moderacao/anuncios', { p: adm }), 200, 'fila');
-  conferir('fila da moderação mostra o anúncio', JSON.stringify(fila.j).includes(c.j.id as string));
-  const CHK = { fotos: true, texto: true, itens_proibidos: true, replica: true, sem_contato: true };
-  const ap = exigir(await http('POST', `/api/moderacao/anuncios/${c.j.id}/decisao`, { p: adm, corpo: { acao: 'aprovar', versao: env.j.versao, checklist: CHK } }), 200, 'aprovar');
-  conferir('admin aprovou', true);
+  let ap = env;
+  if (env.j.estado === 'ativo') {
+    conferir('anúncio publicado na hora (0420)', true);
+  } else {
+    conferir('anúncio enviado para moderação (freio da 0420 ligado)', env.j.estado === 'pendente', String(env.j.estado));
+    if (!adm) throw new Error('anúncio ficou pendente e não há login do admin para aprovar');
+    const fila = exigir(await http('GET', '/api/moderacao/anuncios', { p: adm }), 200, 'fila');
+    conferir('fila da moderação mostra o anúncio', JSON.stringify(fila.j).includes(c.j.id as string));
+    const CHK = { fotos: true, texto: true, itens_proibidos: true, replica: true, sem_contato: true };
+    ap = exigir(await http('POST', `/api/moderacao/anuncios/${c.j.id}/decisao`, { p: adm, corpo: { acao: 'aprovar', versao: env.j.versao, checklist: CHK } }), 200, 'aprovar');
+    conferir('admin aprovou', true);
+  }
   const codigo = String(c.j.codigo).replace('#', '');
   await pausa(1500);
   const lista = exigir(await http('GET', '/api/anuncios?q=teste'), 200, 'busca');
@@ -116,7 +126,7 @@ try {
   conferir('página HTML do anúncio com metadados', html.status === 200 && /property="og:title"/.test(html.texto), `HTTP ${html.status}`);
   conferir('404 real para anúncio inexistente', (await http('GET', '/anuncio/NUM-99999999')).status === 404);
   // limpeza: retira o anúncio
-  const versao = (ap.j.versao as number | undefined) ?? (env.j.versao as number) + 1;
+  const versao = ap === env ? (env.j.versao as number) : ((ap.j.versao as number | undefined) ?? (env.j.versao as number) + 1);
   const ret = await http('POST', `/api/meus-anuncios/${c.j.id}/acoes`, { p: dono, corpo: { acao: 'remover', versao } });
   conferir('anúncio de teste retirado', ret.status === 200, `HTTP ${ret.status}`);
   await pausa(1500);
