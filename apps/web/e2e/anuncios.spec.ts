@@ -511,6 +511,25 @@ test('Detalhe: dados reais, aviso fixo, Ver contato leva a Entrar, nada de telef
   await t.page.context().close();
 });
 
+test('Detalhe: ficha do Numista (0480) completa o que o vendedor deixou em branco, marcada e sem link', async () => {
+  const corpo = DETALHE({ campos_dominio: { pais: 'Brasil', denominacao: '1 real', ano: 1998, material: 'Bimetálica', peso_g: 7.84, diametro_mm: 27 }, ficha_numista: ['diametro_mm', 'material', 'peso_g'] });
+  for (const [largura, altura, esquema] of [[390, 844, 'light'], [1280, 900, 'dark']] as const) {
+    const s = await abrir(largura, altura, esquema, { custom: { 'GET /sessao': VISITANTE, 'GET /anuncios/:codigo': { status: 200, body: corpo }, 'GET /perfis/:id': { status: 200, body: PERFIL() } } });
+    await ir(s, '/anuncio/NUM-1234');
+    await expect(s.page.getByText('os dados marcados com "Numista" vêm do catálogo Numista')).toBeVisible();
+    const linhas = await s.page.locator('.medidas tr').evaluateAll((l) => l.map((r) => r.textContent));
+    expect(linhas).toContain('MaterialBimetálicaNumista');
+    expect(linhas).toContain('Peso7,84 gNumista');
+    expect(linhas).toContain('Diâmetro27 mmNumista');
+    expect(linhas).toContain('PaísBrasil');
+    await expect(s.page.locator('a[href*="numista"]')).toHaveCount(0);
+    await semProibidos(s);
+    await s.page.locator('.medidas').scrollIntoViewIfNeeded();
+    await s.page.screenshot({ path: `${CAPTURAS}/detalhe-numista-${esquema}-${largura}.png` });
+    await s.page.context().close();
+  }
+});
+
 test('Detalhe: conta logada vê "Ver contato" e "Tenho interesse"; Vendida mostra a faixa e esconde as ações', async () => {
   let s = await abrir(390, 844, 'light', { custom: { 'GET /anuncios/:codigo': { status: 200, body: DETALHE() } } });
   await ir(s, '/anuncio/NUM-1234');

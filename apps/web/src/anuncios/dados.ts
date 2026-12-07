@@ -52,6 +52,10 @@ export const ROTULO_CAMPO: Record<string, string> = {
   peso: 'Peso',
   diametro: 'Diâmetro',
   espessura: 'Espessura',
+  // nomes que o banco devolve (item.peso_g etc.): sem o catálogo de tipos, o rótulo não pode sair "Peso g"
+  peso_g: 'Peso',
+  diametro_mm: 'Diâmetro',
+  espessura_mm: 'Espessura',
   largura: 'Largura',
   altura: 'Altura',
 };

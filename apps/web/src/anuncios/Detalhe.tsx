@@ -21,7 +21,7 @@ import { ehNaoEncontrado, ROTULO_CAMPO, ROTULO_CONSERVACAO, useCargaPublica, typ
 
 type Tipos = z.infer<typeof TiposPeca>;
 
-const UNIDADE_CAMPO: Record<string, string> = { peso: 'g', diametro: 'mm', espessura: 'mm', largura: 'mm', altura: 'mm' };
+const UNIDADE_CAMPO: Record<string, string> = { peso: 'g', diametro: 'mm', espessura: 'mm', largura: 'mm', altura: 'mm', peso_g: 'g', diametro_mm: 'mm', espessura_mm: 'mm' };
 const SEM_MILHAR = new Set(['ano']);
 
 function humanizar(chave: string): string {

@@ -264,11 +264,13 @@ const etapas: Record<string, () => Promise<void>> = {
       env.FACEBOOK_PAGINA_ID = id;
       env.FACEBOOK_TOKEN = tk;
     }
-    // 0480: chave da API do Numista (plano grátis, a mesma da ferramenta da loja) em numista.txt. Sem o arquivo, sem ficha técnica automática.
-    if (existe('numista.txt')) {
-      const k = fs.readFileSync(path.join(DIR, 'numista.txt'), 'utf8').trim();
-      if (!/^[A-Za-z0-9]{20,100}$/.test(k)) throw new Error('numista.txt fora do formato (cole só a chave)');
-      env.NUMISTA_API_KEY = k;
+    // 0480: chave da API do Numista (plano grátis, a mesma da ferramenta da loja) em numista.txt ou, sem o arquivo, na variável
+    // NUMISTA_API_KEY desta máquina (a da ferramenta). Sem nenhuma das duas, sem ficha técnica automática.
+    {
+      const k = (existe('numista.txt') ? fs.readFileSync(path.join(DIR, 'numista.txt'), 'utf8') : process.env.NUMISTA_API_KEY ?? '').trim();
+      if (k && !/^[A-Za-z0-9]{20,100}$/.test(k)) throw new Error('chave do Numista fora do formato (numista.txt ou NUMISTA_API_KEY: só a chave)');
+      if (k) env.NUMISTA_API_KEY = k;
+      else console.log('site: sem chave do Numista; a ficha técnica automática fica desligada');
     }
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
