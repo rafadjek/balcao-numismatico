@@ -97,6 +97,93 @@ export async function webpParaJpeg(buf) {
   return sharp(buf, { limitInputPixels: 4096 * 4096, failOn: 'error' }).rotate().flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
 }
 
+/** A mensagem traz uma imagem (aceita ou não): conta para o lote de fotos. */
+export function ehImagem(m) {
+  const x = m?.message ?? {};
+  const msg = x.ephemeralMessage?.message ?? x.viewOnceMessage?.message ?? x.viewOnceMessageV2?.message ?? x;
+  return Boolean(msg.imageMessage);
+}
+
+/** Nada para o site: voto de enquete (chega cifrado e é lido à parte), reação, aviso do sistema, mensagem apagada. */
+export const ehVazia = (m) => textoDe(m) === '' && midiaDe(m) === null;
+
+/**
+ * Enquetes enviadas (as opções para tocar). O WhatsApp manda o voto cifrado com o segredo da enquete: o Baileys precisa da mensagem
+ * original (getMessage) para abri-lo. Só a ÚLTIMA enquete de cada número vale, e uma vez só (voto trocado depois é ignorado: a
+ * conversa já andou). Guarda até 500 enquetes por 24 h; `json`/`carregar` levam a lista para o disco (sobrevive a reinício).
+ * O número fica só aqui, na memória e no arquivo da pasta protegida do robô (a mesma da sessão do WhatsApp).
+ */
+export class Enquetes {
+  constructor(agora = () => Date.now()) {
+    this.agora = agora;
+    this.itens = new Map(); // id -> { msg, para, opcoes, em }
+  }
+  guardar(id, msg, para, opcoes) {
+    for (const [k, v] of this.itens) if (v.para === para) this.itens.delete(k); // a nova substitui a anterior do mesmo número
+    this.itens.set(id, { msg, para, opcoes, em: this.agora() });
+    this.limpar();
+  }
+  limpar() {
+    const limite = this.agora() - 24 * 3600_000;
+    for (const [k, v] of this.itens) if (v.em < limite) this.itens.delete(k);
+    while (this.itens.size > 500) this.itens.delete(this.itens.keys().next().value);
+  }
+  mensagem(id) {
+    return this.itens.get(id)?.msg;
+  }
+  /** Voto numa enquete: devolve { para, opcao } e a apaga; voto vazio (desmarcou), em enquete velha ou que não é nossa: null. */
+  votar(id, selecionadas) {
+    const e = this.itens.get(id);
+    if (!e || !Array.isArray(selecionadas) || selecionadas.length !== 1) return null;
+    const alvo = Buffer.from(selecionadas[0]);
+    const opcao = e.opcoes.find((o) => createHash('sha256').update(Buffer.from(o, 'utf8')).digest().equals(alvo));
+    if (!opcao) return null;
+    this.itens.delete(id);
+    return { para: e.para, opcao };
+  }
+  json(replacer) {
+    return JSON.stringify([...this.itens.entries()], replacer);
+  }
+  carregar(texto, reviver) {
+    try {
+      const lista = JSON.parse(texto, reviver);
+      if (Array.isArray(lista)) for (const [k, v] of lista) if (typeof k === 'string' && v?.msg && /^\d{10,15}$/.test(v.para) && Array.isArray(v.opcoes)) this.itens.set(k, v);
+      this.limpar();
+    } catch {
+      /* arquivo estragado: começa vazio */
+    }
+  }
+}
+
+/**
+ * Lote de fotos (a pessoa manda várias de uma vez): conta as que chegaram e ainda estão sendo tratadas, por conversa; quando a
+ * última termina e nada novo chega por `esperaMs`, chama `fim` (uma vez por lote). Assim o site responde um resumo só.
+ */
+export class Lotes {
+  constructor(esperaMs = 3500) {
+    this.esperaMs = esperaMs;
+    this.abertos = new Map(); // chave -> { n, timer }
+  }
+  chegou(chave) {
+    const l = this.abertos.get(chave) ?? { n: 0, timer: null };
+    clearTimeout(l.timer);
+    l.n += 1;
+    l.timer = null;
+    this.abertos.set(chave, l);
+  }
+  terminou(chave, fim) {
+    const l = this.abertos.get(chave);
+    if (!l) return;
+    l.n = Math.max(0, l.n - 1);
+    if (l.n > 0) return;
+    clearTimeout(l.timer);
+    l.timer = setTimeout(() => {
+      this.abertos.delete(chave);
+      fim();
+    }, this.esperaMs);
+  }
+}
+
 /** Fila de uma pista só: cada mensagem é tratada depois da anterior (fotos em sequência não disputam o mesmo anúncio). */
 export function filaUnica(aoFalhar = () => {}) {
   let cauda = Promise.resolve();

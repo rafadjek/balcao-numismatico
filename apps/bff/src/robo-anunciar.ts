@@ -1,14 +1,17 @@
 /**
- * "Anunciar pelo WhatsApp" (opção 6 do robô): a conversa, sem banco e sem rede.
- * Fotos (2 a 8, a 1ª é a capa) → PRONTO → IA pela 1ª foto (se a conta aceitou e a IA respondeu) ou tipo, título e campos obrigatórios
- * um por um → preço → descrição (ou PULAR) → resumo → PUBLICAR. CANCELAR (ou MENU) em qualquer ponto apaga as fotos.
- * O que precisa de banco (foto, IA, publicar, cancelar) volta como "ação" para a rota (rotas-m3.ts) executar.
+ * "Anunciar pelo WhatsApp" (opção do menu): a conversa, sem banco e sem rede.
+ * Fotos (2 a 8, todas de uma vez; a 1ª é a capa) → Continuar → IA pela 1ª foto (se a conta aceitou e a IA respondeu) → título →
+ * preço → descrição → resumo → Publicar. Cada etapa tem Voltar e Cancelar; as escolhas chegam como opções de enquete (comOpcoes).
+ * Tipo, país, denominação e os outros dados da peça não são perguntados (decisão do Rafael, 07/12/2026): a IA os preenche quando
+ * reconhece a peça; sem ela, o tipo sai do título (tipoPeloTitulo). Cancelar (ou MENU) apaga as fotos.
+ * O que precisa de banco (foto, IA, publicar, cancelar, refazer fotos) volta como "ação" para a rota (rotas-m3.ts) executar.
  * O contexto vai para balcao.wa_sessao (até 2000 bytes, 2 h): só ids de foto e o que a pessoa respondeu para o anúncio.
  */
 import { textoPublico } from '@balcao/shared/contratos';
-import type { SugestaoIa } from '@balcao/shared/dominio';
+import { tipoPeloTitulo, type SugestaoIa } from '@balcao/shared/dominio';
 import { formatarPreco } from './rotas-negociacao.ts';
 import { TIPOS_PECA } from './rotas-anuncios.ts';
+import { comOpcoes } from './robo-menu.ts';
 
 export type TipoPeca = 'moeda' | 'cedula' | 'selo' | 'medalha' | 'outro';
 type Campos = Record<string, string | number>;
@@ -17,18 +20,18 @@ type Campos = Record<string, string | number>;
 export interface CtxAnunciar {
   /** ids das fotos, na ordem (a 1ª é a capa) */
   f: string[];
-  /** tipo, título, campos do item */
+  /** 1 = uma foto do último lote não chegou (o resumo das fotos avisa) */
+  e?: 1;
+  /** tipo e campos do item (só da IA; sem ela o tipo sai do título), título, título sugerido pela IA */
   t?: TipoPeca;
-  ti?: string;
   c?: Campos;
-  /** campos obrigatórios ainda por perguntar (o 1º é a pergunta atual) e os pulados */
-  q?: string[];
-  x?: string[];
+  ti?: string;
+  s?: string;
   /** preço em centavos (null = a combinar), descrição, réplica */
   p?: number | null;
   d?: string;
   r?: boolean;
-  /** 1 = a IA sugeriu pela foto (a conferência é obrigatória ao publicar, A55); campos que vieram dela */
+  /** 1 = a IA rodou na foto (a conferência é obrigatória ao publicar, A55); campos que vieram dela */
   g?: 1;
   ia?: string[];
 }
@@ -38,51 +41,52 @@ export const FOTOS_MAX = 8;
 const DESCRICAO_MAX = 500;
 const CONTEXTO_MAX = 1900; // a wa_sessao aceita 2000 bytes no texto do jsonb (que tem espaços a mais)
 
-export const TEXTO_ANUNCIAR_INICIO = [
-  'Vamos anunciar! Mande de *2 a 8 fotos* da peça, uma por mensagem.',
-  'A 1ª foto é a capa (a frente da peça) e a 2ª, o verso.',
-  '',
-  'Quando terminar, escreva *PRONTO*. Para desistir, *CANCELAR*.'
-].join('\n');
+/** Rótulos das opções (o toque na enquete volta como este texto; digitado também vale). */
+export const OP = {
+  continuar: 'Continuar', refazer: 'Refazer as fotos', voltar: 'Voltar', cancelar: 'Cancelar', usarTitulo: 'Usar este título',
+  combinar: 'A combinar', pular: 'Pular', usarDescricao: 'Usar a descrição sugerida', publicar: 'Publicar',
+  replica: 'É réplica', original: 'Não é réplica', apagarIa: 'Apagar os dados da IA'
+} as const;
+
+export const TEXTO_ANUNCIAR_INICIO = comOpcoes([
+  'Vamos anunciar! Mande de *2 a 8 fotos* da peça, *todas de uma vez* (pode selecionar várias na galeria).',
+  'A 1ª foto é a capa (a frente da peça) e a 2ª, o verso.'
+].join('\n'), [OP.cancelar, 'Voltar ao menu']);
 export const TEXTO_ANUNCIAR_CANCELADO = 'Pronto, cancelei o anúncio e apaguei as fotos.';
-export const TEXTO_FOTOS_PEDIR = (n: number) =>
-  n === 0 ? 'Mande as fotos da peça (de 2 a 8, uma por mensagem). A 1ª é a capa.'
-    : n < FOTOS_MIN ? `Recebi ${n} foto. Mande pelo menos mais uma (o verso da peça).`
-      : `Recebi ${n} fotos. Mande mais ou escreva *PRONTO*.`;
-export const TEXTO_FOTO_RECEBIDA = (n: number) =>
-  n === 1 ? 'Foto 1 recebida (vai ser a capa). Mande a próxima.'
-    : n >= FOTOS_MAX ? `Foto ${n} recebida. Esse é o máximo: escreva *PRONTO* para continuar.`
-      : `Foto ${n} recebida. Mande mais ou escreva *PRONTO*.`;
-export const TEXTO_FOTOS_MAXIMO = `Já recebi ${FOTOS_MAX} fotos, o máximo. Escreva *PRONTO* para continuar ou *CANCELAR* para desistir.`;
-export const TEXTO_FOTO_FORA = 'Para anunciar uma peça, escolha *6* no menu e mande as fotos depois.';
-export const TEXTO_SO_FOTO = 'Para o anúncio eu só consigo usar fotos (JPEG ou PNG). Mande a foto da peça.';
+/** Resumo das fotos recebidas (depois do lote, ou quando a pessoa escreve algo na etapa das fotos). */
+export function textoFotos(x: CtxAnunciar): string {
+  const n = x.f.length;
+  const falhou = x.e ? '\nUma das fotos não chegou. Se faltou alguma, mande de novo.' : '';
+  if (n === 0) return comOpcoes(`Mande as fotos da peça (de 2 a 8, todas de uma vez). A 1ª é a capa.${falhou}`, [OP.cancelar, 'Voltar ao menu']);
+  if (n < FOTOS_MIN) return comOpcoes(`Recebi ${n} foto. Mande pelo menos mais uma (o verso da peça).${falhou}`, [OP.refazer, OP.cancelar]);
+  const mais = n >= FOTOS_MAX ? 'Esse é o máximo.' : 'Se quiser, mande mais.';
+  return comOpcoes(`Recebi ${n} fotos (a 1ª é a capa). ${mais}${falhou}\n\nToque em *Continuar* para seguir.`, [OP.continuar, OP.refazer, OP.cancelar]);
+}
+export const TEXTO_FOTO_FORA = 'Para anunciar uma peça, escolha *Anunciar uma peça* no menu e mande as fotos depois.';
+export const TEXTO_SO_FOTO = 'Para o anúncio eu só consigo usar fotos (JPEG, PNG ou WebP). Mande a foto da peça.';
 export const TEXTO_FOTO_GRANDE = 'Essa foto passou de 8 MB. Mande uma foto menor (pela câmera do WhatsApp ela já sai no tamanho certo).';
 export const TEXTO_FOTO_FALHOU = 'Não consegui receber essa foto. Mande de novo, por favor.';
-export const TEXTO_MIDIA_FORA = 'Por aqui eu leio texto e, para anunciar (opção *6*), fotos. Escolha uma opção:';
-const TEXTO_TIPO = 'Qual é o tipo da peça? Responda com o número:\n*1* Moeda\n*2* Cédula\n*3* Selo\n*4* Medalha\n*5* Outros';
-const TEXTO_TITULO = 'Qual é o título do anúncio? Exemplo: *960 Réis 1868 Império*';
-const TEXTO_PRECO = 'Qual é o preço? Escreva o valor em reais (exemplo: *35* ou *35,90*) ou *A COMBINAR*.';
-const TEXTO_DESCRICAO = `Escreva uma descrição curta (estado da peça, detalhes, até ${DESCRICAO_MAX} letras) ou *PULAR*.`;
-/** Descrição de quem escreveu PULAR: honesta e com o mínimo de 10 letras que o envio exige. */
+export const TEXTO_MIDIA_FORA = 'Por aqui eu leio texto e, para anunciar, fotos. Escolha uma opção:';
+export const TEXTO_FOTOS_DEPOIS = 'Já recebi as fotos. Responda a pergunta anterior ou toque em *Voltar* para mexer nas fotos.';
+const PERGUNTA_TITULO = 'Escreva o *título* do anúncio. Exemplo: *960 Réis 1868 Império*';
+const PERGUNTA_PRECO = 'Qual é o *preço*? Escreva o valor em reais (exemplo: *35* ou *35,90*) ou toque em *A combinar*.';
+const PERGUNTA_DESCRICAO = `Escreva uma *descrição* curta (estado da peça, detalhes, até ${DESCRICAO_MAX} letras) ou toque numa opção.`;
+/** Descrição de quem tocou em Pular: honesta e com o mínimo de 10 letras que o envio exige. */
 export const DESCRICAO_PADRAO = 'Anúncio feito pelo WhatsApp. O estado de conservação é o que aparece nas fotos.';
 
 const ROTULO_TIPO: Record<TipoPeca, string> = { moeda: 'Moeda', cedula: 'Cédula', selo: 'Selo', medalha: 'Medalha', outro: 'Outros' };
-const TIPO_POR_TEXTO: Record<string, TipoPeca> = {
-  '1': 'moeda', MOEDA: 'moeda', '2': 'cedula', CEDULA: 'cedula', NOTA: 'cedula', '3': 'selo', SELO: 'selo', '4': 'medalha', MEDALHA: 'medalha',
-  '5': 'outro', OUTRO: 'outro', OUTROS: 'outro'
-};
 /** Campos que a IA pode preencher (lista branca do item, item_campo_ok); período de moeda só da lista. */
 const CAMPOS_IA_ITEM = ['pais', 'denominacao', 'periodo', 'ano', 'material'] as const;
 
 type DefCampo = { chave: string; rotulo: string; tipo: string; obrigatorio: boolean; opcoes?: string[] };
 const camposDo = (t: TipoPeca): DefCampo[] => (TIPOS_PECA.tipos.find((x) => x.tipo === t)?.campos ?? []) as DefCampo[];
-export const obrigatoriosDo = (t: TipoPeca): string[] => camposDo(t).filter((c) => c.obrigatorio).map((c) => c.chave);
 const rotuloDo = (t: TipoPeca | undefined, chave: string): string => (t ? camposDo(t).find((c) => c.chave === chave)?.rotulo : undefined) ?? chave;
-/** Obrigatórios do tipo que ainda faltam (pulados ou não respondidos). */
-export const faltando = (x: CtxAnunciar): string[] => (x.t ? obrigatoriosDo(x.t).filter((k) => x.c?.[k] === undefined) : ['tipo']);
+/** O que ainda falta para publicar: só o título (o preço e a descrição sempre têm resposta antes do resumo). */
+export const faltando = (x: CtxAnunciar): string[] => (x.ti ? [] : ['titulo']);
 
 const norm = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim().replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, '');
 const limpo = (t: string): string => t.replace(/\s+/g, ' ').trim();
+const ehOp = (n: string, ...ops: string[]): boolean => ops.some((o) => norm(o) === n);
 
 /** "35", "35,90", "R$ 1.250,00", "1250.5" → centavos; "A COMBINAR" → null; outra coisa → 'invalido'. Mínimo R$ 1,00. */
 export function lerPreco(texto: string): number | null | 'invalido' {
@@ -97,8 +101,6 @@ export function lerPreco(texto: string): number | null | 'invalido' {
   return Number.isSafeInteger(centavos) && centavos >= 100 && centavos <= 1_000_000_000 ? centavos : 'invalido';
 }
 
-export const lerTipo = (texto: string): TipoPeca | null => TIPO_POR_TEXTO[norm(texto)] ?? null;
-
 /** Texto livre para o anúncio: tamanho e o filtro de contato do site (sem telefone, e-mail ou link). */
 function textoOk(t: string, min: number, max: number, nome: string): { ok: true; v: string } | { ok: false; msg: string } {
   const v = limpo(t);
@@ -107,20 +109,23 @@ function textoOk(t: string, min: number, max: number, nome: string): { ok: true;
   return { ok: true, v };
 }
 
-/** Pergunta de um campo do tipo. */
-function perguntaCampo(t: TipoPeca, chave: string): string {
-  const r = rotuloDo(t, chave);
-  const ex: Record<string, string> = { pais: 'Brasil', denominacao: t === 'cedula' ? '1 Cruzeiro' : t === 'selo' ? '100 Réis' : '960 Réis' };
-  return `${r}?${ex[chave] ? ` Exemplo: *${ex[chave]}*.` : ''} Se não souber, *PULAR*.`;
+/** Descrição montada com os dados que a IA achou (país, valor, ano, material). Null se ela não achou nada útil. */
+export function descricaoSugerida(x: CtxAnunciar): string | null {
+  if (!x.t || !x.c || Object.keys(x.c).length === 0) return null;
+  const partes = Object.entries(x.c).map(([k, v]) => `${rotuloDo(x.t, k)}: ${v}`);
+  const d = `${ROTULO_TIPO[x.t]}. ${partes.join('. ')}. Estado de conservação conforme as fotos.`;
+  const ok = textoOk(d, 10, DESCRICAO_MAX, 'A descrição');
+  return ok.ok ? ok.v : null;
 }
 
 export type Passo =
   | { acao: 'responder'; textos: string[]; estado: string; contexto: Record<string, unknown> }
   | { acao: 'identificar'; contexto: CtxAnunciar }
   | { acao: 'publicar'; contexto: CtxAnunciar }
+  | { acao: 'refazer'; contexto: CtxAnunciar }
   | { acao: 'cancelar'; contexto: CtxAnunciar };
 
-const responder = (textos: string[], estado: string, contexto: CtxAnunciar | Record<string, never>): Passo => ({ acao: 'responder', textos, estado, contexto: caber(contexto as CtxAnunciar) as unknown as Record<string, unknown> });
+const responder = (textos: string[], estado: string, contexto: CtxAnunciar | Record<string, never>): Passo => ({ acao: 'responder', textos: textos.slice(-3), estado, contexto: caber(contexto as CtxAnunciar) as unknown as Record<string, unknown> });
 
 /** Tamanho do contexto como o banco mede (o texto do jsonb tem um espaço depois de cada ":" e ","). */
 const bytesCtx = (x: unknown): number => { const s = JSON.stringify(x); return new TextEncoder().encode(s).length + (s.match(/[:,]/g)?.length ?? 0); };
@@ -137,15 +142,14 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const f = Array.isArray(v.f) ? v.f.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, FOTOS_MAX) : [];
   const x: CtxAnunciar = { f };
+  if (v.e === 1) x.e = 1;
   if (typeof v.t === 'string' && v.t in ROTULO_TIPO) x.t = v.t as TipoPeca;
   if (typeof v.ti === 'string') x.ti = v.ti.slice(0, 120);
+  if (typeof v.s === 'string') x.s = v.s.slice(0, 120);
   if (v.c && typeof v.c === 'object' && !Array.isArray(v.c)) {
     x.c = Object.fromEntries(Object.entries(v.c as Record<string, unknown>).filter(([k, y]) => /^[a-z_]{1,20}$/.test(k) && (typeof y === 'string' || typeof y === 'number')).slice(0, 10)) as Campos;
   }
-  const lista = (y: unknown): string[] | undefined => (Array.isArray(y) ? y.filter((z): z is string => typeof z === 'string' && /^[a-z_]{1,20}$/.test(z)).slice(0, 10) : undefined);
-  const q = lista(v.q); if (q) x.q = q;
-  const xx = lista(v.x); if (xx) x.x = xx;
-  const ia = lista(v.ia); if (ia) x.ia = ia;
+  if (Array.isArray(v.ia)) x.ia = v.ia.filter((z): z is string => typeof z === 'string' && /^[a-z_]{1,20}$/.test(z)).slice(0, 10);
   if (v.p === null || (typeof v.p === 'number' && Number.isSafeInteger(v.p))) x.p = v.p as number | null;
   if (typeof v.d === 'string') x.d = v.d.slice(0, DESCRICAO_MAX);
   if (v.r === true) x.r = true;
@@ -153,110 +157,113 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
   return x;
 }
 
-/** Próxima pergunta depois de cada resposta: campos obrigatórios que faltam, preço, descrição, resumo. */
-function seguir(x: CtxAnunciar, pre: string[] = []): Passo {
-  if (!x.t) return responder([...pre, TEXTO_TIPO].slice(-3), 'anunciar_tipo', x);
-  if (!x.ti) return responder([...pre, TEXTO_TITULO].slice(-3), 'anunciar_titulo', x);
-  const q = (x.q ?? []).filter((k) => x.c?.[k] === undefined);
-  if (q.length) return responder([...pre, perguntaCampo(x.t, q[0] as string)].slice(-3), 'anunciar_campo', { ...x, q });
-  const y = { ...x }; delete y.q;
-  if (y.p === undefined) return responder([...pre, TEXTO_PRECO].slice(-3), 'anunciar_preco', y);
-  if (y.d === undefined) return responder([...pre, TEXTO_DESCRICAO].slice(-3), 'anunciar_descricao', y);
-  return responder([...pre, textoResumo(y)].slice(-3), 'anunciar_confirmar', y);
+/* ------------------------------------------------------------------ perguntas de cada etapa */
+function perguntaTitulo(x: CtxAnunciar, pre: string[] = []): Passo {
+  const sug = x.ti ?? x.s;
+  if (sug) {
+    const de = x.ti ? 'O título está assim' : 'Pela foto, a IA sugeriu este título (confira)';
+    return responder([...pre, comOpcoes(`${de}:\n*${sug}*\n\nToque em *Usar este título* ou escreva outro.`, [OP.usarTitulo, OP.voltar, OP.cancelar])], 'anunciar_titulo', x);
+  }
+  return responder([...pre, comOpcoes(PERGUNTA_TITULO, [OP.voltar, OP.cancelar])], 'anunciar_titulo', x);
 }
+const perguntaPreco = (x: CtxAnunciar, pre: string[] = []): Passo =>
+  responder([...pre, comOpcoes(x.p !== undefined ? `${PERGUNTA_PRECO}\nAgora está: *${formatarPreco(x.p)}*.` : PERGUNTA_PRECO, [OP.combinar, OP.voltar, OP.cancelar])], 'anunciar_preco', x);
+function perguntaDescricao(x: CtxAnunciar, pre: string[] = []): Passo {
+  const sug = descricaoSugerida(x);
+  const texto = sug ? `${PERGUNTA_DESCRICAO}\n\nSugestão com os dados da foto:\n_${sug}_` : PERGUNTA_DESCRICAO;
+  return responder([...pre, comOpcoes(texto, [...(sug ? [OP.usarDescricao] : []), OP.pular, OP.voltar, OP.cancelar])], 'anunciar_descricao', x);
+}
+const perguntaResumo = (x: CtxAnunciar, pre: string[] = []): Passo => responder([...pre, textoResumo(x)], 'anunciar_confirmar', x);
 
 /** Resumo antes de publicar. */
 export function textoResumo(x: CtxAnunciar): string {
-  const linhas = [`*Tipo:* ${x.t ? ROTULO_TIPO[x.t] : '(falta)'}`, `*Título:* ${x.ti ?? '(falta)'}`];
-  for (const c of x.t ? camposDo(x.t) : []) {
-    const v = x.c?.[c.chave];
-    if (v !== undefined) linhas.push(`*${c.rotulo}:* ${v}`);
-    else if (c.obrigatorio) linhas.push(`*${c.rotulo}:* (falta)`);
-  }
-  linhas.push(`*Preço:* ${formatarPreco(x.p ?? null)}`);
-  linhas.push(`*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`);
-  linhas.push(`*Fotos:* ${x.f.length} (a 1ª é a capa)`);
-  linhas.push(`*Réplica:* ${x.r ? 'sim' : 'não'}`);
-  const falta = faltando(x);
-  const ia = x.g ? '\n\nAlguns campos foram sugeridos pela IA a partir da foto: confira.' : '';
-  const fim = falta.length
-    ? `\n\nFalta: ${falta.map((k) => rotuloDo(x.t, k)).join(', ')}. Responda *PUBLICAR* para guardar como rascunho e completar no site.`
-    : '\n\nResponda *PUBLICAR* para confirmar que a peça é sua e não é item proibido.';
-  const extra = `${x.r ? '' : '\nSe a peça for réplica, responda *REPLICA*.'}\nPara corrigir os dados, *CORRIGIR*. Para desistir, *CANCELAR*.`;
-  return `Confira o anúncio:\n\n${linhas.join('\n')}${ia}${fim}${extra}`;
+  const linhas = [`*Título:* ${x.ti ?? '(falta)'}`, `*Preço:* ${formatarPreco(x.p ?? null)}`, `*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`, `*Fotos:* ${x.f.length} (a 1ª é a capa)`, `*Réplica:* ${x.r ? 'sim' : 'não'}`];
+  const daIa = x.g && x.t && x.ia?.includes('tipo')
+    ? `\n\nPela foto, a IA também preencheu (aparece no anúncio): ${[ROTULO_TIPO[x.t], ...Object.entries(x.c ?? {}).map(([k, v]) => `${rotuloDo(x.t, k)} ${v}`)].join(' · ')}.`
+    : '';
+  const fim = '\n\nTocando em *Publicar*, você confirma que a peça é sua e não é item proibido.';
+  const ops = [OP.publicar, x.r ? OP.original : OP.replica, ...(daIa ? [OP.apagarIa] : []), OP.voltar, OP.cancelar];
+  return comOpcoes(`Confira o anúncio:\n\n${linhas.join('\n')}${daIa}${fim}`, ops);
 }
-
-/** Começa de novo à mão (CORRIGIR): fica com as fotos, a réplica e a marca da IA (a conferência continua obrigatória). */
-const recomecar = (x: CtxAnunciar): CtxAnunciar => ({ f: x.f, ...(x.r ? { r: true } : {}), ...(x.g ? { g: 1 as const } : {}) });
 
 /** Um passo da conversa de anúncio (estado "anunciar_*"). CANCELAR e MENU são tratados antes, no interpretar. */
 export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Passo {
   const n = norm(texto);
-  if (estado === 'anunciar_fotos') {
-    if (n === 'PRONTO' || n === 'PRONTA' || n === 'FIM') {
-      if (x.f.length < FOTOS_MIN) return responder([`Preciso de pelo menos ${FOTOS_MIN} fotos (frente e verso). ${TEXTO_FOTOS_PEDIR(x.f.length)}`], estado, x);
-      return { acao: 'identificar', contexto: x };
-    }
-    return responder([TEXTO_FOTOS_PEDIR(x.f.length)], estado, x);
-  }
-  if (n === 'CORRIGIR' && estado !== 'anunciar_tipo') return responder(['Tudo bem, vamos preencher à mão.', TEXTO_TIPO], 'anunciar_tipo', recomecar(x));
+  const voltar = ehOp(n, OP.voltar, 'VOLTAR ETAPA', 'ANTERIOR');
   switch (estado) {
-    case 'anunciar_tipo': {
-      const t = lerTipo(texto);
-      if (!t) return responder([`Não entendi. ${TEXTO_TIPO}`], estado, x);
-      const c = Object.fromEntries(Object.entries(x.c ?? {}).filter(([k]) => camposDo(t).some((d) => d.chave === k)));
-      return seguir({ ...x, t, c, q: obrigatoriosDo(t) });
+    case 'anunciar_fotos': {
+      if (ehOp(n, OP.refazer, 'REFAZER', 'REFAZER FOTOS', 'NOVAS FOTOS')) return { acao: 'refazer', contexto: x };
+      const y = { ...x }; delete y.e;
+      if (ehOp(n, OP.continuar, 'PRONTO', 'PRONTA', 'FIM', 'SEGUIR')) {
+        if (x.f.length < FOTOS_MIN) return responder([`Preciso de pelo menos ${FOTOS_MIN} fotos (frente e verso).`, textoFotos(y)], estado, y);
+        // Voltou das etapas seguintes: segue com o que já tinha (a IA não roda de novo).
+        return x.g || x.ti ? perguntaTitulo(y) : { acao: 'identificar', contexto: y };
+      }
+      return responder([textoFotos(x)], estado, y);
     }
     case 'anunciar_titulo': {
-      const v = textoOk(texto, 5, 120, 'O título');
-      if (!v.ok) return responder([`${v.msg} ${TEXTO_TITULO}`], estado, x);
-      return seguir({ ...x, ti: v.v, q: x.q ?? obrigatoriosDo(x.t ?? 'outro') });
-    }
-    case 'anunciar_campo': {
-      const k = x.q?.[0];
-      if (!k || !x.t) return seguir(x);
-      if (n === 'PULAR' || n === 'NAO SEI') return seguir({ ...x, q: (x.q ?? []).slice(1), x: [...new Set([...(x.x ?? []), k])] });
-      const max = k === 'denominacao' ? 80 : 60;
-      const v = textoOk(texto, 1, max, rotuloDo(x.t, k));
-      if (!v.ok) return responder([`${v.msg} ${perguntaCampo(x.t, k)}`], estado, x);
-      return seguir({ ...x, c: { ...(x.c ?? {}), [k]: v.v }, q: (x.q ?? []).slice(1) });
+      if (voltar) return responder([textoFotos(x)], 'anunciar_fotos', x);
+      const sug = x.ti ?? x.s;
+      let ti: string;
+      if (ehOp(n, OP.usarTitulo, 'USAR', 'SIM', 'OK') && sug) ti = sug;
+      else {
+        const v = textoOk(texto, 5, 120, 'O título');
+        if (!v.ok) return perguntaTitulo(x, [v.msg]);
+        ti = v.v;
+      }
+      const daIa = x.s !== undefined && ti === x.s;
+      const ia = (x.ia ?? []).filter((k) => k !== 'titulo');
+      const y: CtxAnunciar = { ...x, ti, ...(x.g ? { ia: daIa ? [...ia, 'titulo'] : ia } : {}) };
+      if (!x.ia?.includes('tipo')) y.t = tipoPeloTitulo(ti);
+      return perguntaPreco(y);
     }
     case 'anunciar_preco': {
+      if (voltar) return perguntaTitulo(x);
       const p = lerPreco(texto);
-      if (p === 'invalido') return responder([`Não entendi o preço (mínimo R$ 1,00). ${TEXTO_PRECO}`], estado, x);
-      return seguir({ ...x, p });
+      if (p === 'invalido') return perguntaPreco(x, ['Não entendi o preço (mínimo R$ 1,00).']);
+      return perguntaDescricao({ ...x, p });
     }
     case 'anunciar_descricao': {
-      if (n === 'PULAR' || n === 'NAO') return seguir({ ...x, d: DESCRICAO_PADRAO });
+      if (voltar) return perguntaPreco(x);
+      if (ehOp(n, OP.pular, 'NAO', 'SEM DESCRICAO')) return perguntaResumo({ ...x, d: DESCRICAO_PADRAO });
+      if (ehOp(n, OP.usarDescricao, 'USAR A SUGESTAO', 'USAR SUGESTAO')) {
+        const sug = descricaoSugerida(x);
+        if (sug) return perguntaResumo({ ...x, d: sug });
+      }
       const v = textoOk(texto, 10, DESCRICAO_MAX, 'A descrição');
-      if (!v.ok) return responder([`${v.msg} ${TEXTO_DESCRICAO}`], estado, x);
-      return seguir({ ...x, d: v.v });
+      if (!v.ok) return perguntaDescricao(x, [v.msg]);
+      return perguntaResumo({ ...x, d: v.v });
     }
     case 'anunciar_confirmar': {
-      if (n === 'PUBLICAR' || n === 'SALVAR' || n === 'CONFIRMAR') return { acao: 'publicar', contexto: x };
-      if (n === 'REPLICA' || n === 'E REPLICA') return responder([textoResumo({ ...x, r: true })], estado, { ...x, r: true });
-      if (n === 'NAO E REPLICA' || n === 'ORIGINAL') return responder([textoResumo({ ...x, r: false })], estado, { ...x, r: false });
-      return responder(['Responda *PUBLICAR* para publicar, *CORRIGIR* para mudar os dados ou *CANCELAR* para desistir.'], estado, x);
+      if (voltar) return perguntaDescricao(x);
+      if (ehOp(n, OP.publicar, 'SALVAR', 'CONFIRMAR')) return faltando(x).length ? perguntaTitulo(x, ['Falta o título.']) : { acao: 'publicar', contexto: x };
+      if (ehOp(n, OP.replica, 'REPLICA', 'E REPLICA', 'MARCAR COMO REPLICA')) return perguntaResumo({ ...x, r: true });
+      if (ehOp(n, OP.original, 'NAO E REPLICA', 'ORIGINAL')) return perguntaResumo({ ...x, r: false });
+      if (ehOp(n, OP.apagarIa) && x.ti) {
+        // Some o que a IA preencheu por baixo; o tipo volta a sair do título. A IA rodou: a conferência (sem campos) continua.
+        const y: CtxAnunciar = { ...x, t: tipoPeloTitulo(x.ti), c: {}, ia: [] };
+        return perguntaResumo(y, ['Pronto, apaguei os dados que a IA tinha preenchido.']);
+      }
+      return perguntaResumo(x, ['Toque numa opção abaixo.']);
     }
     default:
-      return seguir(x);
+      return responder([textoFotos(x)], 'anunciar_fotos', x);
   }
 }
 
 /**
- * Depois do PRONTO: com a sugestão da IA (tipo e título válidos), preenche tipo, título e os campos do item e pergunta só o que falta;
- * sem ela (sem consentimento, IA fora, limite), pergunta o tipo. `iaRodou`: a sugestão ficou gravada na foto (A55: conferir ao publicar).
+ * Depois do Continuar: com a sugestão da IA, guarda tipo e dados da peça (por baixo) e oferece o título dela; sem ela (sem consentimento,
+ * IA fora, limite), pede o título. `iaRodou`: a sugestão ficou gravada na foto (A55: conferir ao publicar).
  */
 export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: boolean): Passo {
   const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(iaRodou ? { g: 1 as const } : {}) };
-  const titulo = s?.titulo ? textoOk(s.titulo, 5, 120, 'O título') : null;
-  if (!s?.tipo || !titulo?.ok) {
-    const pre = iaRodou ? 'A IA não conseguiu identificar a peça pela foto. Vamos preencher juntos.' : 'Fotos recebidas. Agora alguns dados da peça.';
-    return responder([pre, TEXTO_TIPO], 'anunciar_tipo', base);
+  if (!s?.tipo) {
+    const pre = iaRodou ? 'A IA não reconheceu a peça pela foto. Sem problema:' : 'Fotos recebidas!';
+    return perguntaTitulo(base, [pre]);
   }
   const t = s.tipo;
   const c: Campos = {};
-  const usados: string[] = ['tipo', 'titulo'];
+  const usados: string[] = ['tipo'];
   for (const k of CAMPOS_IA_ITEM) {
     const def = camposDo(t).find((d) => d.chave === k);
     const v = s.campos[k];
@@ -266,16 +273,15 @@ export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: b
     c[k] = v;
     usados.push(k);
   }
-  const y: CtxAnunciar = { ...base, t, ti: titulo.v, c, ia: usados, q: obrigatoriosDo(t) };
-  const linhas = [`*Tipo:* ${ROTULO_TIPO[t]}`, `*Título:* ${titulo.v}`, ...Object.entries(c).map(([k, v]) => `*${rotuloDo(t, k)}:* ${v}`)];
-  return seguir(y, [`Pela foto, a IA sugeriu (confira):\n${linhas.join('\n')}\n\nSe algo estiver errado, responda *CORRIGIR*.`]);
+  const titulo = s.titulo ? textoOk(s.titulo, 5, 120, 'O título') : null;
+  return perguntaTitulo({ ...base, t, c, ia: usados, ...(titulo?.ok ? { s: titulo.v } : {}) });
 }
 
 /** Corpo do anúncio (PUT /meus-anuncios/:id) a partir da conversa. */
 export function corpoAnuncio(x: CtxAnunciar, versao: number, comFotos: boolean): Record<string, unknown> {
   const titulo = x.ti ?? '';
   return {
-    tipo: x.t ?? 'outro', categoria: 'peca_avulsa', titulo, descricao: x.d ?? DESCRICAO_PADRAO, preco_centavos: x.p ?? null, quantidade: 1, replica: x.r === true,
+    tipo: x.t ?? tipoPeloTitulo(titulo), categoria: 'peca_avulsa', titulo, descricao: x.d ?? DESCRICAO_PADRAO, preco_centavos: x.p ?? null, quantidade: 1, replica: x.r === true,
     campos_dominio: x.c ?? {}, declaracao_itens_proibidos: true, versao,
     ...(comFotos ? {
       fotos: x.f.slice(0, FOTOS_MAX).map((id, i) => ({ id, papel: i === 0 ? 'anverso' : i === 1 ? 'reverso' : 'detalhe', ordem: i, alt: `Foto ${i + 1} da peça: ${titulo}`.slice(0, 180) }))

@@ -69,7 +69,12 @@ export function criarIaGemini(op: OpcoesGemini): IaPort {
           ...(modelo.includes('lite') ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {})
         }
       });
-      for (const modelo of op.modelos) {
+      // Google ocupado (429/5xx) costuma passar em segundos (07/12/2026: 2 falhas seguidas e depois normal): uma 2ª volta pela lista,
+      // depois de uma pausa curta, ainda dentro dos 10 s do sinal.
+      const tentativas = [...op.modelos, ...op.modelos];
+      for (const [i, modelo] of tentativas.entries()) {
+        if (i === op.modelos.length) await new Promise((ok) => setTimeout(ok, 700));
+        if (sinal.aborted) break;
         let r: Response;
         try {
           r = await f(`${base}/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {

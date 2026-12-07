@@ -84,7 +84,7 @@ describe('menu do robô', () => {
     expect(interpretar('5', 'menu', {})).toEqual({ tipo: 'catalogo', ligar: true });
     expect(interpretar('Catálogo', 'menu', {})).toEqual({ tipo: 'catalogo', ligar: true });
     expect(interpretar('catálogo parar', 'menu', {})).toEqual({ tipo: 'catalogo', ligar: false });
-    expect(TEXTO_MENU).toContain('*5*');
+    expect(TEXTO_MENU).toContain('Catálogo do dia');
   });
   it('vincular, vendido, busca e não entendi', () => {
     expect(interpretar('VINCULAR 123456', 'menu', {})).toEqual({ tipo: 'vincular', codigo: '123456' });

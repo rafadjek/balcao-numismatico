@@ -9,7 +9,7 @@ import { rota, type Rota } from './rota';
 import { FOTO_MAX_BYTES, TIPOS_FOTO } from './rotas-m1';
 
 /** O que a VM manda no lugar de texto (o BFF responde com educação; nada disso é guardado). */
-export const MIDIAS_ROBO = ['video', 'audio', 'documento', 'outro', 'imagem_grande', 'imagem_falhou'] as const;
+export const MIDIAS_ROBO = ['video', 'audio', 'documento', 'outro', 'imagem_grande', 'imagem_falhou', 'fotos_fim'] as const;
 /** Foto do robô em base64: 8 MiB decodificados (o mesmo teto do POST /fotos) = 4 * ceil(8 MiB / 3) caracteres. */
 export const FOTO_ROBO_B64_MAX = 4 * Math.ceil(FOTO_MAX_BYTES / 3);
 
@@ -97,7 +97,7 @@ export const ROTAS_M2_M4: Rota[] = [
   }),
   rota({
     marco: 'M3', m: 'POST', p: '/interno/robo/reservar', papel: 'I', cab: Assinado, corpo: z.strictObject({ executor: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/) }),
-    saidas: { 200: z.strictObject({ job: z.strictObject({ id: z.number().int().min(1), para: z.string().regex(/^\d{10,15}$/), texto: z.string().min(1).max(2000) }).nullable(), espera_s: z.number().int().min(0).max(3600) }) }
+    saidas: { 200: z.strictObject({ job: z.strictObject({ id: z.number().int().min(1), para: z.string().regex(/^\d{10,15}$/), texto: z.string().min(1).max(2000), opcoes: z.array(z.string().min(1).max(100)).min(2).max(12).optional() }).nullable(), espera_s: z.number().int().min(0).max(3600) }) }
   }),
   rota({
     marco: 'M3', m: 'POST', p: '/interno/robo/resultado', papel: 'I', cab: Assinado,

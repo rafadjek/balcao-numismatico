@@ -16,14 +16,14 @@ import { verificarAssinatura } from './interno.ts';
 import { ipHmac } from './ip.ts';
 import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, ProcessadorPort, RespostaRpc } from './portas.ts';
 import {
-  FOTOS_MAX, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FALHOU, TEXTO_FOTO_FORA, TEXTO_FOTO_GRANDE, TEXTO_FOTO_RECEBIDA, TEXTO_FOTOS_MAXIMO,
-  TEXTO_MIDIA_FORA, TEXTO_SO_FOTO, aposIdentificar, corpoAnuncio, faltando, lerCtx, passoAnunciar, type CtxAnunciar, type Passo
+  FOTOS_MAX, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FORA, TEXTO_FOTOS_DEPOIS,
+  TEXTO_MIDIA_FORA, aposIdentificar, corpoAnuncio, faltando, lerCtx, passoAnunciar, textoFotos, type CtxAnunciar, type Passo
 } from './robo-anunciar.ts';
 import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
 import {
   TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
-  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, textoAlertas, textoBusca,
+  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, separarOpcoes, textoAlertas, textoBusca,
   textoMeus, type Comando, type ItemBusca
 } from './robo-menu.ts';
 import { formatarPreco } from './rotas-negociacao.ts';
@@ -263,6 +263,17 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     return r.estado === 'vincular' ? r : menuCom(TEXTO_ANUNCIAR_CANCELADO);
   }
 
+  /** Refazer as fotos: apaga as que vieram (a limpeza cuida das que falharem) e pede de novo, sem sair do anúncio. */
+  async function refazer(x: CtxAnunciar, num: string, site: string, ctx: Record<string, unknown>): Promise<Resp> {
+    const novo: Resp = { textos: [TEXTO_ANUNCIAR_INICIO], estado: 'anunciar_fotos', contexto: { f: [], ...(x.r ? { r: true } : {}) } };
+    if (x.f.length === 0) return novo;
+    const r = await comSessao(num, ctx, async (hash) => {
+      for (const id of x.f) { try { await d.banco.chamar('foto_apagar', hash, ctx, { id }); } catch { /* órfã: a limpeza apaga em 24 h */ } }
+      return novo;
+    }, site);
+    return r.estado === 'vincular' ? r : novo;
+  }
+
   /**
    * PUBLICAR: cria o rascunho, grava fotos, campos e a declaração (corpo conferido pelo mesmo contrato do site), registra a conferência
    * da IA quando ela sugeriu (A55) e envia (0420: vai direto para 'ativo'). Faltou algo ou o envio foi recusado: fica como rascunho, com o link.
@@ -321,13 +332,22 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         if (p.acao === 'responder') return doPasso(p);
         if (p.acao === 'identificar') return identificar(p.contexto, num, cfg, ctx);
         if (p.acao === 'publicar') return publicar(p.contexto, num, site, ctx);
+        if (p.acao === 'refazer') return refazer(p.contexto, num, site, ctx);
         return cancelar(p.contexto, num, site, ctx);
       }
       case 'midia': {
+        // Fim de um lote de fotos (a VM avisa quando as fotos param de chegar): um resumo só, com Continuar.
+        if (cmd.midia === 'fotos_fim') {
+          if (conv.estado !== 'anunciar_fotos') return { textos: [], estado: conv.estado, contexto: conv.contexto };
+          const x = lerCtx(conv.contexto);
+          const y = { ...x }; delete y.e;
+          return { textos: [textoFotos(x)], estado: conv.estado, contexto: y as unknown as Obj };
+        }
         if (!emAnuncio(conv.estado)) return menu(cmd.midia.startsWith('imagem') ? TEXTO_FOTO_FORA : TEXTO_MIDIA_FORA);
-        const t = conv.estado !== 'anunciar_fotos' ? 'Já recebi as fotos. Responda a pergunta anterior ou escreva *CANCELAR* para desistir.'
-          : cmd.midia === 'imagem_grande' ? TEXTO_FOTO_GRANDE : cmd.midia === 'imagem_falhou' ? TEXTO_FOTO_FALHOU : TEXTO_SO_FOTO;
-        return { textos: [t], estado: conv.estado, contexto: conv.contexto };
+        if (conv.estado !== 'anunciar_fotos') return { textos: [TEXTO_FOTOS_DEPOIS], estado: conv.estado, contexto: conv.contexto };
+        // Foto que não chegou ou grande demais: marca e avisa no resumo do lote (fotos_fim), sem uma mensagem por foto.
+        if (cmd.midia === 'imagem_falhou' || cmd.midia === 'imagem_grande') return { textos: [], estado: conv.estado, contexto: { ...lerCtx(conv.contexto), e: 1 } as unknown as Obj };
+        return { textos: [textoFotos(lerCtx(conv.contexto))], estado: conv.estado, contexto: conv.contexto };
       }
       case 'menu': return menu(cmd.naoEntendi ? TEXTO_NAO_ENTENDI : undefined);
       case 'nao': return menu('Tudo bem.');
@@ -397,7 +417,10 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     if (r.corpo.situacao !== 'nova') return aceito(c);   // repetida, descartada pelo ritmo ou SAIR (a confirmação já está na fila)
     const conv = { estado: String(r.corpo.estado ?? 'inicio'), contexto: (r.corpo.contexto ?? {}) as Obj, vinculado: r.corpo.conta !== null && r.corpo.conta !== undefined };
     const cmd = interpretar(corpo.texto, conv.estado, conv.contexto, r.corpo.primeira === true, corpo.midia);
-    await responder(ctx, prot.numero_hmac, await executar(cmd, prot.numero_hmac, cfg, ctx, conv));
+    const resp = await executar(cmd, prot.numero_hmac, cfg, ctx, conv);
+    // Nada a dizer e nada mudou (fim de lote fora do anúncio): não grava, para não cancelar a resposta que ainda está na fila.
+    const igual = resp.textos.length === 0 && resp.estado === conv.estado && JSON.stringify(resp.contexto) === JSON.stringify(conv.contexto);
+    if (!igual) await responder(ctx, prot.numero_hmac, resp);
     return aceito(c);
   });
 
@@ -416,28 +439,26 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     const contexto = (r.corpo.contexto ?? {}) as Obj;
     let resp: Resp;
     if (estado !== 'anunciar_fotos') {
-      resp = emAnuncio(estado) ? { textos: ['Já recebi as fotos. Responda a pergunta anterior ou escreva *CANCELAR* para desistir.'], estado, contexto } : menuCom(TEXTO_FOTO_FORA);
+      resp = emAnuncio(estado) ? { textos: [TEXTO_FOTOS_DEPOIS], estado, contexto } : menuCom(TEXTO_FOTO_FORA);
     } else {
+      // Fotos chegam em lote (várias de uma vez): cada uma é guardada em silêncio e o resumo sai no fim do lote (midia 'fotos_fim').
       const x = lerCtx(contexto);
       const img = x.f.length >= FOTOS_MAX ? null : deBase64(corpo.imagem_b64);
-      if (x.f.length >= FOTOS_MAX) resp = { textos: [TEXTO_FOTOS_MAXIMO], estado, contexto: x as unknown as Obj };
-      else if (!img || img.length === 0) resp = { textos: [TEXTO_FOTO_FALHOU], estado, contexto: x as unknown as Obj };
-      else if (img.length > FOTO_MAX_BYTES) resp = { textos: [TEXTO_FOTO_GRANDE], estado, contexto: x as unknown as Obj };
+      const marcar = (): Resp => ({ textos: [], estado, contexto: { ...x, e: 1 } as unknown as Obj });
+      if (x.f.length >= FOTOS_MAX) resp = { textos: [], estado, contexto: x as unknown as Obj };
+      else if (!img || img.length === 0 || img.length > FOTO_MAX_BYTES) resp = marcar();
       else {
         resp = await comSessao(prot.numero_hmac, ctx, async (hash) => {
           const fluxo = new Response(img).body as ReadableStream<Uint8Array<ArrayBuffer>>;
           try {
             const f = await receberFoto({ banco: d.banco, log: d.log, processador: d.processador, armazenamento: d.armazenamento }, hash, ctx, { fluxo, tamanho: img.length, falha: () => null }, corpo.tipo);
             const y: CtxAnunciar = { ...x, f: [...x.f, f.id] };
-            return { textos: [TEXTO_FOTO_RECEBIDA(y.f.length)], estado, contexto: y as unknown as Obj };
+            return { textos: [], estado, contexto: y as unknown as Obj };
           } catch (e) {
             if (!(e instanceof ErroApi)) throw e;
-            const t = e.codigo === 'IMAGEM_INVALIDA' ? 'Não consegui usar essa imagem. Mande uma foto da peça (JPEG ou PNG).'
-              : e.codigo === 'LIMITE_ATINGIDO' ? 'Você chegou ao limite de fotos por agora. Tente mais tarde (ou escreva *PRONTO* se já mandou 2 fotos).'
-                : e.codigo === 'CONTA_SUSPENSA' || e.codigo === 'CONTA_BANIDA' ? null
-                  : 'Não consegui processar a foto agora. Mande de novo em alguns minutos.';
-            if (!t) return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
-            return { textos: [t], estado, contexto: x as unknown as Obj };
+            if (e.codigo === 'CONTA_SUSPENSA' || e.codigo === 'CONTA_BANIDA') return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
+            if (e.codigo === 'LIMITE_ATINGIDO') return { textos: ['Você chegou ao limite de fotos por agora. Tente mais tarde.'], estado, contexto: x as unknown as Obj };
+            return marcar();
           }
         }, cfg.siteOrigin);
       }
@@ -462,8 +483,9 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
       d.log({ evento: 'robo_numero_ilegivel' });
       return c.json(saida('POST /interno/robo/reservar', 200, { job: null, espera_s: 1 }));
     }
-    const texto = String(job.texto).replaceAll('{site}', cfg.siteOrigin).slice(0, 2000);
-    return c.json(saida('POST /interno/robo/reservar', 200, { job: { id: job.id, para, texto }, espera_s: 0 }));
+    // Opções no fim do texto ("⟦A|B⟧", robo-menu.ts) seguem à parte: a VM as manda como enquete.
+    const { texto, opcoes } = separarOpcoes(String(job.texto).replaceAll('{site}', cfg.siteOrigin));
+    return c.json(saida('POST /interno/robo/reservar', 200, { job: { id: job.id, para, texto: texto.slice(0, 2000), ...(opcoes ? { opcoes } : {}) }, espera_s: 0 }));
   });
 
   app.post('/api/interno/robo/resultado', async (c) => {
