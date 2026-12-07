@@ -125,6 +125,16 @@ try {
   const html = await http('GET', `/anuncio/${codigo}`);
   conferir('página HTML do anúncio com metadados', html.status === 200 && /property="og:title"/.test(html.texto), `HTTP ${html.status}`);
   conferir('404 real para anúncio inexistente', (await http('GET', '/anuncio/NUM-99999999')).status === 404);
+  // 0480 (opcional, SMOKE_NUMISTA=1): espera o agendador achar a ficha do 1 real 1998 no Numista (até 2,5 min) antes de retirar.
+  if (process.env.SMOKE_NUMISTA === '1') {
+    let ficha: unknown = null;
+    for (let i = 0; i < 30 && !ficha; i++) {
+      await pausa(5000);
+      const d = await http('GET', `/api/anuncios/${codigo}`);
+      if (d.status === 200 && Array.isArray(d.j.ficha_numista)) ficha = { ficha_numista: d.j.ficha_numista, campos: d.j.campos_dominio };
+    }
+    conferir('ficha do Numista na página do anúncio (0480)', Boolean(ficha), JSON.stringify(ficha));
+  }
   // limpeza: retira o anúncio
   const versao = ap === env ? (env.j.versao as number) : ((ap.j.versao as number | undefined) ?? (env.j.versao as number) + 1);
   const ret = await http('POST', `/api/meus-anuncios/${c.j.id}/acoes`, { p: dono, corpo: { acao: 'remover', versao } });
