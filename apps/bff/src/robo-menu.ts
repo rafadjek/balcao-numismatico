@@ -9,6 +9,20 @@ export const TEXTO_VERSAO_ALERTAS = 'wa-2026-12-06';
 /** Versão do texto de consentimento do catálogo diário pelo WhatsApp (A93). */
 export const TEXTO_VERSAO_CATALOGO = 'wa-cat-2026-12-06';
 
+/**
+ * Opções para tocar (M3, 07/12/2026): o texto da resposta leva no fim a lista "⟦A|B|C⟧"; a rota /interno/robo/reservar a separa e a VM
+ * manda as opções como enquete do WhatsApp (o botão de verdade só existe na API oficial, paga). O toque volta como texto da opção,
+ * então cada rótulo precisa ser entendido aqui também quando digitado. Mínimo 2 e máximo 12 opções (limite da enquete).
+ */
+export const comOpcoes = (texto: string, opcoes: readonly string[]): string => (opcoes.length >= 2 ? `${texto}\n\n⟦${opcoes.slice(0, 12).join('|')}⟧` : texto);
+export function separarOpcoes(t: string): { texto: string; opcoes?: string[] } {
+  const m = /\n\n⟦([^⟦⟧]{1,1300})⟧$/.exec(t);
+  if (!m) return { texto: t };
+  const opcoes = (m[1] as string).split('|').map((o) => o.trim().slice(0, 100)).filter(Boolean).slice(0, 12);
+  const texto = t.slice(0, m.index).trim();
+  return opcoes.length >= 2 && texto ? { texto, opcoes } : { texto: texto || t };
+}
+
 /** Maiúsculas, sem acento, sem pontuação nas pontas e com espaços simples. */
 export function normalizar(t: string): string {
   return t
@@ -24,9 +38,9 @@ const PALAVRAS_SAIR = new Set(['SAIR', 'PARAR', 'PARE', 'STOP', 'CANCELAR', 'DES
 /** SAIR em qualquer caixa, com ou sem acento e pontuação (A70). Vale em qualquer momento da conversa. */
 export const ehSair = (texto: string): boolean => PALAVRAS_SAIR.has(normalizar(texto));
 
-const SAUDACOES = new Set(['OI', 'OLA', 'OIE', 'MENU', 'AJUDA', 'INICIO', '0', 'BOM DIA', 'BOA TARDE', 'BOA NOITE', 'VOLTAR', 'HELLO']);
-const SIM = new Set(['SIM', 'S', 'QUERO', 'PODE', 'OK', 'CLARO']);
-const NAO = new Set(['NAO', 'N', 'NAO QUERO', 'AGORA NAO']);
+const SAUDACOES = new Set(['OI', 'OLA', 'OIE', 'MENU', 'AJUDA', 'INICIO', '0', 'BOM DIA', 'BOA TARDE', 'BOA NOITE', 'VOLTAR', 'HELLO', 'VOLTAR AO MENU']);
+const SIM = new Set(['SIM', 'S', 'QUERO', 'PODE', 'OK', 'CLARO', 'SIM, ME AVISE']);
+const NAO = new Set(['NAO', 'N', 'NAO QUERO', 'AGORA NAO', 'NAO, OBRIGADO']);
 
 export type Comando =
   | { tipo: 'menu'; naoEntendi: boolean }
@@ -45,8 +59,8 @@ export type Comando =
   | { tipo: 'anunciar_passo'; texto: string }
   | { tipo: 'midia'; midia: string };
 
-/** CANCELAR, MENU, VOLTAR ou 0 dentro do anúncio: desiste e apaga as fotos. */
-const SAIR_DO_ANUNCIO = new Set(['CANCELAR', 'MENU', 'VOLTAR', 'INICIO', '0']);
+/** CANCELAR, MENU ou 0 dentro do anúncio: desiste e apaga as fotos. VOLTAR volta uma etapa (robo-anunciar.ts). */
+const SAIR_DO_ANUNCIO = new Set(['CANCELAR', 'MENU', 'VOLTAR AO MENU', 'INICIO', '0']);
 export const emAnuncio = (estado: string): boolean => estado.startsWith('anunciar_');
 /** CANCELAR é palavra de SAIR (A70), mas dentro do anúncio só desiste do anúncio. */
 export const ehCancelar = (texto: string): boolean => normalizar(texto) === 'CANCELAR';
@@ -70,10 +84,10 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
     if (SIM.has(n)) return { tipo: 'sim', q: contexto.q };
     if (NAO.has(n)) return { tipo: 'nao' };
   }
-  if (n === '1' || n === 'BUSCAR') return { tipo: 'buscar_pedir' };
+  if (n === '1' || n === 'BUSCAR' || n === 'BUSCAR PECAS') return { tipo: 'buscar_pedir' };
   if (n === '2' || n === 'MEUS ANUNCIOS') return { tipo: 'meus' };
   if (n === '3' || n === 'ALERTAS' || n === 'MEUS ALERTAS') return { tipo: 'alertas' };
-  if (n === '4' || n === 'VINCULAR') return { tipo: 'vincular_ajuda' };
+  if (n === '4' || n === 'VINCULAR' || n === 'LIGAR MEU WHATSAPP AO SITE') return { tipo: 'vincular_ajuda' };
   if (n === 'CATALOGO PARAR' || n === 'PARAR CATALOGO' || n === 'SAIR CATALOGO' || n === 'SAIR DO CATALOGO') return { tipo: 'catalogo', ligar: false };
   if (n === '5' || n === 'CATALOGO' || n === 'CATALOGO DO DIA') return { tipo: 'catalogo', ligar: true };
   if (n === '6' || n === 'ANUNCIAR' || n === 'ANUNCIAR UMA PECA' || n === 'VENDER') return { tipo: 'anunciar' };
@@ -82,22 +96,19 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
   return { tipo: 'menu', naoEntendi: true };
 }
 
-export const TEXTO_MENU = [
+/** Rótulos do menu (enquete). Os números de antes (1 a 6) continuam valendo quando digitados. */
+export const OPCOES_MENU = ['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia', 'Ligar meu WhatsApp ao site'] as const;
+export const TEXTO_MENU = comOpcoes([
   'Olá! Aqui é o *Balcão Numismático*, o classificado de moedas, cédulas e selos entre colecionadores.',
   '',
-  'Responda com o número:',
-  '*1* Buscar peças',
-  '*2* Meus anúncios',
-  '*3* Meus alertas',
-  '*4* Ligar este WhatsApp à sua conta do site',
-  '*5* Receber o catálogo do dia (peças novas, uma mensagem por dia)',
-  '*6* Anunciar uma peça (mande as fotos por aqui)',
+  'O que você quer fazer? Toque numa opção abaixo.',
+  '(*Catálogo do dia*: uma mensagem por dia com as peças novas.)',
   '',
   'Para não receber mais mensagens, responda *SAIR*.'
-].join('\n');
+].join('\n'), OPCOES_MENU);
 
 export const TEXTO_NAO_ENTENDI = 'Não entendi. Escolha uma opção do menu:';
-export const TEXTO_BUSCAR = 'O que você procura? Escreva, por exemplo: *960 réis 1868* ou *cédula cruzeiro*.';
+export const TEXTO_BUSCAR = comOpcoes('O que você procura? Escreva, por exemplo: *960 réis 1868* ou *cédula cruzeiro*.', ['Voltar ao menu', 'Anunciar uma peça']);
 export const TEXTO_VINCULAR = (site: string) =>
   [
     'Para ligar este WhatsApp à sua conta:',
@@ -117,11 +128,11 @@ export const linkAnuncio = (site: string, codigo: string) => `${site}/anuncio/${
 /** Resultado da busca: até 5 peças com link do site (nunca telefone) e a oferta do alerta. */
 export function textoBusca(site: string, q: string, itens: ItemBusca[], mais: boolean): string {
   if (itens.length === 0) {
-    return `Não achei peças com “${q}” agora.\n\nQuer que eu avise aqui quando aparecer? Responda *SIM*.\nOu escreva outra busca.`;
+    return comOpcoes(`Não achei peças com “${q}” agora.\n\nQuer que eu avise aqui quando aparecer? Ou escreva outra busca.`, ['Sim, me avise', 'Não, obrigado', 'Voltar ao menu']);
   }
   const linhas = itens.map((i) => `• ${i.titulo} (${i.preco_formatado})\n${linkAnuncio(site, i.codigo)}`);
   const verMais = mais ? `\n\nVer todas: ${site}/?q=${encodeURIComponent(q)}` : '';
-  return `Achei estas peças com “${q}”:\n\n${linhas.join('\n\n')}${verMais}\n\nQuer que eu avise aqui quando aparecer peça nova assim? Responda *SIM*.\nOu escreva outra busca.`;
+  return comOpcoes(`Achei estas peças com “${q}”:\n\n${linhas.join('\n\n')}${verMais}\n\nQuer que eu avise aqui quando aparecer peça nova assim? Ou escreva outra busca.`, ['Sim, me avise', 'Não, obrigado', 'Voltar ao menu']);
 }
 
 export const TEXTO_ALERTA_CRIADO = (resumo: string) =>
