@@ -119,7 +119,12 @@ async function enviarFotos(d: DepsCompleto, exec: string, ids: string[], temp: C
       if (ja && noDestino.get(nome) === ja.tamanho) {
         fotos.push(ja);
       } else {
-        const bytes = await d.fonte.baixar(o.url);
+        // O link do backup vale 60 s e o lote é de até 100: com muitas fotos novas (cifrar + enviar uma a uma) os últimos links
+        // venciam no meio (FOTO_INACESSIVEL, 07/12/2026). Faltando menos de 30 s, pede um link novo só para esta foto.
+        let url: string | undefined = o.url;
+        if (Date.parse(o.expira_em) - d.agora().getTime() < 30_000) url = (await d.fonte.objetos(exec, [o.id])).objetos[0]?.url;
+        if (!url) throw new ErroBackup('FOTO_INACESSIVEL');
+        const bytes = await d.fonte.baixar(url);
         const { cifrado } = await cifrarConferido(bytes, d.publica, temp);
         const sha = await enviarConferido(d.destino, nome, cifrado);
         fotos.push({ nome, sha256: sha, tamanho: cifrado.length });

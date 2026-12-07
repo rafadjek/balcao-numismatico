@@ -33,15 +33,24 @@ const fotoBytes = (id: string) => new TextEncoder().encode(`foto ${id}`);
 const uuid = () => crypto.randomUUID();
 
 /** Fonte falsa: banco de mentira com a lista de fotos ativas; conta concluídos e downloads. */
-function fonteFalsa(estado: { ativas: string[]; concluidos: string[]; baixadas: string[]; diario?: unknown[] }): Fonte {
+function fonteFalsa(estado: { ativas: string[]; concluidos: string[]; baixadas: string[]; diario?: unknown[]; validadeS?: number; pedidos?: number[] }): Fonte {
   return {
     async iniciar(modo) { return { execucao_id: uuid(), modo, plano: [] }; },
     async diario() { return { linhas: (estado.diario ?? []) as never, proximo_cursor: null }; },
     async objetos(_e, ids) {
-      return { objetos: ids.filter((i) => estado.ativas.includes(i)).map((id) => ({ id, nome: nomeDe(id), url: `https://bff.exemplo.test/midia/${id}/1600`, expira_em: relogio.toISOString() })) };
+      estado.pedidos?.push(ids.length);
+      const exp = new Date(relogio.getTime() + (estado.validadeS ?? 60) * 1000).toISOString();
+      return { objetos: ids.filter((i) => estado.ativas.includes(i)).map((id) => ({ id, nome: nomeDe(id), url: `https://bff.exemplo.test/midia/${id}/1600?e=${exp}`, expira_em: exp })) };
     },
     async concluir(e) { estado.concluidos.push(e); return { confirmado: true }; },
-    async baixar(url) { const id = /midia\/([^/]+)\//.exec(url)?.[1] as string; estado.baixadas.push(id); return fotoBytes(id); },
+    async baixar(url) {
+      const id = /midia\/([^/]+)\//.exec(url)?.[1] as string;
+      const e = new URL(url).searchParams.get('e');
+      if (e && Date.parse(e) <= relogio.getTime()) throw new Error('link vencido'); // o BFF responde 403
+      estado.baixadas.push(id);
+      relogio = new Date(relogio.getTime() + 5_000); // cifrar + enviar cada foto leva tempo
+      return fotoBytes(id);
+    },
   };
 }
 
@@ -75,6 +84,17 @@ describe('ciclo completo com pasta local', () => {
     // o manifesto em claro não tem id de foto nem dado pessoal: só nomes HMAC, hash e tamanho
     const texto = new TextDecoder().decode((await dest.ler(nomeDatado('manifesto', c.dia, c.exec))) as Uint8Array);
     for (const id of est.ativas) expect(texto).not.toContain(id);
+  });
+
+  it('muitas fotos novas: link de 60 s perto de vencer é pedido de novo, só para aquela foto (FOTO_INACESSIVEL de 07/12/2026)', async () => {
+    const dest = new DestinoPasta(pasta, () => relogio);
+    const est = { ativas: Array.from({ length: 30 }, uuid), concluidos: [] as string[], baixadas: [] as string[], pedidos: [] as number[] };
+    const r = await executarCompleto(deps(est, dest));
+    expect(r).toMatchObject({ ok: true, fotos: 30 });
+    expect(est.baixadas).toHaveLength(30);
+    expect(est.pedidos[0]).toBe(30);
+    expect(est.pedidos.slice(1).every((n) => n === 1)).toBe(true);
+    expect(est.pedidos.length).toBeGreaterThan(1);
   });
 
   it('foto já copiada não é baixada de novo (imutável, mesmo nome); foto nova é', async () => {
