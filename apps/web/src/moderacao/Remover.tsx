@@ -12,7 +12,7 @@ import { MOTIVOS, type MotivoId } from './regras';
  * o servidor confere o papel, registra quem decidiu e o motivo, avisa o vendedor e o anúncio sai do site na hora; a página do
  * Facebook retira o post no próximo minuto (o agendador concilia).
  */
-export function RemoverModeracao({ anuncioId, donoId }: { anuncioId: string; donoId: string }) {
+export function RemoverModeracao({ anuncioId, donoId, onRemovido }: { anuncioId: string; donoId: string; onRemovido?: () => void }) {
   const { estado } = useSessao();
   const { enviando, executar } = useEnvio();
   const [aberto, setAberto] = useState(false);
@@ -39,6 +39,7 @@ export function RemoverModeracao({ anuncioId, donoId }: { anuncioId: string; don
       return;
     }
     setFeito(true);
+    onRemovido?.();
   }
 
   if (feito) {

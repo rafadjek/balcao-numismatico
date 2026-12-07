@@ -23,7 +23,7 @@ import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
 import {
   TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
-  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, separarOpcoes, textoAlertas, textoBusca,
+  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, semMarca, separarOpcoes, textoAlertas, textoBusca,
   textoMeus, type Comando, type ItemBusca
 } from './robo-menu.ts';
 import { formatarPreco } from './rotas-negociacao.ts';
@@ -416,7 +416,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     if (r.status >= 400) throw erroDe(r);
     if (r.corpo.situacao !== 'nova') return aceito(c);   // repetida, descartada pelo ritmo ou SAIR (a confirmação já está na fila)
     const conv = { estado: String(r.corpo.estado ?? 'inicio'), contexto: (r.corpo.contexto ?? {}) as Obj, vinculado: r.corpo.conta !== null && r.corpo.conta !== undefined };
-    const cmd = interpretar(corpo.texto, conv.estado, conv.contexto, r.corpo.primeira === true, corpo.midia);
+    const cmd = interpretar(semMarca(corpo.texto), conv.estado, conv.contexto, r.corpo.primeira === true, corpo.midia);
     const resp = await executar(cmd, prot.numero_hmac, cfg, ctx, conv);
     // Nada a dizer e nada mudou (fim de lote fora do anúncio): não grava, para não cancelar a resposta que ainda está na fila.
     const igual = resp.textos.length === 0 && resp.estado === conv.estado && JSON.stringify(resp.contexto) === JSON.stringify(conv.contexto);

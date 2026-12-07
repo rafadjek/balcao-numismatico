@@ -143,6 +143,7 @@ async function preencherAnuncio(p: Page, titulo: string, cor: readonly number[],
   await expect(p.getByLabel('Tipo', { exact: true })).toHaveCount(0);
   await expect(p.getByLabel('País', { exact: true })).toHaveCount(0);
   await p.getByLabel('Título', { exact: true }).fill(titulo);
+  await p.screenshot({ path: `${CAPTURAS}/03a-anunciar-fotos-${p.viewportSize()?.width ?? 0}.png`, fullPage: true });
   await continuar(p);
   await etapa(p, 2, 'Descrição e preço');
   await p.getByRole('textbox', { name: 'Descrição' }).fill(d.descricao);
@@ -249,6 +250,18 @@ for (const [largura, canais, cor] of [[390, 'fora_do_ar', [185, 140, 60]], [1280
       expect(selos, nome).toContain(`${nome}: ${canais === 'fora_do_ar' ? 'Degradado' : 'Aguardando credencial'}`);
     }
     await conferir(mod, '10-admin', largura, axeAchados);
+
+    // 6b. 07/12/2026: o admin remove o anúncio de outra conta pela página do anúncio (sai do site e do Facebook)
+    await p.goto(comp.page.url());
+    await expect(p.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+    await p.getByRole('button', { name: 'Remover anúncio (moderação)' }).click();
+    await p.locator('.remover-mod').getByLabel('Motivo').selectOption({ index: 1 });
+    await conferir(mod, '10b-remover-anuncio', largura, axeAchados);
+    await p.getByRole('button', { name: 'Sim, remover' }).click();
+    await expect(p.getByText(/Anúncio removido\. Ele já saiu do site/)).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Ver contato' })).toHaveCount(0);
+    await captura(mod, '10c-anuncio-removido', largura);
+    expect((await controle<{ estado: string }>('anuncio', { titulo })).estado).toBe('removido');
 
     // 7. A vendedora exclui a conta; o tick termina o serviço e o anúncio some
     p = vend.page;

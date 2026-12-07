@@ -267,6 +267,16 @@ describe('fila do robô (A67, A68, A71, A82, A84)', () => {
     expect((await rpcI('robo_reservar', { executor: 'vm-1' })).corpo.motivo).toBe('teto');
   });
 
+  it('enquete conta 2 no teto do chip (0440): 30 respostas com opções na última hora já são 60 mensagens', async () => {
+    expect((await q(`SELECT interno.wa_peso('Oi\n\n⟦A|B⟧') AS a, interno.wa_peso('Oi ⟦A') AS b, interno.wa_peso(NULL) AS c`))[0]).toEqual({ a: 2, b: 1, c: 1 });
+    await prontoParaEnviar();
+    const num = numero();
+    await receber(num);
+    await adm.query(`INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto, estado, enviado_em) SELECT $1, 'resposta', E'x\\n\\n⟦A|B⟧', 'enviado', now() - interval '30 minutes' FROM generate_series(1, 30)`, [num.numero_hmac]);
+    expect((await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['Acima do teto'] })).corpo.enfileiradas).toBe(0);
+    expect((await rpcI('robo_reservar', { executor: 'vm-1' })).corpo.motivo).toBe('teto');
+  });
+
   it('QR só para admin com senha confirmada, vence em 60 s e some ao conectar (A83)', async () => {
     const Adm = await mkConta(); const Comum = await mkConta();
     await adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, 'admin')`, [Adm.id]);

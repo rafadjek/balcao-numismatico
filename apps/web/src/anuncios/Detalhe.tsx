@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { z } from 'zod';
 import type { TiposPeca } from '@balcao/shared/contratos';
 import { formatarReais } from '@balcao/shared/formatos';
@@ -186,6 +186,7 @@ export default function Detalhe() {
   const { estado, recarregar } = useCargaPublica(codigo, (api, sinal) => api.chamar<DetalheAnuncio>('GET /anuncios/:codigo', { params: { codigo }, sinal }));
   const visao = useVisao();
   const tipos = useCargaPublica('tipos', (api, sinal) => api.chamar<Tipos>('GET /tipos-peca', { sinal }));
+  const [removido, setRemovido] = useState(false);
 
   useEffect(() => {
     if (estado.fase !== 'ok') return;
@@ -256,8 +257,8 @@ export default function Detalhe() {
               {a.preco_por_peca && <span className="detalhe__por-peca medida">{formatarReais(a.preco_por_peca.centavos)} {a.preco_por_peca.rotulo}</span>}
             </div>
           </header>
-          {!vendida && <Acoes a={a} visao={visao} />}
-          <RemoverModeracao anuncioId={a.id} donoId={a.vendedor.id} />
+          {!vendida && !removido && <Acoes a={a} visao={visao} />}
+          <RemoverModeracao anuncioId={a.id} donoId={a.vendedor.id} onRemovido={() => setRemovido(true)} />
           <p className="aviso-fixo">
             <Icone nome="info" tamanho={20} />
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>

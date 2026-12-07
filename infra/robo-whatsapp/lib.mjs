@@ -110,7 +110,7 @@ export const ehVazia = (m) => textoDe(m) === '' && midiaDe(m) === null;
 /**
  * Enquetes enviadas (as opções para tocar). O WhatsApp manda o voto cifrado com o segredo da enquete: o Baileys precisa da mensagem
  * original (getMessage) para abri-lo. Só a ÚLTIMA enquete de cada número vale, e uma vez só (voto trocado depois é ignorado: a
- * conversa já andou). Guarda até 500 enquetes por 24 h; `json`/`carregar` levam a lista para o disco (sobrevive a reinício).
+ * conversa já andou). Guarda até 500 enquetes por 2 h; `json`/`carregar` levam a lista para o disco (sobrevive a reinício).
  * O número fica só aqui, na memória e no arquivo da pasta protegida do robô (a mesma da sessão do WhatsApp).
  */
 export class Enquetes {
@@ -124,7 +124,7 @@ export class Enquetes {
     this.limpar();
   }
   limpar() {
-    const limite = this.agora() - 24 * 3600_000;
+    const limite = this.agora() - 2 * 3600_000; // igual à conversa no banco (wa_sessao, 2 h): voto em enquete mais velha não vale
     for (const [k, v] of this.itens) if (v.em < limite) this.itens.delete(k);
     while (this.itens.size > 500) this.itens.delete(this.itens.keys().next().value);
   }

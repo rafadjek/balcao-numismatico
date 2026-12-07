@@ -14,7 +14,9 @@ export const TEXTO_VERSAO_CATALOGO = 'wa-cat-2026-12-06';
  * manda as opções como enquete do WhatsApp (o botão de verdade só existe na API oficial, paga). O toque volta como texto da opção,
  * então cada rótulo precisa ser entendido aqui também quando digitado. Mínimo 2 e máximo 12 opções (limite da enquete).
  */
-export const comOpcoes = (texto: string, opcoes: readonly string[]): string => (opcoes.length >= 2 ? `${texto}\n\n⟦${opcoes.slice(0, 12).join('|')}⟧` : texto);
+/** Tira "⟦" e "⟧" de texto vindo de fora (mensagem, título), para ninguém montar opções falsas na enquete. */
+export const semMarca = (t: string): string => t.replace(/[⟦⟧]/g, '');
+export const comOpcoes = (texto: string, opcoes: readonly string[]): string => (opcoes.length >= 2 ? `${semMarca(texto)}\n\n⟦${opcoes.slice(0, 12).join('|')}⟧` : texto);
 export function separarOpcoes(t: string): { texto: string; opcoes?: string[] } {
   const m = /\n\n⟦([^⟦⟧]{1,1300})⟧$/.exec(t);
   if (!m) return { texto: t };
@@ -60,7 +62,7 @@ export type Comando =
   | { tipo: 'midia'; midia: string };
 
 /** CANCELAR, MENU ou 0 dentro do anúncio: desiste e apaga as fotos. VOLTAR volta uma etapa (robo-anunciar.ts). */
-const SAIR_DO_ANUNCIO = new Set(['CANCELAR', 'MENU', 'VOLTAR AO MENU', 'INICIO', '0']);
+const SAIR_DO_ANUNCIO = new Set(['CANCELAR', 'CANCELAR ANUNCIO', 'MENU', 'VOLTAR AO MENU', 'INICIO', '0']);
 export const emAnuncio = (estado: string): boolean => estado.startsWith('anunciar_');
 /** CANCELAR é palavra de SAIR (A70), mas dentro do anúncio só desiste do anúncio. */
 export const ehCancelar = (texto: string): boolean => normalizar(texto) === 'CANCELAR';
@@ -75,6 +77,8 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
     return { tipo: 'anunciar_passo', texto };
   }
   if (midia) return { tipo: 'midia', midia };
+  // Toque numa enquete velha do anúncio (a conversa de 2 h já expirou): só o menu, nunca SAIR.
+  if (n === 'CANCELAR ANUNCIO') return { tipo: 'menu', naoEntendi: false };
   const vinc = /^VINCULAR\s*(\d{6})$/.exec(n) ?? (estado === 'vincular' ? /^(\d{6})$/.exec(n) : null);
   if (vinc) return { tipo: 'vincular', codigo: vinc[1] as string };
   const vend = /^VENDIDO\s*#?\s*(?:NUM\s*-?\s*)?(\d{1,9})$/.exec(n);

@@ -43,7 +43,7 @@ const CONTEXTO_MAX = 1900; // a wa_sessao aceita 2000 bytes no texto do jsonb (q
 
 /** Rótulos das opções (o toque na enquete volta como este texto; digitado também vale). */
 export const OP = {
-  continuar: 'Continuar', refazer: 'Refazer as fotos', voltar: 'Voltar', cancelar: 'Cancelar', usarTitulo: 'Usar este título',
+  continuar: 'Continuar', refazer: 'Refazer as fotos', voltar: 'Voltar', cancelar: 'Cancelar anúncio', usarTitulo: 'Usar este título',
   combinar: 'A combinar', pular: 'Pular', usarDescricao: 'Usar a descrição sugerida', publicar: 'Publicar',
   replica: 'É réplica', original: 'Não é réplica', apagarIa: 'Apagar os dados da IA'
 } as const;

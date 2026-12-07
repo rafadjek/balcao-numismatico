@@ -98,7 +98,10 @@ test('enquete: só a última de cada número vale, uma vez; voto vazio ou opçã
   copia.carregar(e.json());
   assert.deepEqual(copia.mensagem('C'), { x: 3 });
   copia.carregar('{estragado');
-  t = 25 * 3600_000;
+  t += 3600_000;
+  copia.limpar();
+  assert.deepEqual(copia.mensagem('C'), { x: 3 }); // 1 h: ainda vale
+  t += 3600_000 + 1;
   copia.limpar();
   assert.equal(copia.mensagem('C'), undefined);
 });

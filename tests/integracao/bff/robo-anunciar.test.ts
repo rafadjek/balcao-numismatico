@@ -99,14 +99,14 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await mandaFoto(de)).toBe('');
     expect(await mandaFoto(de)).toBe('');
     expect(await diz(de, '', 'fotos_fim')).toContain('Recebi 2 fotos');
-    expect(opcoesDe.get(de)).toEqual(['Continuar', 'Refazer as fotos', 'Cancelar']);
+    expect(opcoesDe.get(de)).toEqual(['Continuar', 'Refazer as fotos', 'Cancelar anúncio']);
     expect(await diz(de, 'Continuar')).toContain('Escreva o *título*');   // a conta não aceitou a IA: pede o título
-    expect(opcoesDe.get(de)).toEqual(['Voltar', 'Cancelar']);
+    expect(opcoesDe.get(de)).toEqual(['Voltar', 'Cancelar anúncio']);
     expect(await diz(de, 'Voltar')).toContain('Recebi 2 fotos');
     expect(await diz(de, 'Continuar')).toContain('Escreva o *título*');
     expect(await diz(de, 'Fale comigo 61 99999-0000')).toContain('não pode ter telefone');
     expect(await diz(de, 'Moeda 960 Reis 1868 Imperio')).toContain('Qual é o *preço*?');
-    expect(opcoesDe.get(de)).toEqual(['A combinar', 'Voltar', 'Cancelar']);
+    expect(opcoesDe.get(de)).toEqual(['A combinar', 'Voltar', 'Cancelar anúncio']);
     expect(await diz(de, 'caro')).toContain('Não entendi o preço');
     expect(await diz(de, 'Voltar')).toContain('O título está assim');
     expect(await diz(de, 'Usar este título')).toContain('Qual é o *preço*?');
@@ -116,7 +116,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(resumo).toContain('*Preço:* R$ 35,90');
     expect(resumo).toContain('*Fotos:* 2');
     expect(resumo).not.toContain('⟦');
-    expect(opcoesDe.get(de)).toEqual(['Publicar', 'É réplica', 'Voltar', 'Cancelar']);
+    expect(opcoesDe.get(de)).toEqual(['Publicar', 'É réplica', 'Voltar', 'Cancelar anúncio']);
     const fim = await diz(de, 'Publicar');
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);

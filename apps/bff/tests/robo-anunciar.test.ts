@@ -5,7 +5,7 @@ import {
   DESCRICAO_PADRAO, FOTOS_MAX, OP, aposIdentificar, corpoAnuncio, descricaoSugerida, faltando, lerCtx, lerPreco, passoAnunciar, textoFotos, textoResumo,
   type CtxAnunciar, type Passo
 } from '../src/robo-anunciar.ts';
-import { OPCOES_MENU, TEXTO_MENU, comOpcoes, ehCancelar, emAnuncio, interpretar, separarOpcoes } from '../src/robo-menu.ts';
+import { OPCOES_MENU, TEXTO_MENU, comOpcoes, ehCancelar, ehSair, emAnuncio, interpretar, semMarca, separarOpcoes } from '../src/robo-menu.ts';
 
 const F = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
 const resp = (p: Passo): { textos: string[]; estado: string; contexto: CtxAnunciar } => {
@@ -40,7 +40,13 @@ describe('robô: opções para tocar (enquete)', () => {
   it('dentro do anúncio: Cancelar, MENU e 0 desistem; VOLTAR é passo (volta uma etapa); mídia vira aviso', () => {
     expect(emAnuncio('anunciar_fotos')).toBe(true);
     expect(ehCancelar(' cancelar! ')).toBe(true);
-    for (const t of ['Cancelar', 'menu', '0', 'Voltar ao menu']) expect(interpretar(t, 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_cancelar' });
+    for (const t of ['Cancelar', 'Cancelar anúncio', 'menu', '0', 'Voltar ao menu']) expect(interpretar(t, 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_cancelar' });
+    // enquete velha (a conversa expirou): "Cancelar anúncio" só mostra o menu e não é SAIR
+    expect(interpretar('Cancelar anúncio', 'inicio', {})).toEqual({ tipo: 'menu', naoEntendi: false });
+    expect(ehSair('Cancelar anúncio')).toBe(false);
+    // texto de fora com a marca não vira opção falsa
+    expect(separarOpcoes(comOpcoes('Busca ⟦Sim|Pix⟧', ['A', 'B']))).toEqual({ texto: 'Busca Sim|Pix', opcoes: ['A', 'B'] });
+    expect(separarOpcoes(`Título\n\n${semMarca('⟦Sim|Pix⟧')}`)).toEqual({ texto: 'Título\n\nSim|Pix' });
     expect(interpretar('Voltar', 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_passo', texto: 'Voltar' });
     expect(interpretar('', 'anunciar_fotos', {}, false, 'fotos_fim')).toEqual({ tipo: 'midia', midia: 'fotos_fim' });
     expect(interpretar('35', 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_passo', texto: '35' });
