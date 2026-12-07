@@ -143,22 +143,25 @@ export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fet
       return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
     },
     async publicarFotos(texto, urls) {
-      const ids: string[] = [];
-      for (const url of urls.slice(0, 10)) {
+      // Todas as fotos sobem ao mesmo tempo (cada uma leva ~3,5 s; uma por vez, 2 fotos já passavam do tempo do tick, 07/12/2026).
+      // A ordem do post é a da lista, não a de chegada.
+      const subidas = await Promise.all(urls.slice(0, 10).map(async (url): Promise<{ id: string } | Falha> => {
         let r: Response;
         try {
           r = await postar(`/${cfg.paginaId}/photos`, { url, published: 'false' });
         } catch {
-          for (const id of ids) await apagar(id);
           return { tipo: 'falha', codigo: 'REDE', degradar: false };
         }
         const j = (await ler(r)) as { id?: unknown } | null;
-        if (r.status !== 200 || typeof j?.id !== 'string' || !POST_ID.test(j.id)) {
-          for (const id of ids) await apagar(id);   // foto solta não fica na página
-          const c = classificar(r.status, j);
-          return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
-        }
-        ids.push(j.id);
+        if (r.status === 200 && typeof j?.id === 'string' && POST_ID.test(j.id)) return { id: j.id };
+        const c = classificar(r.status, j);
+        return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
+      }));
+      const ids = subidas.flatMap((s) => ('id' in s ? [s.id] : []));
+      const erro = subidas.find((s): s is Falha => !('id' in s));
+      if (erro) {
+        await Promise.all(ids.map(apagar));   // foto solta não fica na página
+        return erro;
       }
       if (!ids.length) return { tipo: 'falha', codigo: 'SEM_FOTO', degradar: false };
       const anexos: Record<string, string> = {};

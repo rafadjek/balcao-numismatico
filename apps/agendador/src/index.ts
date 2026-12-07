@@ -43,7 +43,10 @@ export async function executarTick(
       headers: { ...cab, 'content-type': 'application/json', 'content-length': String(new TextEncoder().encode(corpo).byteLength) },
       body: corpo,
       redirect: 'manual', // o Workers recusa 'error' (TypeError antes de sair); 3xx não é 200/204, então conta como falha
-      signal: AbortSignal.timeout(opc.timeoutMs ?? 10_000)
+      // 50 s: o tick que publica no Facebook sobe as fotos e cria o post (10 a 20 s). Cortar a chamada cancela o tick no meio
+      // (o post saía, mas o sistema não ficava sabendo e tentava de novo: 8 tentativas e 37 min em 07/12/2026). Tick que se
+      // sobrepõe ao seguinte não repete nada: cada job fica reservado no banco (post 2 min, vitrine 3 min), mais que estes 50 s.
+      signal: AbortSignal.timeout(opc.timeoutMs ?? 50_000)
     });
     let contagens: Record<string, number> | undefined;
     try {

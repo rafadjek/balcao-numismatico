@@ -192,6 +192,13 @@ describe('visibilidade: matriz estado x pausa x conta em lista, detalhe, HTML e 
         expect(html.texto).toContain('noindex');
       }
       expect((await fetch(`${B.url}${urlFoto}`)).status, `midia ${rot}`).toBe(resto ? 200 : 404);
+      // og:image de endereço fixo: segue a página (vendido sem pausa bloqueadora ainda mostra a foto; o resto, 404)
+      const og = await fetch(`${A.url}/anuncio/${numero(v.codigo)}/foto`);
+      expect(og.status, `og foto ${rot}`).toBe(resto ? 200 : 404);
+      if (resto) {
+        expect(og.headers.get('content-type')).toBe('image/webp');
+        expect(html.texto).toContain(`/anuncio/${numero(v.codigo)}/foto"`);
+      }
     }
     await estado(v.id, 'ativo');
     // L8: toda conta que não está ativa esconde o anúncio em todas as saídas (antes só 'suspensa' era conferida)
@@ -203,6 +210,7 @@ describe('visibilidade: matriz estado x pausa x conta em lista, detalhe, HTML e 
       expect(hx.status, `html conta ${ec}`).toBe(404);
       expect(hx.texto).not.toMatch(/og:title|matriz de visibilidade/);
       expect((await fetch(`${A.url}${urlFoto}`)).status, `midia conta ${ec}`).toBe(404);
+      expect((await fetch(`${A.url}/anuncio/${numero(v.codigo)}/foto`)).status, `og foto conta ${ec}`).toBe(404);
       expect((await get(A, `/api/perfis/${dono.id}`)).status, `perfil conta ${ec}`).toBe(404);
     }
     await a.adm.query(`UPDATE balcao.conta SET estado = 'ativa' WHERE id = $1`, [dono.id]);

@@ -54,6 +54,25 @@ describe('post com todas as fotos (0460)', () => {
     for (const c of g.chamadas) expect(c.url).not.toContain(CFG.token);
   });
 
+  it('as fotos sobem ao mesmo tempo e o post mantém a ordem da lista, mesmo com a 1ª chegando por último', async () => {
+    let abertas = 0; let maxAbertas = 0;
+    const f = (async (url: string | URL, init: RequestInit = {}) => {
+      const u = String(url);
+      if (u.endsWith('/photos')) {
+        const foto = new URLSearchParams(String(init.body)).get('url') ?? '';
+        abertas++; maxAbertas = Math.max(maxAbertas, abertas);
+        await new Promise((ok) => setTimeout(ok, foto.endsWith('/1') ? 40 : 5));
+        abertas--;
+        return json(200, { id: foto.endsWith('/1') ? '81' : foto.endsWith('/2') ? '82' : '83' });
+      }
+      const corpo = new URLSearchParams(String(init.body));
+      return json(200, { id: `${CFG.paginaId}_${corpo.get('attached_media[0]')?.includes('81') && corpo.get('attached_media[2]')?.includes('83') ? '1' : '0'}` });
+    }) as typeof fetch;
+    const fb = criarFacebookGraph(CFG, { fetch: f });
+    expect(await fb.publicarFotos('t', ['https://a/1', 'https://a/2', 'https://a/3'])).toEqual({ tipo: 'ok', postId: `${CFG.paginaId}_1` });
+    expect(maxAbertas).toBe(3);
+  });
+
   it('foto recusada: apaga as que já subiram e devolve a falha; post com 200 sem id = incerto', async () => {
     let n = 0;
     const g = graph((url, init) => {

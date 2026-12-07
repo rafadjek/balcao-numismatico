@@ -218,8 +218,35 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     const cab = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' };
     const a = await detalhe(c, c.req.param('codigo') ?? '');
     if (!a) return c.body(paginaNaoEncontrada(modelo), 404, cab);
-    const img = a.fotos[0] ? `${c.get('config').siteOrigin}${await linkPublico(c, a.fotos[0].id, '1600')}` : null;
+    // Endereço fixo (não vence): o Facebook e o WhatsApp guardam o og:image e buscam a imagem de novo mais tarde; o link
+    // temporário de 5 a 10 min virava "link indisponível" no post (07/12/2026).
+    const img = a.fotos[0] ? `${c.get('config').siteOrigin}/anuncio/${String(a.codigo).slice(1)}/foto` : null;
     return c.body(paginaAnuncio(modelo, { titulo: a.titulo, descricao: a.descricao, url: `${c.get('config').siteOrigin}/anuncio/${String(a.codigo).slice(1)}`, imagem: img, preco: a.preco_formatado }), 200, cab);
+  });
+
+  /** Foto 1600 do cache (1 h) ou do Storage; só para foto pública. */
+  async function lerPublica(id: string, tam: string): Promise<Uint8Array<ArrayBuffer> | null | 'erro'> {
+    const chaveObj = `${id}/${tam}.webp`;
+    const hit = cache.get(chaveObj);
+    if (hit && hit.ate > d.agora()) return hit.bytes;
+    if (!d.armazenamento) return 'erro';
+    const dados = await d.armazenamento.ler(chaveObj);
+    if (dados && dados !== 'erro') { if (cache.size >= 200) cache.delete(cache.keys().next().value as string); cache.set(chaveObj, { bytes: dados, ate: d.agora() + 3_600_000 }); }
+    return dados;
+  }
+
+  // Primeira foto do anúncio por um endereço fixo (og:image). Só enquanto o anúncio é público: pausado, vendido, removido ou de
+  // conta suspensa dá 404, como a página. Cache curto para a retirada valer logo.
+  app.get('/anuncio/:codigo/foto', async (c) => {
+    const nao = (status: 404 | 503) => c.body(null, status, { 'cache-control': 'no-store' });
+    let a: Obj | null;
+    try { a = await detalhe(c, c.req.param('codigo') ?? ''); } catch { return nao(503); }
+    const id = a?.fotos?.[0]?.id;
+    if (typeof id !== 'string' || !UUID.test(id)) return nao(404);
+    const dados = await lerPublica(id.toLowerCase(), '1600');
+    if (dados === 'erro') return nao(503);
+    if (!dados) return nao(404);
+    return c.body(dados, 200, { 'content-type': 'image/webp', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=600' });
   });
 
   // ---------------------------------------------------------------- mídia
