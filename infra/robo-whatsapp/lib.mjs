@@ -85,6 +85,18 @@ export function midiaDe(m) {
   return null;
 }
 
+/**
+ * WebP vira JPEG aqui na VM: o site só aceita JPEG e PNG (o processador de fotos estoura a memória com WebP; no site,
+ * quem converte é o navegador). Gira pela orientação da câmera, fica só a 1ª imagem de um WebP animado e sai sem metadados.
+ * Imagem ilegível ou gigante (mais de 4096 x 4096, o maior tamanho HD do WhatsApp): lança erro, e o robô avisa a pessoa que a foto falhou.
+ */
+export async function webpParaJpeg(buf) {
+  const { default: sharp } = await import('sharp');
+  sharp.cache(false);
+  sharp.concurrency(1); // e2-micro: 1 GB de memória
+  return sharp(buf, { limitInputPixels: 4096 * 4096, failOn: 'error' }).rotate().flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+}
+
 /** Fila de uma pista só: cada mensagem é tratada depois da anterior (fotos em sequência não disputam o mesmo anúncio). */
 export function filaUnica(aoFalhar = () => {}) {
   let cauda = Promise.resolve();

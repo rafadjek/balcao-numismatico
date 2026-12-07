@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FOTO_MAX_BYTES, assinar, digitosDoJid, esperaS, filaUnica, midiaDe, numeroDe, textoDe } from './lib.mjs';
+import sharp from 'sharp';
+import { FOTO_MAX_BYTES, assinar, digitosDoJid, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
 
 test('assinatura no formato do site (versão 1, base64url, valor único)', () => {
   const c = assinar({ chave: 'k'.repeat(40), caminho: '/api/interno/robo/estado', corpo: '{}', agora: 0, nonce: 'n'.repeat(22) });
@@ -59,4 +60,22 @@ test('fila de uma pista: tarefas em ordem, uma falha não trava as próximas', a
   await a; await assert.rejects(b); await c;
   assert.deepEqual(ordem, [1, 2, 3]);
   assert.deepEqual(falhas, ['x']);
+});
+
+test('WebP vira JPEG sem metadados, de pé pela orientação, transparência em branco; lixo dá erro', async () => {
+  // Foto "deitada" 300x200 com EXIF orientação 6 (girar 90°): deve sair 200x300.
+  const webp = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#a08040' } })
+    .withMetadata({ orientation: 6, exif: { IFD0: { Copyright: 'segredo' } } }).webp().toBuffer();
+  const jpg = await webpParaJpeg(webp);
+  assert.deepEqual([...jpg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  const meta = await sharp(jpg).metadata();
+  assert.equal(meta.format, 'jpeg');
+  assert.deepEqual([meta.width, meta.height], [200, 300]);
+  assert.equal(meta.exif, undefined);
+  assert.ok(!jpg.includes(Buffer.from('segredo')));
+  // Transparência vira fundo branco.
+  const transp = await sharp({ create: { width: 10, height: 10, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).webp().toBuffer();
+  const { data } = await sharp(await webpParaJpeg(transp)).raw().toBuffer({ resolveWithObject: true });
+  assert.ok(data[0] > 240);
+  await assert.rejects(webpParaJpeg(Buffer.from('não é imagem')));
 });

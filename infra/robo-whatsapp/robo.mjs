@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { hostname } from 'node:os';
 import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, useMultiFileAuthState } from 'baileys';
-import { FOTO_MAX_BYTES, assinar, esperaS, filaUnica, midiaDe, numeroDe, textoDe } from './lib.mjs';
+import { FOTO_MAX_BYTES, assinar, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
 
 const SITE = (process.env.SITE_URL ?? '').replace(/\/+$/, '');
 const CHAVE = process.env.ROBO_HMAC ?? '';
@@ -119,11 +119,22 @@ async function tratar(m, s) {
     let img;
     try {
       img = await downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage });
-    } catch {
+    } catch (e) {
+      log('foto_nao_baixou', { erro: String(e?.message ?? e).slice(0, 80) });
       img = null;
     }
+    let tipo = midia.mime;
+    if (img && img.length <= FOTO_MAX_BYTES && tipo === 'image/webp') {
+      try {
+        img = await webpParaJpeg(img);
+        tipo = 'image/jpeg';
+      } catch (e) {
+        log('webp_nao_converteu', { erro: String(e?.message ?? e).slice(0, 80) });
+        img = null;
+      }
+    }
     if (img && img.length > 0 && img.length <= FOTO_MAX_BYTES) {
-      r = await chamar('/api/interno/robo/foto', { mensagem_id: id, de, tipo: midia.mime, imagem_b64: Buffer.from(img).toString('base64') }, 60_000);
+      r = await chamar('/api/interno/robo/foto', { mensagem_id: id, de, tipo, imagem_b64: Buffer.from(img).toString('base64') }, 60_000);
       if (r.status !== 200) log('foto_nao_aceita', { status: r.status });
     }
     // Não baixou, grande demais ou o site não respondeu: avisa a pessoa pela rota da mensagem (id próprio, para não ser "repetida").
