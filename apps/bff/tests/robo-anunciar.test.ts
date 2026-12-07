@@ -128,6 +128,31 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect([nada.estado, nada.contexto.g, nada.textos[0]]).toEqual(['anunciar_titulo', 1, expect.stringContaining('não reconheceu')]);
   });
 
+  it('várias peças na foto (IA): avisa a lista, vira lote de coleção com a quantidade, descrição com as peças; "É uma peça só" desfaz', () => {
+    const s = { tipo: 'moeda', titulo: 'Lote de moedas do Império', campos: {}, pecas: [
+      { n: 1, descricao: '960 Réis 1810', caixa: [0, 0, 500, 500] }, { n: 2, descricao: '80 Réis 1830', caixa: [0, 500, 500, 1000] },
+      { n: 3, descricao: 'Ligue 11 99999-8888 para comprar', caixa: null }, { n: 4, descricao: '40 Réis 1825', caixa: null }
+    ] };
+    let r = resp(aposIdentificar({ f: F }, s as never, true));
+    expect(r.contexto).toMatchObject({ q: 3, lp: '1. 960 Réis 1810\n2. 80 Réis 1830\n3. 40 Réis 1825' });   // a peça com telefone sai
+    expect(r.textos.join('\n')).toContain('a IA viu *3 peças*');
+    r = resp(passoAnunciar(r.estado, r.contexto, 'Usar este título'));
+    r = resp(passoAnunciar(r.estado, r.contexto, '120'));
+    expect(ops(r)).toContain(OP.usarDescricao);
+    expect(descricaoSugerida(r.contexto)).toContain('Peças na foto:\n1. 960 Réis 1810');
+    r = resp(passoAnunciar(r.estado, r.contexto, 'Pular'));
+    expect(r.contexto.d).toContain('3. 40 Réis 1825');
+    expect(r.textos.at(-1)).toContain('*Peças:* 3 (lote de coleção)');
+    expect(ops(r)).toContain(OP.umaPeca);
+    const corpo = corpoAnuncio(r.contexto, 1, true);
+    expect(corpo).toMatchObject({ categoria: 'lote_colecao', quantidade: 3 });
+    expect(ROTAS_M1.find((x) => x.id === 'PUT /meus-anuncios/:id')?.entrada.corpo?.safeParse(corpo).success).toBe(true);
+    const uma = resp(passoAnunciar(r.estado, r.contexto, 'É uma peça só'));
+    expect([uma.contexto.q, corpoAnuncio(uma.contexto, 1, false).categoria]).toEqual([undefined, 'peca_avulsa']);
+    // uma peça só: nada de lote
+    expect(resp(aposIdentificar({ f: F }, { ...s, pecas: s.pecas.slice(0, 1) } as never, true)).contexto.q).toBeUndefined();
+  });
+
   it('o corpo do anúncio passa no contrato do site (PUT /meus-anuncios/:id) e as fotos levam anverso, reverso e detalhe', () => {
     const x: CtxAnunciar = { f: [...F, '33333333-3333-4333-8333-333333333333'], ti: 'Moeda 960 Reis 1868', p: null, d: DESCRICAO_PADRAO };
     const corpo = corpoAnuncio(x, 1, true);

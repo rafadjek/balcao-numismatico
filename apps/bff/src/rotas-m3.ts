@@ -17,7 +17,7 @@ import { ipHmac } from './ip.ts';
 import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, ProcessadorPort, RespostaRpc } from './portas.ts';
 import {
   FOTOS_MAX, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FORA, TEXTO_FOTOS_DEPOIS,
-  TEXTO_MIDIA_FORA, aposIdentificar, corpoAnuncio, faltando, lerCtx, passoAnunciar, textoFotos, type CtxAnunciar, type Passo
+  TEXTO_MIDIA_FORA, aposIdentificar, categoriaDe, corpoAnuncio, faltando, lerCtx, passoAnunciar, textoFotos, type CtxAnunciar, type Passo
 } from './robo-anunciar.ts';
 import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
@@ -80,6 +80,9 @@ function motivoAnuncio(r: RespostaRpc | null): string {
   if (!r) return 'algum dado não passou na conferência do site';
   if (r.status === 429) return 'houve muitas tentativas agora';
   const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
+  // Foto repetida: diz qual anúncio está com a foto, para a pessoa achar (e apagar, se for um rascunho esquecido) em Meus anúncios.
+  const outro = typeof r.corpo.anuncio === 'string' && /^#NUM-\d{1,9}$/.test(r.corpo.anuncio) ? r.corpo.anuncio : null;
+  if (cod === 'FOTO_REPETIDA' && outro) return `uma das fotos já está no seu anúncio ${outro}, que continua aberto (veja em Meus anúncios no site)`;
   const m: Record<string, string> = {
     FOTO_REPETIDA: 'uma das fotos já está em outro anúncio seu que continua aberto', LIMITE_ANUNCIOS: 'você chegou ao limite de anúncios ativos',
     VALIDACAO_INCOMPLETA: 'faltam dados ou fotos', CONTA_SUSPENSA: 'a sua conta não pode publicar agora', CONTA_BANIDA: 'a sua conta não pode publicar',
@@ -285,18 +288,23 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
    */
   async function publicar(x: CtxAnunciar, num: string, site: string, ctx: Record<string, unknown>): Promise<Resp> {
     return comSessao(num, ctx, async (hash, marcar) => {
-      const cr = await rpcS('anuncio_criar', hash, ctx, { tipo: x.t ?? 'outro', categoria: 'peca_avulsa' });
+      const cr = await rpcS('anuncio_criar', hash, ctx, { tipo: x.t ?? 'outro', categoria: categoriaDe(x) });
       if (cr.status === 429) return { textos: ['Você chegou ao limite de anúncios novos por agora. Tente de novo mais tarde respondendo *PUBLICAR*.'], estado: 'anunciar_confirmar', contexto: x as unknown as Obj };
       if (cr.status !== 201) return menuCom(`Não consegui criar o anúncio: ${motivoAnuncio(cr)}.`);
       const id = String(cr.corpo.id);
       marcar(id);
       let versao = int(cr.corpo.versao);
       const rascunho = async (motivo: string): Promise<Resp> => {
+        let descartou = false;
         try {
           const at = await rpcS('anuncio_dono', hash, ctx, { id });
-          await rpcS('anuncio_acao', hash, ctx, { id, acao: 'descartar', versao: at.status === 200 ? int(at.corpo.versao) : versao });
-        } catch { /* fica como rascunho; não aparece no WhatsApp e não trava foto repetida (0450) */ }
-        return menuCom(`Não consegui publicar porque ${motivo}. Não guardei nada pela metade: quando quiser, comece de novo em *Anunciar uma peça*.`);
+          const ds = await rpcS('anuncio_acao', hash, ctx, { id, acao: 'descartar', versao: at.status === 200 ? int(at.corpo.versao) : versao });
+          descartou = ds.status === 200;
+          if (!descartou) d.log({ evento: 'robo_descartar_falhou', status: ds.status });
+        } catch { d.log({ evento: 'robo_descartar_falhou', status: 0 }); }
+        return menuCom(descartou
+          ? `Não consegui publicar porque ${motivo}. Não guardei nada pela metade: quando quiser, comece de novo em *Anunciar uma peça*.`
+          : `Não consegui publicar porque ${motivo}. O anúncio ficou guardado como rascunho em ${site}/meus-anuncios: dá para terminar ou apagar por lá.`);
       };
       const editar = async (comFotos: boolean): Promise<RespostaRpc | null> => {
         const corpo = corpoAnuncio(x, versao, comFotos);
@@ -381,9 +389,8 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         const r = await rpcI('robo_meus', ctx, { numero_hmac: num });
         if (r.status === 403) return { textos: [TEXTO_NAO_VINCULADO(site)], estado: 'vincular', contexto: {} };
         if (r.status !== 200) return menu('Não consegui buscar seus anúncios agora.');
-        // Rascunho não aparece no WhatsApp (pedido do Rafael, 07/12/2026): anúncio começado e não publicado não é anúncio.
-        const itens = (r.corpo.itens as { codigo: string; titulo: string; estado: string; preco: string }[]).filter((i) => i.estado !== 'rascunho');
-        return { textos: [textoMeus(site, itens)], estado: 'menu', contexto: {} };
+        // Rascunho não aparece no WhatsApp (pedido do Rafael, 07/12/2026): o banco já tira (0451).
+        return { textos: [textoMeus(site, r.corpo.itens as { codigo: string; titulo: string; estado: string; preco: string }[])], estado: 'menu', contexto: {} };
       }
       case 'alertas': {
         const r = await rpcI('robo_alertas', ctx, { numero_hmac: num });

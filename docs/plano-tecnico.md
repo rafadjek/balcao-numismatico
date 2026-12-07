@@ -299,7 +299,7 @@ Base `/api`. `Cache-Control: no-store`, UTF-8, objetos Zod estritos. Papéis: **
 | GET `/sessao` | V | → conta resumida, suspensao?{motivo,fim} (A28), papéis, escopo, csrf ou visitante | Nunca retorna token |
 | POST `/auth/cadastro` | V | email, nome, uf, aceites{termos,privacidade}, maioridade, site(honeypot) → 202 | Versões vigentes; resposta neutra; 5/h/IP, 3/dia por destinatário e teto global; 503 e-mail |
 | POST `/auth/confirmar` | V | token_hash, tipo → sessão restrita e dados para revisão | 400 link inválido; 10/15 min/IP |
-| POST `/auth/concluir` | Escopo cadastro | nome, uf, senha 12–128, aceites, maioridade → 201 conta | Repetível; 400 sem aceite; 409 `CADASTRO_EXPIRADO` se a limpeza ganhou |
+| POST `/auth/concluir` | Escopo cadastro | nome, uf, senha 8–128 (07/12/2026; antes 12), aceites, maioridade → 201 conta | Repetível; 400 sem aceite; 409 `CADASTRO_EXPIRADO` se a limpeza ganhou |
 | POST `/auth/login` | V | email, senha → sessão | Mesmo erro de credencial para todos; limite da seção 9 (A03/C12), sem valores no contrato; 503 se o Auth falhar |
 | POST `/auth/logout`, `/auth/logout-todas` | U | → 204 | Revoga no banco |
 | POST `/auth/recuperar`, `/auth/nova-senha` | V; escopo recuperação | email → 202; senha → 204 | Resposta neutra; 5/h/IP, 3/dia por destinatário e teto global; 503 só antes da consulta; pendente só conclui o cadastro; a troca revoga todas as sessões |

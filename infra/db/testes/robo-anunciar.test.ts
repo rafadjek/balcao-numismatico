@@ -116,7 +116,7 @@ describe('0430: abrir e fechar', () => {
 });
 
 describe('0450: publicação pelo WhatsApp que falha não deixa rascunho', () => {
-  it('a sessão do robô descarta o próprio rascunho; anúncio enviado não pode ser descartado', async () => {
+  it('a sessão do robô descarta o próprio rascunho, uma vez só, e nunca o de outra conta', async () => {
     const c = await mkConta(); const num = await numero(c.id);
     const s = await abrir(num);
     const cr = await rpcS('anuncio_criar', s.hash, { tipo: 'moeda', categoria: 'peca_avulsa' });
@@ -126,6 +126,29 @@ describe('0450: publicação pelo WhatsApp que falha não deixa rascunho', () =>
     // rascunho nunca enviado some (ou fica removido): não aparece em lugar nenhum
     expect((await q(`SELECT estado FROM balcao.anuncio WHERE id = $1`, [cr.corpo.id]))[0]?.estado ?? 'apagado').toMatch(/^(apagado|removido)$/);
     expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'descartar', versao: ds.corpo.versao })).status).not.toBe(200);
+    // anúncio de outra conta: a sessão do robô não descarta
+    const outra = await mkConta();
+    const alheio = await rpcS('anuncio_criar', outra.hash, { tipo: 'moeda', categoria: 'peca_avulsa' });
+    const da = await rpcS('anuncio_acao', s.hash, { id: alheio.corpo.id, acao: 'descartar', versao: alheio.corpo.versao });
+    expect([403, 404]).toContain(da.status);
+    expect((await q(`SELECT estado FROM balcao.anuncio WHERE id = $1`, [alheio.corpo.id]))[0]!.estado).toBe('rascunho');
+  });
+
+  it('anúncio enviado (ativo) não pode ser descartado pela sessão do robô', async () => {
+    const c = await mkConta(); const num = await numero(c.id);
+    const s = await abrir(num);
+    const f1 = await foto(s.hash); const f2 = await foto(s.hash);
+    const cr = await rpcS('anuncio_criar', s.hash, { tipo: 'moeda', categoria: 'peca_avulsa' });
+    const ed = await rpcS('anuncio_editar', s.hash, {
+      id: cr.corpo.id, versao: cr.corpo.versao, titulo: '960 Reis 1868 Imperio', descricao: 'Anúncio feito pelo WhatsApp. O estado é o das fotos.', preco_centavos: 3590,
+      quantidade: 1, replica: false, campos_dominio: {}, declaracao_itens_proibidos: true,
+      fotos: [{ id: f1, papel: 'anverso', ordem: 0, alt: 'Foto 1' }, { id: f2, papel: 'reverso', ordem: 1, alt: 'Foto 2' }]
+    });
+    expect(ed.status, JSON.stringify(ed.corpo)).toBe(200);
+    const en = await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'enviar', versao: ed.corpo.versao });
+    expect([en.status, en.corpo.estado], JSON.stringify(en.corpo)).toEqual([200, 'ativo']);
+    expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'descartar', versao: en.corpo.versao })).status).toBe(409);
+    expect((await q(`SELECT estado FROM balcao.anuncio WHERE id = $1`, [cr.corpo.id]))[0]!.estado).toBe('ativo');
   });
 });
 

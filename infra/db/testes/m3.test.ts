@@ -228,15 +228,23 @@ describe('fila do robô (A67, A68, A71, A82, A84)', () => {
     expect((await rpcI('robo_estado', { estado: 'conectado' })).status).toBe(200);
     const r = await rpcI('robo_reservar', { executor: 'vm-1' });
     expect(r.corpo.job).toMatchObject({ texto: 'Olá', numero_hmac: num.numero_hmac, chave_versao: 'v1' });
-    // um por vez, e espaço de 4 a 8 s depois do envio
+    // um por vez, e espaço depois do envio
     expect((await rpcI('robo_reservar', { executor: 'vm-2' })).corpo.motivo).toBe('ocupado');
     expect((await rpcI('robo_resultado', { id: r.corpo.job.id, executor: 'vm-2', resultado: 'enviado' })).status).toBe(409);
     expect((await rpcI('robo_resultado', { id: r.corpo.job.id, executor: 'vm-1', resultado: 'enviado' })).corpo.estado).toBe('enviado');
     expect((await rpcI('robo_resultado', { id: r.corpo.job.id, executor: 'vm-1', resultado: 'enviado' })).corpo.estado).toBe('enviado');   // repetir é inofensivo
     await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['Segunda'] });
     expect((await rpcI('robo_reservar', { executor: 'vm-1' })).corpo.motivo).toBe('espaco');
-    await adm.query(`UPDATE balcao.wa_envio SET enviado_em = now() - interval '9 seconds' WHERE estado = 'enviado'`);
-    expect((await rpcI('robo_reservar', { executor: 'vm-1' })).corpo.job.texto).toBe('Segunda');
+    // 0450/0451: só respostas na fila (a conversa que a pessoa começou): espaço de 1 a 3 s; 4 s depois já sai
+    await adm.query(`UPDATE balcao.wa_envio SET enviado_em = now() - interval '4 seconds' WHERE estado = 'enviado'`);
+    const seg = await rpcI('robo_reservar', { executor: 'vm-1' });
+    expect(seg.corpo.job?.texto, JSON.stringify(seg.corpo)).toBe('Segunda');
+    await rpcI('robo_resultado', { id: seg.corpo.job.id, executor: 'vm-1', resultado: 'enviado' });
+    // com um alerta na fila, vale o espaço sorteado de 4 a 8 s para todos
+    await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['Terceira'] });
+    await adm.query(`UPDATE balcao.wa_envio SET tipo = 'alerta' WHERE estado = 'pendente'`);
+    await adm.query(`UPDATE balcao.wa_envio SET enviado_em = now() - interval '3500 milliseconds' WHERE estado = 'enviado'`);
+    expect((await rpcI('robo_reservar', { executor: 'vm-1' })).corpo.motivo).toBe('espaco');
   });
 
   it('falha: 3 tentativas com espera crescente e depois "falhou"; reserva vencida vira "incerto" e não volta', async () => {

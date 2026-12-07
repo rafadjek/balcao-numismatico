@@ -93,6 +93,8 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const p = await vinculado('Vendedor Robo', de);
     expect(await diz(de, 'menu')).toContain('O que você quer fazer?');
     expect(opcoesDe.get(de)).toEqual(['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia']);
+    expect(await diz(de, 'Quero vender também')).toContain('*todas de uma vez*');   // já ligado: vai direto para o anúncio
+    expect(await diz(de, 'Cancelar anúncio')).toContain('cancelei');
     expect(await diz(de, 'Anunciar uma peça')).toContain('*todas de uma vez*');
     expect(await diz(de, 'Continuar')).toContain('Preciso de pelo menos 2 fotos');
     // Cada foto do lote é guardada em silêncio; o resumo sai uma vez, no fim do lote.
@@ -194,6 +196,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const de = '5562988884444';
     expect(await diz(de, 'oi')).toContain('Balcão Numismático');
     expect(await diz(de, '6')).toContain('ainda não está ligado a uma conta');
+    expect(await diz(de, 'Quero vender também')).toContain('Para vender pelo WhatsApp, ligue este número');
     expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça*');
     expect((await vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo: 'image/jpeg', imagem_b64: JPEG().toString('base64') }, 'outra-chave-0123456789abcdef0123456789abcdef')).status).toBe(401);
     expect((await vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo: 'image/gif', imagem_b64: JPEG().toString('base64') })).status).toBe(400);

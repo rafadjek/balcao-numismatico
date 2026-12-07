@@ -230,7 +230,7 @@ Cada item termina com marco e tipo de teste. Total e contagem por marco na seç�
 - **A68** (M3) Fila só entrega a quem escreveu primeiro ao robô ou tem opt-in ativo; envio a outro número é bloqueado antes de chegar ao provedor (simulador recebe 0). Teste: L
 - **A69** (M3) Alerta por WhatsApp só fica ativo após o usuário responder SIM a um texto que diz frequência e como sair; grava data, versão do texto e hash do número; sem SIM nada é enviado. Teste: L
 - **A70** (M3) Toda mensagem de alerta termina com "Para parar, responda SAIR"; SAIR/PARAR (com ou sem acento, qualquer caixa) desativa tudo em menos de 1 min, confirma uma vez e nada mais é enviado até novo opt-in. Teste: L
-- **A71** (M3) Envio respeita 60/h, 250/dia, espaço aleatório de 4 a 8 s e 5 alertas/dia/usuário (excesso vira resumo); valores configuráveis; verificado com relógio simulado. Teste: L
+- **A71** (M3) Envio respeita 60/h, 250/dia, espaço aleatório de 4 a 8 s (resposta a quem escreveu: 1 a 3 s, 0450/0451) e 5 alertas/dia/usuário (excesso vira resumo); valores configuráveis; verificado com relógio simulado. Teste: L
 - **A72** (M3) Toda mensagem com botões traz a lista numerada equivalente e aceita "1", "2"; todos os fluxos completam sem botões. Teste: L
 - **A73** (M3) Pelo privado, só conta vinculada cria rascunho de anúncio, que vai a pendente (nunca ativo); sem vínculo, o robô responde com o link de cadastro. Teste: L
 - **A74** (M3) Respostas do robô e resultados de busca nunca contêm telefone de vendedor (apontam para o link do anúncio no site); logs mascaram números. Teste: L

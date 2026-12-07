@@ -34,18 +34,22 @@ export interface CtxAnunciar {
   /** 1 = a IA rodou na foto (a conferência é obrigatória ao publicar, A55); campos que vieram dela */
   g?: 1;
   ia?: string[];
+  /** várias peças na foto (IA): quantas e a lista numerada ("1. ...\n2. ..."); o anúncio vira lote de coleção */
+  q?: number;
+  lp?: string;
 }
 
 export const FOTOS_MIN = 2;
 export const FOTOS_MAX = 8;
 const DESCRICAO_MAX = 500;
+const LISTA_MAX = 400;
 const CONTEXTO_MAX = 1900; // a wa_sessao aceita 2000 bytes no texto do jsonb (que tem espaços a mais)
 
 /** Rótulos das opções (o toque na enquete volta como este texto; digitado também vale). */
 export const OP = {
   continuar: 'Continuar', refazer: 'Refazer as fotos', voltar: 'Voltar', cancelar: 'Cancelar anúncio', usarTitulo: 'Usar este título',
   combinar: 'A combinar', pular: 'Pular', usarDescricao: 'Usar a descrição sugerida', publicar: 'Publicar',
-  apagarIa: 'Apagar os dados da IA'
+  apagarIa: 'Apagar os dados da IA', umaPeca: 'É uma peça só'
 } as const;
 
 export const TEXTO_ANUNCIAR_INICIO = comOpcoes([
@@ -110,11 +114,15 @@ function textoOk(t: string, min: number, max: number, nome: string): { ok: true;
 
 /** Descrição montada com os dados que a IA achou (país, valor, ano, material). Null se ela não achou nada útil. */
 export function descricaoSugerida(x: CtxAnunciar): string | null {
-  if (!x.t || !x.c || Object.keys(x.c).length === 0) return null;
-  const partes = Object.entries(x.c).map(([k, v]) => `${rotuloDo(x.t, k)}: ${v}`);
-  const d = `${ROTULO_TIPO[x.t]}. ${partes.join('. ')}. Estado de conservação conforme as fotos.`;
-  const ok = textoOk(d, 10, DESCRICAO_MAX, 'A descrição');
-  return ok.ok ? ok.v : null;
+  const temCampos = Boolean(x.t && x.c && Object.keys(x.c).length > 0);
+  if (!temCampos && !x.lp) return null;
+  const partes = temCampos ? Object.entries(x.c as Campos).map(([k, v]) => `${rotuloDo(x.t, k)}: ${v}`) : [];
+  const cabeca = x.lp ? `Lote com ${x.q} peças.` : `${ROTULO_TIPO[x.t as TipoPeca]}.`;
+  const base = `${cabeca}${partes.length ? ` ${partes.join('. ')}.` : ''} Estado de conservação conforme as fotos.`;
+  const d = x.lp ? `${base}\n\nPeças na foto:\n${x.lp}` : base;
+  // textoOk junta espaços: a lista é conferida linha a linha e montada de novo com as quebras.
+  const ok = d.split('\n').every((l) => !l.trim() || textoOk(l, 1, DESCRICAO_MAX, 'A descrição').ok) && d.length <= DESCRICAO_MAX;
+  return ok ? d : textoOk(base, 10, DESCRICAO_MAX, 'A descrição').ok ? base : null;
 }
 
 export type Passo =
@@ -153,6 +161,7 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
   if (typeof v.d === 'string') x.d = v.d.slice(0, DESCRICAO_MAX);
   if (v.r === true) x.r = true;
   if (v.g === 1) x.g = 1;
+  if (typeof v.q === 'number' && Number.isInteger(v.q) && v.q >= 2 && v.q <= 20 && typeof v.lp === 'string') { x.q = v.q; x.lp = v.lp.slice(0, LISTA_MAX); }
   return x;
 }
 
@@ -176,12 +185,13 @@ const perguntaResumo = (x: CtxAnunciar, pre: string[] = []): Passo => responder(
 
 /** Resumo antes de publicar. */
 export function textoResumo(x: CtxAnunciar): string {
-  const linhas = [`*Título:* ${x.ti ?? '(falta)'}`, `*Preço:* ${formatarPreco(x.p ?? null)}`, `*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`, `*Fotos:* ${x.f.length}`];
+  const linhas = [`*Título:* ${x.ti ?? '(falta)'}`, `*Preço:* ${formatarPreco(x.p ?? null)}`, `*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`, `*Fotos:* ${x.f.length}`,
+    ...(x.q ? [`*Peças:* ${x.q} (lote de coleção)`] : [])];
   const daIa = x.g && x.t && x.ia?.includes('tipo')
     ? `\n\nPela foto, a IA também preencheu (aparece no anúncio): ${[ROTULO_TIPO[x.t], ...Object.entries(x.c ?? {}).map(([k, v]) => `${rotuloDo(x.t, k)} ${v}`)].join(' · ')}.`
     : '';
   const fim = '\n\nTocando em *Publicar*, você confirma que a peça é sua e não é item proibido.';
-  const ops = [OP.publicar, ...(daIa ? [OP.apagarIa] : []), OP.voltar, OP.cancelar];
+  const ops = [OP.publicar, ...(x.q ? [OP.umaPeca] : []), ...(daIa ? [OP.apagarIa] : []), OP.voltar, OP.cancelar];
   return comOpcoes(`Confira o anúncio:\n\n${linhas.join('\n')}${daIa}${fim}`, ops);
 }
 
@@ -224,7 +234,8 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
     }
     case 'anunciar_descricao': {
       if (voltar) return perguntaPreco(x);
-      if (ehOp(n, OP.pular, 'NAO', 'SEM DESCRICAO')) return perguntaResumo({ ...x, d: DESCRICAO_PADRAO });
+      // Pular num lote guarda pelo menos a lista das peças que a IA viu.
+      if (ehOp(n, OP.pular, 'NAO', 'SEM DESCRICAO')) return perguntaResumo({ ...x, d: (x.lp && descricaoSugerida(x)) || DESCRICAO_PADRAO });
       if (ehOp(n, OP.usarDescricao, 'USAR A SUGESTAO', 'USAR SUGESTAO')) {
         const sug = descricaoSugerida(x);
         if (sug) return perguntaResumo({ ...x, d: sug });
@@ -236,6 +247,10 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
     case 'anunciar_confirmar': {
       if (voltar) return perguntaDescricao(x);
       if (ehOp(n, OP.publicar, 'SALVAR', 'CONFIRMAR')) return faltando(x).length ? perguntaTitulo(x, ['Falta o título.']) : { acao: 'publicar', contexto: x };
+      if (ehOp(n, OP.umaPeca, 'UMA PECA', 'PECA AVULSA') && x.q) {
+        const y: CtxAnunciar = { ...x }; delete y.q; delete y.lp;
+        return perguntaResumo(y, ['Pronto, o anúncio fica como peça avulsa.']);
+      }
       if (ehOp(n, OP.apagarIa) && x.ti) {
         // Some o que a IA preencheu por baixo; o tipo volta a sair do título. A IA rodou: a conferência (sem campos) continua.
         const y: CtxAnunciar = { ...x, t: tipoPeloTitulo(x.ti), c: {}, ia: [] };
@@ -254,9 +269,13 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
  */
 export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: boolean): Passo {
   const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(iaRodou ? { g: 1 as const } : {}) };
+  // Várias peças na mesma foto (07/12/2026): o anúncio vira lote de coleção e a lista entra na descrição sugerida.
+  const lista = listaPecas(s);
+  if (lista) Object.assign(base, lista);
+  const avisoLote = lista ? [`Pela foto, a IA viu *${lista.q} peças*:\n${lista.lp}\n\nVou anunciar como *lote* (no resumo dá para mudar para peça avulsa).`] : [];
   if (!s?.tipo) {
-    const pre = iaRodou ? 'A IA não reconheceu a peça pela foto. Sem problema:' : 'Fotos recebidas!';
-    return perguntaTitulo(base, [pre]);
+    const pre = iaRodou ? (lista ? 'Fotos recebidas!' : 'A IA não reconheceu a peça pela foto. Sem problema:') : 'Fotos recebidas!';
+    return perguntaTitulo(base, [pre, ...avisoLote]);
   }
   const t = s.tipo;
   const c: Campos = {};
@@ -271,14 +290,29 @@ export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: b
     usados.push(k);
   }
   const titulo = s.titulo ? textoOk(s.titulo, 5, 120, 'O título') : null;
-  return perguntaTitulo({ ...base, t, c, ia: usados, ...(titulo?.ok ? { s: titulo.v } : {}) });
+  return perguntaTitulo({ ...base, t, c, ia: usados, ...(titulo?.ok ? { s: titulo.v } : {}) }, avisoLote);
 }
+
+/** Peças que a IA listou (2 ou mais), numeradas e conferidas pelo filtro de contato; a lista cabe em LISTA_MAX. */
+export function listaPecas(s: SugestaoIa | null): { q: number; lp: string } | null {
+  const pecas = (s?.pecas ?? []).map((p) => textoOk(p.descricao, 1, 120, 'A peça')).filter((v): v is { ok: true; v: string } => v.ok).map((v) => v.v);
+  if (pecas.length < 2) return null;
+  let lp = '';
+  pecas.forEach((d, i) => {
+    const linha = `${lp ? '\n' : ''}${i + 1}. ${d}`;
+    if (lp.length + linha.length <= LISTA_MAX) lp += linha;
+  });
+  return { q: pecas.length, lp };
+}
+
+/** Várias peças na foto: lote de coleção (vendido junto); senão, peça avulsa. */
+export const categoriaDe = (x: CtxAnunciar): 'lote_colecao' | 'peca_avulsa' => (x.q ? 'lote_colecao' : 'peca_avulsa');
 
 /** Corpo do anúncio (PUT /meus-anuncios/:id) a partir da conversa. */
 export function corpoAnuncio(x: CtxAnunciar, versao: number, comFotos: boolean): Record<string, unknown> {
   const titulo = x.ti ?? '';
   return {
-    tipo: x.t ?? tipoPeloTitulo(titulo), categoria: 'peca_avulsa', titulo, descricao: x.d ?? DESCRICAO_PADRAO, preco_centavos: x.p ?? null, quantidade: 1, replica: x.r === true,
+    tipo: x.t ?? tipoPeloTitulo(titulo), categoria: categoriaDe(x), titulo, descricao: x.d ?? DESCRICAO_PADRAO, preco_centavos: x.p ?? null, quantidade: x.q ?? 1, replica: x.r === true,
     campos_dominio: x.c ?? {}, declaracao_itens_proibidos: true, versao,
     ...(comFotos ? {
       fotos: x.f.slice(0, FOTOS_MAX).map((id, i) => ({ id, papel: i === 0 ? 'anverso' : i === 1 ? 'reverso' : 'detalhe', ordem: i, alt: `Foto ${i + 1} da peça: ${titulo}`.slice(0, 180) }))
