@@ -69,6 +69,21 @@ export const IndicioDono = z.strictObject({ indicio: GarimpoAnuncio.shape.indici
 /** Meu Álbum (0460): peças que faltam na coleção. */
 export const ItemAlbum = z.strictObject({ id: Id, texto: z.string().min(2).max(80), criado_em: Instante });
 export const ListaAlbum = z.strictObject({ itens: z.array(ItemAlbum).max(200), maximo: z.number().int().min(1).max(1000) });
+/** 0470 (07/12/2026): pessoas cadastradas, só para o admin. Sem e-mail nem telefone (saem um por vez, com motivo e registro). */
+const Contagem = z.number().int().min(0);
+export const PessoaAdmin = z.strictObject({
+  id: Id, nome: z.string().min(1).max(60), uf: z.string().length(2), cidade: z.string().max(80).nullable(),
+  estado: z.enum(['ativa', 'suspensa', 'banida', 'carencia']), versao: z.number().int().min(1), criada_em: Instante,
+  email_confirmado: z.boolean(), papeis: z.array(z.enum(['moderador', 'admin'])).max(2),
+  anuncios_ativos: Contagem, anuncios_total: Contagem, vendas_confirmadas: Contagem, denuncias_abertas: Contagem, denuncias_procedentes: Contagem,
+  sancao: z.strictObject({ id: Id, tipo: z.enum(['suspensao', 'banimento']), motivo: z.string().max(200), fim: Instante.nullable() }).nullable(),
+  whatsapp: z.boolean(), facebook: z.boolean(), tem_email: z.boolean(), tem_telefone: z.boolean(), ultimo_acesso: Instante.nullable()
+});
+export const ListaPessoasAdmin = z.strictObject({
+  itens: z.array(PessoaAdmin).max(100),
+  totais: z.strictObject({ ativa: Contagem, suspensa: Contagem, banida: Contagem, novas_7d: Contagem })
+});
+export const DadoPessoaAdmin = z.strictObject({ dado: z.enum(['email', 'telefone']), valor: z.string().min(3).max(254), restantes_hoje: Contagem });
 export const ROTAS_M2_M4: Rota[] = [
   rota({
     marco: 'M2', m: 'POST', p: '/ia/anuncio', papel: 'U', ativo: true, corpo: CorpoIa, erros: ['LIMITE_ATINGIDO', 'NAO_ENCONTRADO', 'CONSENTIMENTO_NECESSARIO'],
@@ -148,5 +163,17 @@ export const ROTAS_M2_M4: Rota[] = [
   rota({ marco: 'M4', m: 'PUT', p: '/meus-anuncios/:id/indicio', papel: 'D', params: IdParam, corpo: z.strictObject({ mostrar: z.boolean() }), saidas: { 200: IndicioDono }, erros: ['NAO_ENCONTRADO'] }),
   rota({ marco: 'M4', m: 'GET', p: '/album', papel: 'U', saidas: { 200: ListaAlbum } }),
   rota({ marco: 'M4', m: 'POST', p: '/album', papel: 'U', corpo: z.strictObject({ texto: z.string().trim().min(2).max(80) }), saidas: { 201: ListaAlbum }, erros: ['LIMITE_ATINGIDO'] }),
-  rota({ marco: 'M4', m: 'DELETE', p: '/album/:id', papel: 'U', params: IdParam, saidas: { 200: ListaAlbum }, erros: ['NAO_ENCONTRADO'] })
+  rota({ marco: 'M4', m: 'DELETE', p: '/album/:id', papel: 'U', params: IdParam, saidas: { 200: ListaAlbum }, erros: ['NAO_ENCONTRADO'] }),
+  // 0470 (07/12/2026): pessoas cadastradas (admin). Remover = sanção que já existe (POST /moderacao/contas/:id/sancoes).
+  rota({
+    marco: 'M4', m: 'GET', p: '/admin/contas', papel: 'A',
+    query: z.strictObject({ busca: z.string().trim().min(2).max(60).optional(), estado: z.enum(['ativa', 'suspensa', 'banida']).optional(), limite: z.coerce.number().int().min(1).max(100).optional() }),
+    saidas: { 200: ListaPessoasAdmin }
+  }),
+  rota({
+    marco: 'M4', m: 'POST', p: '/admin/contas/:id/dado', papel: 'A', reauth: true, params: IdParam,
+    corpo: z.strictObject({ dado: z.enum(['email', 'telefone']), motivo: z.string().trim().min(5).max(500) }),
+    saidas: { 200: DadoPessoaAdmin }, erros: ['NAO_ENCONTRADO', 'LIMITE_ATINGIDO', 'REAUTENTICACAO_INCOMPLETA'],
+    nota: 'Um dado de uma conta por vez; no-store, auditado e no mesmo limite diário do pedido da moderação'
+  })
 ];

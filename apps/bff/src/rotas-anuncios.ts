@@ -235,8 +235,8 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     return dados;
   }
 
-  // Primeira foto do anúncio por um endereço fixo (og:image). Só enquanto o anúncio é público: pausado, vendido, removido ou de
-  // conta suspensa dá 404, como a página. Cache curto para a retirada valer logo.
+  // Primeira foto do anúncio por um endereço fixo (og:image). Mesma regra da página do anúncio: pausado, removido ou de conta
+  // suspensa dá 404; vendido sem pausa bloqueadora continua mostrando a foto, como a página. Cache curto para a retirada valer logo.
   app.get('/anuncio/:codigo/foto', async (c) => {
     const nao = (status: 404 | 503) => c.body(null, status, { 'cache-control': 'no-store' });
     let a: Obj | null;

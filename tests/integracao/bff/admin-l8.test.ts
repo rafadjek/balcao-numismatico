@@ -227,3 +227,42 @@ describe('admin: configuração e auditoria', () => {
     expect((await pedir(mod, vend.id, corpo)).status).toBe(429);
   });
 });
+
+describe('0470: pessoas cadastradas (GET /admin/contas e POST /admin/contas/:id/dado)', () => {
+  let adm3: Pessoa;
+  beforeAll(async () => {
+    adm3 = await pessoa('Admin Pessoas');
+    await a.adm.query(`INSERT INTO balcao.papel (conta_id, papel) VALUES ($1, 'admin')`, [adm3.id]);
+  });
+  it('lista só para o admin, sem e-mail nem telefone; busca pelo nome', async () => {
+    expect((await h('GET', '/api/admin/contas', mod)).json.erro?.codigo).toBe('PAPEL_NAO_PERMITIDO');
+    expect((await h('GET', '/api/admin/contas', null)).status).toBe(401);
+    const r = await h('GET', `/api/admin/contas?busca=${encodeURIComponent('Vendedor Ficticio')}`, adm3);
+    expect(r.status, r.texto).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const p = (r.json.itens as Array<Record<string, unknown>>).find((x) => x.id === vend.id);
+    expect(p).toMatchObject({ nome: 'Vendedor Ficticio', tem_email: true, tem_telefone: true });
+    expect(Number(p?.anuncios_total)).toBeGreaterThanOrEqual(1);
+    expect(r.texto).not.toContain(vend.email);
+    expect(r.texto).not.toContain('912345678');
+    expect((await h('GET', '/api/admin/contas?estado=excluida', adm3)).status).toBe(400);
+  });
+
+  it('e-mail e telefone um por vez, com senha confirmada, motivo e registro; nada no log', async () => {
+    const corpo = { dado: 'email', motivo: 'Conferir cadastro suspeito' };
+    expect((await h('POST', `/api/admin/contas/${vend.id}/dado`, adm3, corpo)).json.erro?.codigo).toBe('REAUTENTICACAO_NECESSARIA');
+    adm3 = await reautenticar(adm3);
+    const em = await h('POST', `/api/admin/contas/${vend.id}/dado`, adm3, corpo);
+    expect(em.status, em.texto).toBe(200);
+    expect(em.json).toMatchObject({ dado: 'email', valor: vend.email });
+    expect(em.headers.get('cache-control')).toBe('no-store');
+    const tel = await h('POST', `/api/admin/contas/${vend.id}/dado`, adm3, { dado: 'telefone', motivo: 'Investigar denúncia ou golpe' });
+    expect(tel.json).toMatchObject({ dado: 'telefone', valor: TEL });
+    const sem = await h('POST', `/api/admin/contas/${estranho.id}/dado`, adm3, { dado: 'telefone', motivo: 'Investigar denúncia ou golpe' });
+    expect(sem.status).toBe(404);
+    expect(sem.json.erro?.mensagem).toContain('não cadastrou telefone');
+    const aud = (await a.adm.query(`SELECT alvo_tipo, alvo_id FROM balcao.auditoria WHERE acao = 'conta.dados_contato' AND ator_id = $1`, [adm3.id])).rows;
+    expect(aud).toEqual([{ alvo_tipo: 'conta', alvo_id: vend.id }, { alvo_tipo: 'conta', alvo_id: vend.id }]);
+    expect(JSON.stringify(A.log)).not.toContain(vend.email);
+  });
+});

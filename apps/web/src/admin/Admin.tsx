@@ -433,6 +433,9 @@ function Painel() {
           >
             Atualizar painel
           </button>
+          <Link href="/admin/pessoas" className="botao botao--secundario botao--compacto">
+            Pessoas cadastradas
+          </Link>
           <Link href="/moderacao" className="botao botao--secundario botao--compacto">
             Ir para a moderação
           </Link>

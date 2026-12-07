@@ -222,3 +222,162 @@
   display: grid;
   gap: var(--e-2);
 }
+
+/* ---------- Pessoas cadastradas (0470) ---------- */
+.pessoas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+}
+.pessoas__resumo {
+  margin: 0;
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+.pessoas__ferramentas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-3) var(--e-5);
+}
+.pessoas__busca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-2);
+  flex: 1 1 20rem;
+  max-width: 34rem;
+}
+.pessoas__busca .campo {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+.pessoas__lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.pessoa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-3) var(--e-5);
+  padding: var(--e-4);
+  border-top: 1px solid var(--linha);
+}
+.pessoa:first-child {
+  border-top: 0;
+}
+.pessoa[data-estado="banida"] {
+  background: var(--superficie-2);
+}
+.pessoa__nome {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pessoa__voce {
+  color: var(--texto-2);
+  font-weight: 400;
+}
+.pessoa__selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1);
+  margin: var(--e-1) 0 0;
+}
+.pessoa .mod-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: 24px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  border: 1px solid var(--linha);
+}
+.pessoa .mod-chip.mod-chip--grave {
+  background: var(--erro-fundo);
+  color: var(--erro-texto);
+  border-color: var(--erro-texto);
+}
+.pessoa__onde {
+  margin: var(--e-2) 0 0;
+  color: var(--texto-2);
+  font-size: 0.9375rem;
+}
+.pessoa__dados {
+  display: grid;
+  gap: var(--e-1);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.pessoa__dados div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--e-2);
+}
+.pessoa__dados dt {
+  color: var(--texto-2);
+}
+.pessoa__dados dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pessoa__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--e-2);
+}
+.pessoa__acoes .mod-sancao,
+.pessoa__pedido {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  max-width: 36rem;
+  padding: var(--e-3);
+  border: 1px solid var(--linha-ouro);
+  border-radius: var(--raio);
+}
+.pessoa__dado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+  margin: 0;
+  min-height: var(--alvo);
+}
+.pessoa__dado-valor {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.pessoa__dado-nota {
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
+@media (max-width: 479px) {
+  .pessoas__ferramentas .mod-filtro {
+    display: flex;
+    width: 100%;
+  }
+  .pessoas__ferramentas .mod-filtro__botao {
+    flex: 1 1 auto;
+    padding: 0 var(--e-2);
+  }
+}
+@media (min-width: 1024px) {
+  .pessoa {
+    grid-template-columns: minmax(14rem, 1fr) minmax(16rem, 1.2fr);
+  }
+  .pessoa__acoes {
+    grid-column: 1 / -1;
+  }
+}

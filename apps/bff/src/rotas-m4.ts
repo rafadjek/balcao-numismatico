@@ -7,7 +7,7 @@ import type { Hono } from 'hono';
 import { CODIGOS_ERRO, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
 import type { z } from 'zod';
 import type { Env } from './config.ts';
-import { bytes, sha256Hex } from './cripto.ts';
+import { bytes, decifrarAes, sha256Hex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import type { ConfigFacebook, FacebookPort } from './facebook.ts';
 import { ipHmac } from './ip.ts';
@@ -238,6 +238,42 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     } : null,
     ...(verificacao ? { verificacao } : {})
   });
+  // ------------------------------------------------------------------ pessoas cadastradas (0470, só admin)
+  app.get('/api/admin/contas', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const r0 = (rotaDe('GET /admin/contas').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
+    if (!r0.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const qy = r0.data as Obj;
+    const r = await rpc('admin_contas', hash, ctx, { ...(qy.busca ? { busca: qy.busca } : {}), ...(qy.estado ? { estado: qy.estado } : {}), ...(qy.limite ? { limite: qy.limite } : {}) });
+    if (r.status !== 200) throw erroDe(r);
+    c.header('Cache-Control', 'no-store');
+    return c.json(saida('GET /admin/contas', 200, r.corpo));
+  });
+  app.post('/api/admin/contas/:id/dado', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const p = (rotaDe('POST /admin/contas/:id/dado').entrada.params as z.ZodType).safeParse({ id: c.req.param('id') });
+    if (!p.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const id = String((p.data as Obj).id).toLowerCase();
+    const b = corpoValidado(c, rotaDe('POST /admin/contas/:id/dado').entrada.corpo as z.ZodType) as Obj;
+    c.header('Cache-Control', 'no-store');
+    const r = await rpc('admin_conta_dado', hash, ctx, { conta_id: id, dado: b.dado, motivo: b.motivo });
+    if (r.status === 429) throw new ErroApi('LIMITE_ATINGIDO', 'Você já viu o limite de dados pessoais de hoje. Amanhã libera de novo.');
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', b.dado === 'email' ? 'Esta conta não tem e-mail guardado.' : 'Esta conta não cadastrou telefone de contato.');
+    if (r.status !== 200) throw erroDe(r);
+    const k = r.corpo;
+    const cfg = c.get('config');
+    const chaves = b.dado === 'email' ? cfg.contas?.cifra : cfg.contato?.cifra;
+    const chave = chaves && typeof k.versao === 'number' ? chaves[k.versao] : undefined;
+    const conta = typeof k.conta_id === 'string' && k.conta_id.toLowerCase() === id ? k.conta_id : null;
+    const valor = chave && conta && typeof k.cifrado === 'string' && typeof k.nonce === 'string'
+      ? await decifrarAes(chave, k.cifrado, k.nonce, `${conta}|${b.dado === 'email' ? 'email' : 'telefone'}|${k.versao}`) : null;
+    if (!valor) {
+      d.log({ evento: 'dado_contato_ilegivel' });   // sem o dado nem a conta no log
+      throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+    }
+    return c.json(saida('POST /admin/contas/:id/dado', 200, { dado: b.dado, valor, restantes_hoje: int(k.restantes_hoje) }));
+  });
+
   app.get('/api/admin/facebook', async (c) => {
     const { hash, ctx } = await entrada(c, false);
     const r = await rpc('facebook_admin', hash, ctx);
