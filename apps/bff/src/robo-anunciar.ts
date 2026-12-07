@@ -45,24 +45,23 @@ const CONTEXTO_MAX = 1900; // a wa_sessao aceita 2000 bytes no texto do jsonb (q
 export const OP = {
   continuar: 'Continuar', refazer: 'Refazer as fotos', voltar: 'Voltar', cancelar: 'Cancelar anúncio', usarTitulo: 'Usar este título',
   combinar: 'A combinar', pular: 'Pular', usarDescricao: 'Usar a descrição sugerida', publicar: 'Publicar',
-  replica: 'É réplica', original: 'Não é réplica', apagarIa: 'Apagar os dados da IA'
+  apagarIa: 'Apagar os dados da IA'
 } as const;
 
 export const TEXTO_ANUNCIAR_INICIO = comOpcoes([
-  'Vamos anunciar! Mande de *2 a 8 fotos* da peça, *todas de uma vez* (pode selecionar várias na galeria).',
-  'A 1ª foto é a capa (a frente da peça) e a 2ª, o verso.'
+  'Vamos anunciar! Mande de *2 a 8 fotos* da peça, *todas de uma vez* (pode selecionar várias na galeria).'
 ].join('\n'), [OP.cancelar, 'Voltar ao menu']);
 export const TEXTO_ANUNCIAR_CANCELADO = 'Pronto, cancelei o anúncio e apaguei as fotos.';
 /** Resumo das fotos recebidas (depois do lote, ou quando a pessoa escreve algo na etapa das fotos). */
 export function textoFotos(x: CtxAnunciar): string {
   const n = x.f.length;
   const falhou = x.e ? '\nUma das fotos não chegou. Se faltou alguma, mande de novo.' : '';
-  if (n === 0) return comOpcoes(`Mande as fotos da peça (de 2 a 8, todas de uma vez). A 1ª é a capa.${falhou}`, [OP.cancelar, 'Voltar ao menu']);
-  if (n < FOTOS_MIN) return comOpcoes(`Recebi ${n} foto. Mande pelo menos mais uma (o verso da peça).${falhou}`, [OP.refazer, OP.cancelar]);
+  if (n === 0) return comOpcoes(`Mande as fotos da peça (de 2 a 8, todas de uma vez).${falhou}`, [OP.cancelar, 'Voltar ao menu']);
+  if (n < FOTOS_MIN) return comOpcoes(`Recebi ${n} foto. Mande pelo menos mais uma.${falhou}`, [OP.refazer, OP.cancelar]);
   const mais = n >= FOTOS_MAX ? 'Esse é o máximo.' : 'Se quiser, mande mais.';
-  return comOpcoes(`Recebi ${n} fotos (a 1ª é a capa). ${mais}${falhou}\n\nToque em *Continuar* para seguir.`, [OP.continuar, OP.refazer, OP.cancelar]);
+  return comOpcoes(`Recebi ${n} fotos. ${mais}${falhou}\n\nToque em *Continuar* para seguir.`, [OP.continuar, OP.refazer, OP.cancelar]);
 }
-export const TEXTO_FOTO_FORA = 'Para anunciar uma peça, escolha *Anunciar uma peça* no menu e mande as fotos depois.';
+export const TEXTO_FOTO_FORA = 'Para anunciar uma peça, escolha *Anunciar uma peça* (ou *Quero vender também*) no menu e mande as fotos depois.';
 export const TEXTO_SO_FOTO = 'Para o anúncio eu só consigo usar fotos (JPEG, PNG ou WebP). Mande a foto da peça.';
 export const TEXTO_FOTO_GRANDE = 'Essa foto passou de 8 MB. Mande uma foto menor (pela câmera do WhatsApp ela já sai no tamanho certo).';
 export const TEXTO_FOTO_FALHOU = 'Não consegui receber essa foto. Mande de novo, por favor.';
@@ -177,12 +176,12 @@ const perguntaResumo = (x: CtxAnunciar, pre: string[] = []): Passo => responder(
 
 /** Resumo antes de publicar. */
 export function textoResumo(x: CtxAnunciar): string {
-  const linhas = [`*Título:* ${x.ti ?? '(falta)'}`, `*Preço:* ${formatarPreco(x.p ?? null)}`, `*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`, `*Fotos:* ${x.f.length} (a 1ª é a capa)`, `*Réplica:* ${x.r ? 'sim' : 'não'}`];
+  const linhas = [`*Título:* ${x.ti ?? '(falta)'}`, `*Preço:* ${formatarPreco(x.p ?? null)}`, `*Descrição:* ${x.d ?? DESCRICAO_PADRAO}`, `*Fotos:* ${x.f.length}`];
   const daIa = x.g && x.t && x.ia?.includes('tipo')
     ? `\n\nPela foto, a IA também preencheu (aparece no anúncio): ${[ROTULO_TIPO[x.t], ...Object.entries(x.c ?? {}).map(([k, v]) => `${rotuloDo(x.t, k)} ${v}`)].join(' · ')}.`
     : '';
   const fim = '\n\nTocando em *Publicar*, você confirma que a peça é sua e não é item proibido.';
-  const ops = [OP.publicar, x.r ? OP.original : OP.replica, ...(daIa ? [OP.apagarIa] : []), OP.voltar, OP.cancelar];
+  const ops = [OP.publicar, ...(daIa ? [OP.apagarIa] : []), OP.voltar, OP.cancelar];
   return comOpcoes(`Confira o anúncio:\n\n${linhas.join('\n')}${daIa}${fim}`, ops);
 }
 
@@ -195,7 +194,7 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
       if (ehOp(n, OP.refazer, 'REFAZER', 'REFAZER FOTOS', 'NOVAS FOTOS')) return { acao: 'refazer', contexto: x };
       const y = { ...x }; delete y.e;
       if (ehOp(n, OP.continuar, 'PRONTO', 'PRONTA', 'FIM', 'SEGUIR')) {
-        if (x.f.length < FOTOS_MIN) return responder([`Preciso de pelo menos ${FOTOS_MIN} fotos (frente e verso).`, textoFotos(y)], estado, y);
+        if (x.f.length < FOTOS_MIN) return responder([`Preciso de pelo menos ${FOTOS_MIN} fotos.`, textoFotos(y)], estado, y);
         // Voltou das etapas seguintes: segue com o que já tinha (a IA não roda de novo).
         return x.g || x.ti ? perguntaTitulo(y) : { acao: 'identificar', contexto: y };
       }
@@ -237,8 +236,6 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
     case 'anunciar_confirmar': {
       if (voltar) return perguntaDescricao(x);
       if (ehOp(n, OP.publicar, 'SALVAR', 'CONFIRMAR')) return faltando(x).length ? perguntaTitulo(x, ['Falta o título.']) : { acao: 'publicar', contexto: x };
-      if (ehOp(n, OP.replica, 'REPLICA', 'E REPLICA', 'MARCAR COMO REPLICA')) return perguntaResumo({ ...x, r: true });
-      if (ehOp(n, OP.original, 'NAO E REPLICA', 'ORIGINAL')) return perguntaResumo({ ...x, r: false });
       if (ehOp(n, OP.apagarIa) && x.ti) {
         // Some o que a IA preencheu por baixo; o tipo volta a sair do título. A IA rodou: a conferência (sem campos) continua.
         const y: CtxAnunciar = { ...x, t: tipoPeloTitulo(x.ti), c: {}, ia: [] };

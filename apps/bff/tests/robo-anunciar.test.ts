@@ -98,11 +98,10 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(resp(passoAnunciar(r.estado, r.contexto, 'Voltar')).estado).toBe('anunciar_preco');
     r = resp(passoAnunciar(r.estado, r.contexto, 'Pular'));
     expect([r.estado, r.contexto.d]).toEqual(['anunciar_confirmar', DESCRICAO_PADRAO]);
-    expect(ops(r)).toEqual([OP.publicar, OP.replica, OP.voltar, OP.cancelar]);
+    expect(ops(r)).toEqual([OP.publicar, OP.voltar, OP.cancelar]);
     expect(faltando(r.contexto)).toEqual([]);
-    const rep = resp(passoAnunciar(r.estado, r.contexto, 'É réplica'));
-    expect([rep.contexto.r, ops(rep)[1]]).toEqual([true, OP.original]);
-    expect(rep.textos.at(-1)).toContain('*Réplica:* sim');
+    // Sem pergunta de réplica nem "frente/verso" no resumo (pedido do Rafael, 07/12/2026)
+    expect(r.textos.at(-1)).not.toMatch(/Réplica|capa|verso/);
     expect(resp(passoAnunciar(r.estado, r.contexto, 'Voltar')).estado).toBe('anunciar_descricao');
     expect(passoAnunciar(r.estado, r.contexto, 'Publicar').acao).toBe('publicar');
   });

@@ -92,7 +92,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const de = '5562988881111';
     const p = await vinculado('Vendedor Robo', de);
     expect(await diz(de, 'menu')).toContain('O que você quer fazer?');
-    expect(opcoesDe.get(de)).toContain('Anunciar uma peça');
+    expect(opcoesDe.get(de)).toEqual(['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia']);
     expect(await diz(de, 'Anunciar uma peça')).toContain('*todas de uma vez*');
     expect(await diz(de, 'Continuar')).toContain('Preciso de pelo menos 2 fotos');
     // Cada foto do lote é guardada em silêncio; o resumo sai uma vez, no fim do lote.
@@ -116,7 +116,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(resumo).toContain('*Preço:* R$ 35,90');
     expect(resumo).toContain('*Fotos:* 2');
     expect(resumo).not.toContain('⟦');
-    expect(opcoesDe.get(de)).toEqual(['Publicar', 'É réplica', 'Voltar', 'Cancelar anúncio']);
+    expect(opcoesDe.get(de)).toEqual(['Publicar', 'Voltar', 'Cancelar anúncio']);
     const fim = await diz(de, 'Publicar');
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);
@@ -137,7 +137,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
   it('Cancelar apaga as fotos, volta ao menu e NÃO é SAIR; Refazer as fotos recomeça; foto que falha entra no resumo; outras mídias recebem resposta educada', async () => {
     const de = '5562988882222';
     const p = await vinculado('Vendedor Desiste', de);
-    expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça* no menu');
+    expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça*');
     expect(await diz(de, '', 'audio')).toContain('Por aqui eu leio texto');
     await diz(de, 'ANUNCIAR');
     expect(await diz(de, '', 'video')).toContain('Mande as fotos da peça');
@@ -166,7 +166,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await diz(de, '', 'fotos_fim')).toBe('');
   });
 
-  it('cédula pelo título, A combinar, descrição escrita, réplica e Voltar no resumo: publica com os dados certos', async () => {
+  it('cédula pelo título, A combinar, descrição escrita, sem réplica e Voltar no resumo: publica com os dados certos', async () => {
     const de = '5562988883333';
     const p = await vinculado('Vendedor Cedula', de);
     await diz(de, '6');
@@ -178,8 +178,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await diz(de, 'curta')).toContain('de 10 a 500 letras');
     const resumo = await diz(de, 'Nota guardada em album desde 1980, bom estado');
     expect(resumo).toContain('*Preço:* A combinar');
-    expect(await diz(de, 'É réplica')).toContain('*Réplica:* sim');
-    expect(opcoesDe.get(de)).toContain('Não é réplica');
+    expect(resumo).not.toContain('Réplica');   // sem pergunta de réplica (pedido do Rafael, 07/12/2026)
     expect(await diz(de, 'Voltar')).toContain('*descrição*');
     await diz(de, 'Nota guardada em album desde 1980, ótimo estado');
     await diz(de, 'Publicar');
@@ -187,7 +186,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(lista).toHaveLength(1);
     expect(lista[0]).toMatchObject({ estado: 'ativo', origem: 'robo', titulo: 'Cedula 1 Cruzeiro 1944', preco_centavos: null, descricao: 'Nota guardada em album desde 1980, ótimo estado' });
     const r = (await a.adm.query(`SELECT tipo, replica FROM balcao.anuncio WHERE id = $1`, [lista[0]!.id])).rows[0];
-    expect(r).toMatchObject({ tipo: 'cedula', replica: true });
+    expect(r).toMatchObject({ tipo: 'cedula', replica: false });
   });
 
   it('número sem vínculo não anuncia; rota da foto exige a assinatura do robô e recusa corpo fora do contrato', async () => {
@@ -195,7 +194,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const de = '5562988884444';
     expect(await diz(de, 'oi')).toContain('Balcão Numismático');
     expect(await diz(de, '6')).toContain('ainda não está ligado a uma conta');
-    expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça* no menu');
+    expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça*');
     expect((await vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo: 'image/jpeg', imagem_b64: JPEG().toString('base64') }, 'outra-chave-0123456789abcdef0123456789abcdef')).status).toBe(401);
     expect((await vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo: 'image/gif', imagem_b64: JPEG().toString('base64') })).status).toBe(400);
     expect((await vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo: 'image/jpeg', imagem_b64: 'não é base64' })).status).toBe(400);

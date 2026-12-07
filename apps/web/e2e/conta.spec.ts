@@ -304,7 +304,7 @@ test('Concluir: revisa nome e UF, senha de 12+ com mostrar, aceite e maioridade;
   await expect(senha).toHaveAttribute('autocomplete', 'new-password');
   await senha.fill('curta');
   await botao(s, 'Criar minha conta').click();
-  await expect(s.page.getByText('pelo menos 12 caracteres')).toBeVisible();
+  await expect(s.page.getByText('pelo menos 8 caracteres')).toBeVisible();
   await expect(s.page.getByText('marque que leu e aceita')).toBeVisible();
   expect(await focado(s.page)).toBe('senha');
   await senha.fill('uma frase longa e boa');
@@ -374,7 +374,7 @@ test('Nova senha: link de recuperação leva à senha nova e avisa que saiu de t
   await botao(s, 'Confirmar e continuar').click();
   await expect(s.page).toHaveURL(/\/nova-senha$/);
   await botao(s, 'Salvar senha nova').click();
-  await expect(s.page.getByText('pelo menos 12 caracteres')).toBeVisible();
+  await expect(s.page.getByText('pelo menos 8 caracteres')).toBeVisible();
   await s.page.getByLabel('Senha nova', { exact: true }).fill('outra frase longa e boa');
   await botao(s, 'Salvar senha nova').click();
   await expect(s.page.getByRole('heading', { name: 'Senha trocada' })).toBeVisible();

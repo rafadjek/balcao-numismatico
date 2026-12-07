@@ -115,6 +115,20 @@ describe('0430: abrir e fechar', () => {
   });
 });
 
+describe('0450: publicação pelo WhatsApp que falha não deixa rascunho', () => {
+  it('a sessão do robô descarta o próprio rascunho; anúncio enviado não pode ser descartado', async () => {
+    const c = await mkConta(); const num = await numero(c.id);
+    const s = await abrir(num);
+    const cr = await rpcS('anuncio_criar', s.hash, { tipo: 'moeda', categoria: 'peca_avulsa' });
+    expect(cr.status, JSON.stringify(cr.corpo)).toBe(201);
+    const ds = await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'descartar', versao: cr.corpo.versao });
+    expect(ds.status, JSON.stringify(ds.corpo)).toBe(200);
+    // rascunho nunca enviado some (ou fica removido): não aparece em lugar nenhum
+    expect((await q(`SELECT estado FROM balcao.anuncio WHERE id = $1`, [cr.corpo.id]))[0]?.estado ?? 'apagado').toMatch(/^(apagado|removido)$/);
+    expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'descartar', versao: ds.corpo.versao })).status).not.toBe(200);
+  });
+});
+
 describe('0430: a sessão do robô só vale para fotos e anúncio', () => {
   it('fotos, rascunho, edição e envio pela sessão do robô: anúncio ativo (0420), da conta certa, com origem robo ao fechar', async () => {
     const c = await mkConta(); const num = await numero(c.id);
@@ -129,8 +143,8 @@ describe('0430: a sessão do robô só vale para fotos e anúncio', () => {
     });
     expect(ed.status, JSON.stringify(ed.corpo)).toBe(200);
     expect((await rpcS('anuncio_dono', s.hash, { id: cr.corpo.id })).status).toBe(200);
-    // ações fora do envio não valem com a sessão do robô
-    expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'descartar', versao: ed.corpo.versao })).status).toBe(401);
+    // ações fora do envio (e do descarte do rascunho, 0450) não valem com a sessão do robô
+    expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'remover', versao: ed.corpo.versao })).status).toBe(401);
     const en = await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'enviar', versao: ed.corpo.versao });
     expect([en.status, en.corpo.estado], JSON.stringify(en.corpo)).toEqual([200, 'ativo']);
     expect((await rpcS('anuncio_acao', s.hash, { id: cr.corpo.id, acao: 'pausar', motivo: 'teste', versao: en.corpo.versao })).status).toBe(401);

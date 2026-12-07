@@ -47,7 +47,7 @@ export default function NovaSenha() {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     const n: Record<string, string> = {};
-    if (senha.length < 12) n.senha = MSG_SENHA_CURTA;
+    if (senha.length < 8) n.senha = MSG_SENHA_CURTA;
     else if (senha.length > 128) n.senha = MSG_SENHA_LONGA;
     setErros(n);
     setFalha(null);
@@ -70,7 +70,7 @@ export default function NovaSenha() {
         <form ref={ref} onSubmit={enviar} noValidate className="formulario">
           <p>Escolha a senha nova. Ao salvar, saímos da conta em todos os aparelhos.</p>
           <AvisoFalha falha={falha} />
-          <CampoSenha rotulo="Senha nova" nova valor={senha} aoMudar={setSenha} erro={erros.senha} ajuda="De 12 a 128 caracteres. Uma frase longa serve. Pode colar de um gerenciador de senhas." />
+          <CampoSenha rotulo="Senha nova" nova valor={senha} aoMudar={setSenha} erro={erros.senha} ajuda="De 8 a 128 caracteres. Pode colar de um gerenciador de senhas." />
           <Botao type="submit" cheio carregando={enviando}>
             Salvar senha nova
           </Botao>

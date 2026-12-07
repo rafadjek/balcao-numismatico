@@ -88,7 +88,8 @@ describe('M3: robô do WhatsApp pela VM', () => {
     expect(saiu.length).toBe(1);
     expect(saiu[0]!.para).toBe(de);
     // Opções do menu saem à parte (a VM as manda como enquete); o texto não leva a lista.
-    expect(saiu[0]!.opcoes).toEqual(['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia', 'Ligar meu WhatsApp ao site']);
+    // número sem conta ligada: menu de comprador (pedido do Rafael, 07/12/2026)
+    expect(saiu[0]!.opcoes).toEqual(['Buscar peças', 'Meus alertas', 'Catálogo do dia', 'Quero vender também']);
     expect(saiu[0]!.texto).not.toContain('⟦');
     await mandar(de, '1');
     expect((await entregar())[0]!.texto).toContain('O que você procura?');

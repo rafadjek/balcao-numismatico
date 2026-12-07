@@ -22,7 +22,7 @@ import {
 import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
 import {
-  TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
+  TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_MENU_COMPRADOR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
   TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, semMarca, separarOpcoes, textoAlertas, textoBusca,
   textoMeus, type Comando, type ItemBusca
 } from './robo-menu.ts';
@@ -217,7 +217,11 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
   // ------------------------------------------------------------------ anunciar pelo WhatsApp (opção 6)
   const portaIa = criarPortaIa(d.ia);
   type Resp = { textos: string[]; estado: string; contexto: Obj };
-  const menuCom = (pre?: string): Resp => ({ textos: [pre ? `${pre}\n\n${TEXTO_MENU}` : TEXTO_MENU], estado: 'menu', contexto: {} });
+  /** Menu de vendedor (número ligado a uma conta) ou de comprador (sem conta ligada). */
+  const menuCom = (pre?: string, vendedor = true): Resp => {
+    const m = vendedor ? TEXTO_MENU : TEXTO_MENU_COMPRADOR;
+    return { textos: [pre ? `${pre}\n\n${m}` : m], estado: 'menu', contexto: {} };
+  };
   /**
    * Sessão curta da conta vinculada ao número (0430): o token nasce aqui, só o hash vai ao banco, e ela é fechada no fim desta
    * requisição (vence sozinha em 15 min). O banco só a aceita nas funções de foto, anúncio e IA do anúncio.
@@ -276,7 +280,8 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
 
   /**
    * PUBLICAR: cria o rascunho, grava fotos, campos e a declaração (corpo conferido pelo mesmo contrato do site), registra a conferência
-   * da IA quando ela sugeriu (A55) e envia (0420: vai direto para 'ativo'). Faltou algo ou o envio foi recusado: fica como rascunho, com o link.
+   * da IA quando ela sugeriu (A55) e envia (0420: vai direto para 'ativo'). Faltou algo ou o envio foi recusado: o rascunho é descartado
+   * (0450; pedido do Rafael, 07/12/2026: nada fica guardado pela metade nem trava a mesma peça num anúncio novo) e a pessoa sabe o motivo.
    */
   async function publicar(x: CtxAnunciar, num: string, site: string, ctx: Record<string, unknown>): Promise<Resp> {
     return comSessao(num, ctx, async (hash, marcar) => {
@@ -286,9 +291,13 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
       const id = String(cr.corpo.id);
       marcar(id);
       let versao = int(cr.corpo.versao);
-      const rascunho = (motivo: string): Resp => ({
-        textos: [`Guardei o anúncio como *rascunho* porque ${motivo}.\n\nPara completar e publicar, entre no site:\n${site}/anunciar/${id}`], estado: 'menu', contexto: {}
-      });
+      const rascunho = async (motivo: string): Promise<Resp> => {
+        try {
+          const at = await rpcS('anuncio_dono', hash, ctx, { id });
+          await rpcS('anuncio_acao', hash, ctx, { id, acao: 'descartar', versao: at.status === 200 ? int(at.corpo.versao) : versao });
+        } catch { /* fica como rascunho; não aparece no WhatsApp e não trava foto repetida (0450) */ }
+        return menuCom(`Não consegui publicar porque ${motivo}. Não guardei nada pela metade: quando quiser, comece de novo em *Anunciar uma peça*.`);
+      };
       const editar = async (comFotos: boolean): Promise<RespostaRpc | null> => {
         const corpo = corpoAnuncio(x, versao, comFotos);
         if (!CorpoAnuncioSite.safeParse(corpo).success) return null;
@@ -297,7 +306,6 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
       const ed = await editar(true);
       if (!ed || ed.status !== 200) {
         const motivo = motivoAnuncio(ed);
-        await editar(false).catch(() => null);   // guarda pelo menos os textos; as fotos a pessoa põe no site
         return rascunho(motivo);
       }
       versao = int(ed.corpo.versao);
@@ -321,7 +329,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
   /** Executa o pedido da pessoa e devolve as respostas (até 3) e o novo ponto da conversa. */
   async function executar(cmd: Comando, num: string, cfg: Config, ctx: Record<string, unknown>, conv: { estado: string; contexto: Obj; vinculado: boolean }): Promise<Resp> {
     const site = cfg.siteOrigin;
-    const menu = menuCom;
+    const menu = (pre?: string): Resp => menuCom(pre, conv.vinculado);
     switch (cmd.tipo) {
       case 'anunciar':
         if (!conv.vinculado) return { textos: [TEXTO_NAO_VINCULADO(site)], estado: 'vincular', contexto: {} };
@@ -352,7 +360,10 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
       case 'menu': return menu(cmd.naoEntendi ? TEXTO_NAO_ENTENDI : undefined);
       case 'nao': return menu('Tudo bem.');
       case 'buscar_pedir': return { textos: [TEXTO_BUSCAR], estado: 'buscar', contexto: {} };
-      case 'vincular_ajuda': return { textos: [TEXTO_VINCULAR(site)], estado: 'vincular', contexto: {} };
+      case 'vincular_ajuda':
+        // Já ligado: "Quero vender" vai direto para o anúncio.
+        if (conv.vinculado) return { textos: [TEXTO_ANUNCIAR_INICIO], estado: 'anunciar_fotos', contexto: { f: [] } };
+        return { textos: [TEXTO_VINCULAR(site)], estado: 'vincular', contexto: {} };
       case 'buscar': {
         const r = await rpc('anuncios_publicos', null, ctx, { q: cmd.q, limite: 5 });
         if (r.status !== 200) return { textos: ['Não consegui buscar agora. Tente de novo em alguns minutos.'], estado: 'buscar', contexto: {} };
@@ -370,7 +381,9 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         const r = await rpcI('robo_meus', ctx, { numero_hmac: num });
         if (r.status === 403) return { textos: [TEXTO_NAO_VINCULADO(site)], estado: 'vincular', contexto: {} };
         if (r.status !== 200) return menu('Não consegui buscar seus anúncios agora.');
-        return { textos: [textoMeus(site, r.corpo.itens as { codigo: string; titulo: string; estado: string; preco: string }[])], estado: 'menu', contexto: {} };
+        // Rascunho não aparece no WhatsApp (pedido do Rafael, 07/12/2026): anúncio começado e não publicado não é anúncio.
+        const itens = (r.corpo.itens as { codigo: string; titulo: string; estado: string; preco: string }[]).filter((i) => i.estado !== 'rascunho');
+        return { textos: [textoMeus(site, itens)], estado: 'menu', contexto: {} };
       }
       case 'alertas': {
         const r = await rpcI('robo_alertas', ctx, { numero_hmac: num });
@@ -439,7 +452,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     const contexto = (r.corpo.contexto ?? {}) as Obj;
     let resp: Resp;
     if (estado !== 'anunciar_fotos') {
-      resp = emAnuncio(estado) ? { textos: [TEXTO_FOTOS_DEPOIS], estado, contexto } : menuCom(TEXTO_FOTO_FORA);
+      resp = emAnuncio(estado) ? { textos: [TEXTO_FOTOS_DEPOIS], estado, contexto } : menuCom(TEXTO_FOTO_FORA, r.corpo.conta !== null && r.corpo.conta !== undefined);
     } else {
       // Fotos chegam em lote (várias de uma vez): cada uma é guardada em silêncio e o resumo sai no fim do lote (midia 'fotos_fim').
       const x = lerCtx(contexto);

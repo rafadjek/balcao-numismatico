@@ -261,7 +261,7 @@ export function PedeEntrar({ texto }: { texto: string }) {
   );
 }
 
-export const MSG_SENHA_CURTA = 'A senha precisa de pelo menos 12 caracteres. Pode ser uma frase longa.';
+export const MSG_SENHA_CURTA = 'A senha precisa de pelo menos 8 caracteres.';
 export const MSG_SENHA_LONGA = 'A senha pode ter até 128 caracteres.';
 export const MSG_SENHA_VAZIA = 'Digite a sua senha.';
 export const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

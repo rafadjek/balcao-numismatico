@@ -43,7 +43,7 @@ export default function Concluir() {
     const n: Record<string, string> = {};
     if (nome.trim().length < 2 || nome.trim().length > 60) n.nome = 'Use de 2 a 60 letras. É o nome que aparece nos seus anúncios.';
     if (!uf) n.uf = 'Escolha o seu estado.';
-    if (senha.length < 12) n.senha = MSG_SENHA_CURTA;
+    if (senha.length < 8) n.senha = MSG_SENHA_CURTA;
     else if (senha.length > 128) n.senha = MSG_SENHA_LONGA;
     if (!aceite) n.aceite = 'Para concluir, marque que leu e aceita os Termos e a Privacidade.';
     if (!maior) n.maioridade = 'Para concluir, confirme que você tem 18 anos ou mais.';
@@ -100,7 +100,7 @@ export default function Concluir() {
               </option>
             ))}
           </Selecao>
-          <CampoSenha rotulo="Senha nova" nova valor={senha} aoMudar={setSenha} erro={erros.senha} ajuda="De 12 a 128 caracteres. Uma frase longa serve. Pode colar de um gerenciador de senhas." />
+          <CampoSenha rotulo="Senha nova" nova valor={senha} aoMudar={setSenha} erro={erros.senha} ajuda="De 8 a 128 caracteres. Pode colar de um gerenciador de senhas." />
           <fieldset className="grupo-aceites">
             <legend className="so-leitor">Aceites</legend>
             <Caixa name="aceite" checked={aceite} onChange={(e) => setAceite(e.target.checked)} erro={erros.aceite ?? erros['aceites.termos'] ?? erros['aceites.privacidade']}>

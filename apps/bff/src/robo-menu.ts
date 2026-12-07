@@ -91,7 +91,7 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
   if (n === '1' || n === 'BUSCAR' || n === 'BUSCAR PECAS') return { tipo: 'buscar_pedir' };
   if (n === '2' || n === 'MEUS ANUNCIOS') return { tipo: 'meus' };
   if (n === '3' || n === 'ALERTAS' || n === 'MEUS ALERTAS') return { tipo: 'alertas' };
-  if (n === '4' || n === 'VINCULAR' || n === 'LIGAR MEU WHATSAPP AO SITE') return { tipo: 'vincular_ajuda' };
+  if (n === '4' || n === 'VINCULAR' || n === 'LIGAR MEU WHATSAPP AO SITE' || n === 'QUERO VENDER' || n === 'QUERO VENDER TAMBEM') return { tipo: 'vincular_ajuda' };
   if (n === 'CATALOGO PARAR' || n === 'PARAR CATALOGO' || n === 'SAIR CATALOGO' || n === 'SAIR DO CATALOGO') return { tipo: 'catalogo', ligar: false };
   if (n === '5' || n === 'CATALOGO' || n === 'CATALOGO DO DIA') return { tipo: 'catalogo', ligar: true };
   if (n === '6' || n === 'ANUNCIAR' || n === 'ANUNCIAR UMA PECA' || n === 'VENDER') return { tipo: 'anunciar' };
@@ -100,23 +100,32 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
   return { tipo: 'menu', naoEntendi: true };
 }
 
-/** Rótulos do menu (enquete). Os números de antes (1 a 6) continuam valendo quando digitados. */
-export const OPCOES_MENU = ['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia', 'Ligar meu WhatsApp ao site'] as const;
-export const TEXTO_MENU = comOpcoes([
+/**
+ * Rótulos do menu (enquete). Os números de antes (1 a 6) continuam valendo quando digitados.
+ * Dois menus (pedido do Rafael, 07/12/2026): quem só compra não vê Anunciar nem Meus anúncios. As opções de vendedor aparecem
+ * para o número ligado a uma conta do site; o comprador vê "Quero vender também", que explica como ligar o número.
+ */
+export const OPCOES_MENU = ['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia'] as const;
+export const OPCOES_MENU_COMPRADOR = ['Buscar peças', 'Meus alertas', 'Catálogo do dia', 'Quero vender também'] as const;
+const corpoMenu = [
   'Olá! Aqui é o *Balcão Numismático*, o classificado de moedas, cédulas e selos entre colecionadores.',
   '',
   'O que você quer fazer? Toque numa opção abaixo.',
   '(*Catálogo do dia*: uma mensagem por dia com as peças novas.)',
   '',
   'Para não receber mais mensagens, responda *SAIR*.'
-].join('\n'), OPCOES_MENU);
+].join('\n');
+/** Menu de quem tem o número ligado a uma conta (pode vender). */
+export const TEXTO_MENU = comOpcoes(corpoMenu, OPCOES_MENU);
+/** Menu de quem só compra (número sem conta ligada). */
+export const TEXTO_MENU_COMPRADOR = comOpcoes(corpoMenu, OPCOES_MENU_COMPRADOR);
 
 export const TEXTO_NAO_ENTENDI = 'Não entendi. Escolha uma opção do menu:';
-export const TEXTO_BUSCAR = comOpcoes('O que você procura? Escreva, por exemplo: *960 réis 1868* ou *cédula cruzeiro*.', ['Voltar ao menu', 'Anunciar uma peça']);
+export const TEXTO_BUSCAR = comOpcoes('O que você procura? Escreva, por exemplo: *960 réis 1868* ou *cédula cruzeiro*.', ['Voltar ao menu', 'Meus alertas']);
 export const TEXTO_VINCULAR = (site: string) =>
   [
-    'Para ligar este WhatsApp à sua conta:',
-    `1. Entre no site ${site}/conta`,
+    'Para vender pelo WhatsApp, ligue este número à sua conta do site:',
+    `1. Entre no site ${site}/conta (se ainda não tem conta, toque em *Criar conta*; é grátis)`,
     '2. Em *WhatsApp*, toque em *Gerar código*',
     '3. Mande aqui: *VINCULAR* e o código de 6 números (exemplo: VINCULAR 123456)'
   ].join('\n');

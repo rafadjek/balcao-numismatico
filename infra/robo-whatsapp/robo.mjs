@@ -225,7 +225,7 @@ async function fila() {
         try {
           const jid = `${job.para}@s.whatsapp.net`;
           await sock.sendPresenceUpdate('composing', jid).catch(() => undefined);
-          await dormir(800 + Math.floor(Math.random() * 1200));
+          await dormir(300 + Math.floor(Math.random() * 400)); // 07/12/2026: resposta mais rápida (era 0,8 a 2 s)
           await sock.sendMessage(jid, { text: job.texto });
           if (Array.isArray(job.opcoes) && job.opcoes.length >= 2) {
             // Opções para tocar: enquete de uma escolha. Se a enquete falhar, o texto já saiu; as opções vão escritas.
@@ -261,7 +261,7 @@ async function fila() {
       acordar = () => {
         clearTimeout(t);
         acordar = null;
-        setTimeout(ok, 1500); // dá tempo de o site enfileirar a resposta
+        setTimeout(ok, 100); // o site já enfileirou a resposta antes de devolver o 200 (era 1,5 s)
       };
     });
   }
