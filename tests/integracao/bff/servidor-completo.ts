@@ -103,8 +103,12 @@ const web = https.createServer(certificado(), (req, res) => {
 });
 const portaWeb = await ouvir(web as unknown as http.Server);
 const origem = `https://127.0.0.1:${portaWeb}`;
+// Robô do WhatsApp simulado (só para os vídeos: TELA_ROBO=1). A ação 'robo' faz o papel da VM: manda a mensagem assinada
+// e devolve as respostas que sairiam para aquele número. Desligado, nada muda para os testes de tela.
+const ROBO_HMAC = process.env.TELA_ROBO === '1' ? 'chave-de-teste-robo-video-0123456789abcdef012345' : undefined;
+const ROBO_NUMERO = '5511910451063';
 const bff = await a.criarBff({
-  env: { SITE_ORIGIN: origem }, processador: procReal, buscaPorMinuto: 10_000, ia: portaIa,
+  env: { SITE_ORIGIN: origem, ...(ROBO_HMAC ? { ROBO_HMAC, WHATSAPP_ROBO_NUMERO: ROBO_NUMERO } : {}) }, processador: procReal, buscaPorMinuto: 10_000, ia: portaIa,
   modeloHtml: async () => fs.promises.readFile(path.join(DIST, 'index.html'), 'utf8')
 });
 alvo = bff.url;
@@ -174,6 +178,38 @@ const acoes: Record<string, (d: Record<string, string>) => Promise<unknown>> = {
   async publicacao(d) {
     await a.q(`UPDATE balcao.config SET valor = to_jsonb($1::int) WHERE chave = 'publicacao_automatica'`, [d.ligada === '0' ? 0 : 1]);
     return { ligada: d.ligada !== '0' };
+  },
+  /** Vídeos: WhatsApp ligado, chip confirmado e conectado. */
+  async whatsapp() {
+    await a.adm.query(`INSERT INTO balcao.canal (nome, ligado, estado, chip_confirmado_em) VALUES ('whatsapp', true, 'ok', now())
+      ON CONFLICT (nome) DO UPDATE SET ligado = true, estado = 'ok', falhas = 0, aberto_ate = NULL, erro_codigo = NULL, chip_confirmado_em = now()`);
+    await a.adm.query(`UPDATE balcao.wa_conexao SET estado = 'conectado', qr = NULL, qr_expira_em = NULL`);
+    return { ok: true };
+  },
+  /** Vídeos: o papel da VM. Manda texto (ou foto em base64) de `de` e devolve as respostas para `de` (texto e enquete). */
+  async robo(d) {
+    if (!ROBO_HMAC) throw new Error('robô desligado (TELA_ROBO=1)');
+    const vm = async (caminho: string, corpo: unknown) => {
+      const txt = JSON.stringify(corpo);
+      const cab = await assinarChamada({ chave: ROBO_HMAC, metodo: 'POST', caminho, corpo: txt, agora: Date.now() });
+      const r = await fetch(`${bff.url}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ip-teste': '203.0.113.98', ...cab }, body: txt });
+      const t = await r.text();
+      if (r.status >= 400) throw new Error(`${caminho} ${r.status} ${t.slice(0, 200)}`);
+      return t ? (JSON.parse(t) as Record<string, unknown>) : {};
+    };
+    const mid = `v-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (d.foto_b64) await vm('/api/interno/robo/foto', { mensagem_id: mid, de: d.de, tipo: 'image/jpeg', imagem_b64: d.foto_b64 });
+    else await vm('/api/interno/robo/mensagem', { mensagem_id: mid, de: d.de, texto: d.texto ?? '', ...(d.midia ? { midia: d.midia } : {}) });
+    const respostas: Array<{ texto: string; opcoes?: string[] }> = [];
+    for (let i = 0; i < 20; i++) {
+      await a.adm.query(`UPDATE balcao.wa_envio SET enviado_em = enviado_em - interval '1 hour' WHERE estado = 'enviado'`);
+      const r = await vm('/api/interno/robo/reservar', { executor: 'vm-video' });
+      const job = r.job as { id: number; para: string; texto: string; opcoes?: string[] } | null;
+      if (!job) break;
+      if (job.para === d.de) respostas.push({ texto: job.texto, ...(job.opcoes ? { opcoes: job.opcoes } : {}) });
+      await vm('/api/interno/robo/resultado', { id: job.id, executor: 'vm-video', resultado: 'enviado' });
+    }
+    return { respostas };
   },
   async anuncio(d) {
     return (await a.q(`SELECT estado, titulo FROM balcao.anuncio WHERE titulo = $1`, [d.titulo]))[0] ?? null;
