@@ -50,6 +50,8 @@ export const DetalheAnuncioPublico = CartaoAnuncio.extend({
   descricao: z.string().max(2000),
   quantidade: z.number().int().positive(),
   campos_dominio: CamposDominio,
+  /** 0480: chaves de campos_dominio que vieram do catálogo Numista (o vendedor deixou em branco). */
+  ficha_numista: z.array(z.enum(['diametro_mm', 'material', 'peso_g'])).min(1).max(3).nullable().optional(),
   fotos: z.array(FotoPublica.extend({ papel: PapelFoto, ordem: z.number().int().min(0).max(7) })).max(8),
   preco_por_peca: z.strictObject({ centavos: z.number().int().min(1), formatado: PrecoFormatado, rotulo: z.literal('por peça') }).nullable(),
   publicado_em: Instante,

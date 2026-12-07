@@ -47,6 +47,8 @@ const Esquema = z.object({
   // M4: página do Facebook (F11). Token de PÁGINA (nunca de perfil pessoal); só o BFF o vê, nunca o banco nem o log.
   FACEBOOK_PAGINA_ID: z.string().regex(/^\d{5,25}$/).optional(),
   FACEBOOK_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{40,600}$/).optional(),
+  // 0480: chave da API do Numista (plano grátis). Ausente = sem ficha técnica automática.
+  NUMISTA_API_KEY: z.string().regex(/^[A-Za-z0-9]{20,100}$/).optional(),
   GOOGLE_GEMINI_API_KEY: z.unknown().optional(),
   GEMINI_MODELOS: z.unknown().optional()
 });
@@ -71,6 +73,8 @@ export interface Config {
   robo?: { hmac: string | null; numero: string | null };
   /** Página do Facebook (M4). Sem os dois, o canal fica "aguardando credencial" e nada tenta publicar (A86). */
   facebook?: { paginaId: string; token: string };
+  /** Numista (0480): ficha técnica das moedas pelo tick. */
+  numista?: { chave: string };
 }
 
 /** Modelos padrão (prova de cota gratuita do M2-K): o seguinte é tentado em 404, 429 ou 5xx. */
@@ -159,6 +163,7 @@ export function lerConfig(env: Env | undefined): ResultadoConfig {
     if (!d.FACEBOOK_PAGINA_ID || !d.FACEBOOK_TOKEN) return { ok: false, motivo: 'facebook incompleto (página e token)' };
     config.facebook = { paginaId: d.FACEBOOK_PAGINA_ID, token: d.FACEBOOK_TOKEN };
   }
+  if (d.NUMISTA_API_KEY) config.numista = { chave: d.NUMISTA_API_KEY };
   const ia = configIa(d.GOOGLE_GEMINI_API_KEY, d.GEMINI_MODELOS);
   if (ia) config.ia = ia;
   return { ok: true, config };

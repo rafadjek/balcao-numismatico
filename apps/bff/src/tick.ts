@@ -9,6 +9,7 @@ import { hmacHex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { comentarioGatilho, textoPost, textoResposta, textoVitrine, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 import { montarLink } from './midia.ts';
+import { procurarFicha, type OpcoesNumista } from './numista.ts';
 import { limparFotos } from './rotas-anuncios.ts';
 import type { ArmazenamentoPort, AuthPort, Banco } from './portas.ts';
 
@@ -22,6 +23,8 @@ export interface DepsTick {
   site?: string;
   /** Chave dos links de mídia: o Facebook baixa as fotos pelo link público e temporário do site (0460). */
   midiaHmac?: string;
+  /** 0480: ficha técnica pelo Numista (só com NUMISTA_API_KEY). */
+  numista?: OpcoesNumista;
   agora?: () => number;
 }
 
@@ -216,6 +219,25 @@ export async function executarComentarios(d: { banco: Banco; log: DepsTick['log'
   return respondidos;
 }
 
+/** 0480: até 2 moedas por tick (o banco reserva a cota do dia e devolve o que não foi usado). Devolve quantas fichas foram achadas. */
+export async function executarNumista(d: { banco: Banco; log: DepsTick['log']; numista: OpcoesNumista }, reqId: string): Promise<number> {
+  const ctx = { req_id: reqId };
+  const r = await d.banco.chamar('numista_pendentes', null, ctx, { limite: 2 });
+  if (r.status !== 200 || !Array.isArray(r.corpo.itens)) return 0;
+  let achadas = 0;
+  for (const it of r.corpo.itens as Record<string, unknown>[]) {
+    if (typeof it.chave !== 'string' || typeof it.pais !== 'string' || typeof it.denominacao !== 'string' || typeof it.ano !== 'number') continue;
+    const res = await procurarFicha(d.numista, { pais: it.pais, denominacao: it.denominacao, ano: it.ano });
+    await d.banco.chamar('numista_gravar', null, ctx, { chave: it.chave, situacao: res.situacao, consultas: res.consultas, ...(res.situacao === 'achado' ? res.ficha : {}) });
+    if (res.situacao === 'achado') achadas++;
+    if (res.situacao === 'erro' || res.situacao === 'cota') {
+      d.log({ evento: 'numista_' + res.situacao });
+      break;
+    }
+  }
+  return achadas;
+}
+
 export async function executarTick(d: DepsTick, reqId: string, lote: number): Promise<Record<string, number>> {
   let r;
   try {
@@ -247,6 +269,14 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
     if (c.status === 200 && c.corpo.situacao === 'gerado') contagens.catalogo_envios = typeof c.corpo.envios === 'number' ? c.corpo.envios : 0;
   } catch {
     contagens.erros = (contagens.erros ?? 0) + 1;
+  }
+  if (d.numista) {
+    try {
+      contagens.numista_fichas = await executarNumista({ ...d, numista: d.numista }, reqId);
+    } catch {
+      d.log({ evento: 'numista_falhou' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
   }
   if (d.facebook && d.site) {
     try {

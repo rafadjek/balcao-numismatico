@@ -264,6 +264,12 @@ const etapas: Record<string, () => Promise<void>> = {
       env.FACEBOOK_PAGINA_ID = id;
       env.FACEBOOK_TOKEN = tk;
     }
+    // 0480: chave da API do Numista (plano grátis, a mesma da ferramenta da loja) em numista.txt. Sem o arquivo, sem ficha técnica automática.
+    if (existe('numista.txt')) {
+      const k = fs.readFileSync(path.join(DIR, 'numista.txt'), 'utf8').trim();
+      if (!/^[A-Za-z0-9]{20,100}$/.test(k)) throw new Error('numista.txt fora do formato (cole só a chave)');
+      env.NUMISTA_API_KEY = k;
+    }
     const pasta = 'D:/Temp/balcao-producao/site';
     sh('npm.cmd', ['run', 'build']);
     fs.rmSync(pasta, { recursive: true, force: true });
@@ -280,6 +286,7 @@ const etapas: Record<string, () => Promise<void>> = {
     try { sh('npx.cmd', ['wrangler', 'pages', 'secret', 'bulk', arqEnv, `--project-name=${PROJETO_PAGES}`], { cwd }); } finally { fs.rmSync(arqEnv, { force: true }); }
     // sem gemini.txt: tirar a chave que tenha ficado no Pages (falha = não existia)
     if (!env.GOOGLE_GEMINI_API_KEY) sh('npx.cmd', ['wrangler', 'pages', 'secret', 'delete', 'GOOGLE_GEMINI_API_KEY', `--project-name=${PROJETO_PAGES}`], { cwd, permitirFalha: true });
+    if (!env.NUMISTA_API_KEY) sh('npx.cmd', ['wrangler', 'pages', 'secret', 'delete', 'NUMISTA_API_KEY', `--project-name=${PROJETO_PAGES}`], { cwd, permitirFalha: true });
     const dep = sh('npx.cmd', ['wrangler', 'pages', 'deploy', pasta, `--project-name=${PROJETO_PAGES}`, '--branch=main', '--commit-dirty=false', `--commit-message=producao-${commit}`], { cwd });
     if (!/Deployment complete|Success/i.test(dep.saida)) throw new Error(`publicação sem confirmação: ${dep.saida.slice(-400)}`);
     for (let i = 0; i < 40; i++) {

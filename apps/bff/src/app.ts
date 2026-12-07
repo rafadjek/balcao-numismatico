@@ -43,6 +43,8 @@ export interface OpcoesApp {
   ia?: IaPort;
   /** Página do Facebook (M4). Padrão: a Graph API real com FACEBOOK_PAGINA_ID e FACEBOOK_TOKEN; os testes passam o simulado. */
   facebook?: (cfg: ConfigFacebook) => FacebookPort;
+  /** Só os testes: endereço e fetch do Numista simulado (a chave vem sempre da config). */
+  numista?: { base?: string; fetch?: typeof fetch };
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
   /** Limite de pedidos por IP e por minuto (só no Worker de produção; os testes locais compartilham um IP). */
@@ -133,7 +135,8 @@ export function criarApp(op: OpcoesApp) {
     const contagens: Record<string, number> = op.banco
       ? await executarTick({
         banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined), site: c.get('config').siteOrigin, midiaHmac: c.get('config').midiaHmac, agora,
-        ...(c.get('config').facebook ? { facebook: { cfg: c.get('config').facebook as ConfigFacebook, porta: fabricaFacebook(c.get('config').facebook as ConfigFacebook) } } : {})
+        ...(c.get('config').facebook ? { facebook: { cfg: c.get('config').facebook as ConfigFacebook, porta: fabricaFacebook(c.get('config').facebook as ConfigFacebook) } } : {}),
+        ...(c.get('config').numista ? { numista: { chave: (c.get('config').numista as { chave: string }).chave, ...op.numista } } : {})
       }, c.get('reqId'), lote)
       : { processados: 0 };
     return c.json(ContagensTick.parse({ contagens }));

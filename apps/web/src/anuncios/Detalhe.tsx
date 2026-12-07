@@ -39,26 +39,34 @@ function formatarValor(chave: string, v: string | number | boolean | string[]): 
 
 export function Medidas({ anuncio, tipos }: { anuncio: DetalheAnuncio; tipos: Tipos | null }) {
   const catalogo = new Map((tipos?.tipos.find((t) => t.tipo === anuncio.tipo)?.campos ?? []).map((c) => [c.chave, c]));
+  // 0480: o que o vendedor deixou em branco e veio do catálogo Numista (sem link, pedido do Rafael).
+  const daNumista = new Set<string>(anuncio.ficha_numista ?? []);
   const linhas = Object.entries(anuncio.campos_dominio).map(([chave, valor]) => {
     const c = catalogo.get(chave);
     const { texto, medida } = formatarValor(chave, valor);
     const unidade = c?.unidade ?? UNIDADE_CAMPO[chave];
-    return { chave, rotulo: c?.rotulo ?? ROTULO_CAMPO[chave] ?? humanizar(chave), texto: medida && unidade ? `${texto} ${unidade}` : texto, medida };
+    return { chave, rotulo: c?.rotulo ?? ROTULO_CAMPO[chave] ?? humanizar(chave), texto: medida && unidade ? `${texto} ${unidade}` : texto, medida, numista: daNumista.has(chave) };
   });
-  const extras: { rotulo: string; texto: string; medida: boolean }[] = [];
+  const extras: { rotulo: string; texto: string; medida: boolean; numista?: boolean }[] = [];
   if (anuncio.quantidade > 1) extras.push({ rotulo: 'Quantidade', texto: `${anuncio.quantidade} peças`, medida: true });
   if (linhas.length === 0 && extras.length === 0) return null;
   return (
     <section className="detalhe__secao" aria-labelledby="medidas-titulo">
       <h2 id="medidas-titulo">Dados da peça</h2>
-      <p className="detalhe__nota">Informado pelo vendedor. O Balcão não confere nem atesta estes dados.</p>
+      <p className="detalhe__nota">
+        {daNumista.size > 0 ? 'Informado pelo vendedor; os dados marcados com "Numista" vêm do catálogo Numista para esta moeda.' : 'Informado pelo vendedor.'}{' '}
+        O Balcão não confere nem atesta estes dados.
+      </p>
       <table className="medidas">
         <caption className="so-leitor">Dados da peça, informados pelo vendedor</caption>
         <tbody>
           {[...linhas, ...extras].map((l) => (
             <tr key={l.rotulo}>
               <th scope="row">{l.rotulo}</th>
-              <td className={l.medida ? 'medida' : undefined}>{l.texto}</td>
+              <td className={l.medida ? 'medida' : undefined}>
+                {l.texto}
+                {l.numista && <span className="medidas__fonte">Numista</span>}
+              </td>
             </tr>
           ))}
         </tbody>
