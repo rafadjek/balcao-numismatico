@@ -33,13 +33,13 @@ async function vm(caminho: string, corpo: unknown, bff: Bff = A, chave = ROBO_HM
 let msg = 0;
 const mandar = (de: string, texto: string): Promise<Resp> => vm('/api/interno/robo/mensagem', { mensagem_id: `m-${++msg}-${crypto.randomUUID()}`, de, texto });
 /** Tira da fila tudo o que está pronto, marcando como enviado (o espaço entre envios é zerado no teste). */
-async function entregar(): Promise<Array<{ id: number; para: string; texto: string }>> {
-  const saiu: Array<{ id: number; para: string; texto: string }> = [];
+async function entregar(): Promise<Array<{ id: number; para: string; texto: string; opcoes?: string[] }>> {
+  const saiu: Array<{ id: number; para: string; texto: string; opcoes?: string[] }> = [];
   for (let i = 0; i < 10; i++) {
     await a.adm.query(`UPDATE balcao.wa_envio SET enviado_em = enviado_em - interval '1 hour' WHERE estado = 'enviado'`);
     const r = await vm('/api/interno/robo/reservar', { executor: 'vm-teste' });
     expect(r.status, r.texto).toBe(200);
-    const job = r.json.job as { id: number; para: string; texto: string } | null;
+    const job = r.json.job as { id: number; para: string; texto: string; opcoes?: string[] } | null;
     if (!job) break;
     saiu.push(job);
     const f = await vm('/api/interno/robo/resultado', { id: job.id, executor: 'vm-teste', resultado: 'enviado' });
@@ -87,14 +87,16 @@ describe('M3: robô do WhatsApp pela VM', () => {
     let saiu = await entregar();
     expect(saiu.length).toBe(1);
     expect(saiu[0]!.para).toBe(de);
-    expect(saiu[0]!.texto).toContain('*1* Buscar peças');
+    // Opções do menu saem à parte (a VM as manda como enquete); o texto não leva a lista.
+    expect(saiu[0]!.opcoes).toEqual(['Anunciar uma peça', 'Buscar peças', 'Meus anúncios', 'Meus alertas', 'Catálogo do dia', 'Ligar meu WhatsApp ao site']);
+    expect(saiu[0]!.texto).not.toContain('⟦');
     await mandar(de, '1');
     expect((await entregar())[0]!.texto).toContain('O que você procura?');
     await mandar(de, 'reis 1868');
     saiu = await entregar();
     expect(saiu[0]!.texto).toContain(`${ORIGEM}/anuncio/NUM-${num}`);
-    expect(saiu[0]!.texto).toContain('Responda *SIM*');
-    await mandar(de, 'sim');
+    expect(saiu[0]!.opcoes).toEqual(['Sim, me avise', 'Não, obrigado', 'Voltar ao menu']);
+    await mandar(de, 'Sim, me avise');
     saiu = await entregar();
     expect(saiu[0]!.texto).toContain('Vou avisar aqui');
     // O número nunca fica em claro no banco: só HMAC e cifra.

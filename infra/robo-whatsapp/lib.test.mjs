@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { FOTO_MAX_BYTES, assinar, digitosDoJid, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
+import { createHash } from 'node:crypto';
+import { Enquetes, FOTO_MAX_BYTES, Lotes, assinar, digitosDoJid, ehImagem, ehVazia, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
 
 test('assinatura no formato do site (versão 1, base64url, valor único)', () => {
   const c = assinar({ chave: 'k'.repeat(40), caminho: '/api/interno/robo/estado', corpo: '{}', agora: 0, nonce: 'n'.repeat(22) });
@@ -78,4 +79,51 @@ test('WebP vira JPEG sem metadados, de pé pela orientação, transparência em 
   const { data } = await sharp(await webpParaJpeg(transp)).raw().toBuffer({ resolveWithObject: true });
   assert.ok(data[0] > 240);
   await assert.rejects(webpParaJpeg(Buffer.from('não é imagem')));
+});
+
+test('enquete: só a última de cada número vale, uma vez; voto vazio ou opção estranha é ignorado; sobrevive ao disco', () => {
+  let t = 0;
+  const e = new Enquetes(() => t);
+  const h = (o) => createHash('sha256').update(o, 'utf8').digest();
+  e.guardar('A', { x: 1 }, '5561999990000', ['Continuar', 'Cancelar']);
+  e.guardar('B', { x: 2 }, '5561999990000', ['Publicar', 'Voltar']); // substitui a A
+  e.guardar('C', { x: 3 }, '5511988887777', ['Sim', 'Não']);
+  assert.equal(e.mensagem('A'), undefined);
+  assert.equal(e.votar('A', [h('Continuar')]), null);
+  assert.equal(e.votar('B', []), null);
+  assert.equal(e.votar('B', [h('Outra')]), null);
+  assert.deepEqual(e.votar('B', [new Uint8Array(h('Voltar'))]), { para: '5561999990000', opcao: 'Voltar' });
+  assert.equal(e.votar('B', [h('Voltar')]), null); // uma vez só
+  const copia = new Enquetes(() => t);
+  copia.carregar(e.json());
+  assert.deepEqual(copia.mensagem('C'), { x: 3 });
+  copia.carregar('{estragado');
+  t = 25 * 3600_000;
+  copia.limpar();
+  assert.equal(copia.mensagem('C'), undefined);
+});
+
+test('lote de fotos: o fim sai uma vez, depois da última foto, e uma foto nova adia', async () => {
+  const l = new Lotes(30);
+  let fins = 0;
+  l.chegou('j'); l.chegou('j');
+  l.terminou('j', () => fins++);
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal(fins, 0); // ainda falta uma
+  l.terminou('j', () => fins++);
+  await new Promise((ok) => setTimeout(ok, 10));
+  l.chegou('j'); // chegou outra antes do prazo: adia
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal(fins, 0);
+  l.terminou('j', () => fins++);
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(fins, 1);
+});
+
+test('mensagem vazia (voto cifrado, reação) não vai ao site; imagem conta para o lote', () => {
+  assert.equal(ehVazia({ message: { pollUpdateMessage: { vote: {} } } }), true);
+  assert.equal(ehVazia({ message: { reactionMessage: { text: '👍' } } }), true);
+  assert.equal(ehVazia({ message: { conversation: 'oi' } }), false);
+  assert.equal(ehImagem({ message: { imageMessage: { mimetype: 'image/jpeg' } } }), true);
+  assert.equal(ehImagem({ message: { conversation: 'oi' } }), false);
 });

@@ -139,13 +139,10 @@ async function preencherAnuncio(p: Page, titulo: string, cor: readonly number[],
   await etapa(p, 1, 'Fotos');
   await p.locator('input[data-slot="fotos"]').setInputFiles(duasFotos(cor));
   await expect(prontas(p)).toHaveCount(2, { timeout: 20_000 });
-  await p.getByLabel('Tipo', { exact: true }).selectOption({ label: 'Moeda' });
-  await p.getByLabel('Título', { exact: true }).fill(titulo);
-  await p.getByLabel('País', { exact: true }).fill('Brasil');
-  await p.getByLabel('Denominação', { exact: true }).fill(d.denominacao);
-  await p.getByRole('button', { name: 'Editar material' }).click();
-  await p.getByLabel('Material', { exact: true }).fill('Prata');
-  await p.getByLabel('Material', { exact: true }).press('Enter');
+  // 07/12/2026: a tela pede só o título (tipo, país e denominação não aparecem mais; o tipo sai do título).
+  await expect(p.getByLabel('Tipo', { exact: true })).toHaveCount(0);
+  await expect(p.getByLabel('País', { exact: true })).toHaveCount(0);
+  await p.getByLabel('Título', { exact: true }).fill(`${titulo} ${d.denominacao}`);
   await continuar(p);
   await etapa(p, 2, 'Descrição e preço');
   await p.getByRole('textbox', { name: 'Descrição' }).fill(d.descricao);
@@ -590,18 +587,7 @@ for (const largura of [1280, 390]) {
     await etapa(p, 1, 'Fotos');
     await tabFotos(t, [{ name: 'frente.png', mimeType: 'image/png', buffer: png(820, 820, [90, 160, 120]) }, { name: 'verso.png', mimeType: 'image/png', buffer: png(660, 660, [120, 160, 90]) }]);
     await expect(prontas(p)).toHaveCount(2, { timeout: 20_000 });
-    await tabAte(t, p.getByLabel('Tipo', { exact: true }));
-    await p.keyboard.type('Moeda');
-    await expect(p.getByLabel('Tipo', { exact: true })).toHaveValue('moeda');
-    await tabDigitar(t, p.getByLabel('Título', { exact: true }), titulo);
-    await tabDigitar(t, p.getByLabel('País', { exact: true }), 'Brasil');
-    await tabDigitar(t, p.getByLabel('Denominação', { exact: true }), '2000 Réis');
-    // linha opcional: o lápis abre, Enter confirma e o foco volta ao lápis
-    await tabEnter(t, p.getByRole('button', { name: 'Editar material' }));
-    await expect(p.getByLabel('Material', { exact: true })).toBeFocused();
-    await p.keyboard.type('Prata');
-    await p.keyboard.press('Enter');
-    await expect(p.getByRole('button', { name: 'Editar material' })).toBeFocused();
+    await tabDigitar(t, p.getByLabel('Título', { exact: true }), `${titulo} 2000 Réis`);
     await tabEnter(t, p.getByRole('button', { name: 'Continuar' }));
     await etapa(p, 2, 'Descrição e preço');
     await tabDigitar(t, p.getByRole('textbox', { name: 'Descrição' }), 'Pátina natural, sem limpeza.');

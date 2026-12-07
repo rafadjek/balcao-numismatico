@@ -3,17 +3,14 @@ import { AreaTexto } from '../ui/AreaTexto';
 import { Campo } from '../ui/Campo';
 import { Caixa } from '../ui/Caixa';
 import { Icone } from '../ui/Icone';
-import { Selecao } from '../ui/Selecao';
-import { ROTULO_CONSERVACAO } from '../anuncios/dados';
 import { FOTOS_MAX } from './fotos';
 import {
-  CONSERVACOES,
   ETAPAS,
   ROTULO_CATEGORIA,
   ehLote,
   resumoPreco,
   textoPrecoPorPeca,
-  type Categoria,
+  tipoFinal,
   type Erros,
   type FotoForm,
   type Formulario,
@@ -191,106 +188,21 @@ function LinhaDado({ rotulo, valor, erro, vazio, editor }: PropsLinha) {
   );
 }
 
-const ROTULO_TIPO_CURTO = (catalogo: TipoCatalogo[], tipo: string) => catalogo.find((t) => t.tipo === tipo)?.rotulo ?? '';
-
-/** `rodada` muda quando a IA preenche: as linhas remontam fechadas, mostrando os valores com o lápis ao lado. */
-export function DadosPeca({ f, erros, catalogo, set, rodada = 0 }: { f: Formulario; erros: Erros; catalogo: TipoCatalogo[]; set: (p: Partial<Formulario>) => void; rodada?: number }) {
-  const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
-  const lote = ehLote(f.categoria);
+/**
+ * Dados da peça: só o título (07/12/2026, pedido do Rafael). Tipo, país, denominação e os outros dados não são mais perguntados:
+ * a IA os preenche por baixo quando reconhece a peça (e eles entram na descrição sugerida); sem ela, o tipo sai do título.
+ * `rodada` muda quando a IA preenche: a linha remonta fechada, mostrando o valor com o lápis ao lado.
+ */
+export function DadosPeca({ f, erros, set, rodada = 0 }: { f: Formulario; erros: Erros; catalogo?: TipoCatalogo[]; set: (p: Partial<Formulario>) => void; rodada?: number }) {
   return (
     <section className="dados-peca" aria-labelledby="dados-titulo" key={rodada}>
       <h3 id="dados-titulo">Dados da peça</h3>
-      <LinhaDado
-        rotulo="Tipo"
-        valor={ROTULO_TIPO_CURTO(catalogo, f.tipo)}
-        vazio={!f.tipo}
-        erro={erros.tipo}
-        editor={
-          <Selecao rotulo="Tipo" name="tipo" value={f.tipo} erro={erros.tipo} onChange={(e) => set({ tipo: e.target.value as Formulario['tipo'], campos: f.tipo === e.target.value ? f.campos : {} })}>
-            <option value="">Escolha…</option>
-            {catalogo.map((t) => (
-              <option key={t.tipo} value={t.tipo}>
-                {t.rotulo}
-              </option>
-            ))}
-          </Selecao>
-        }
-      />
       <LinhaDado
         rotulo="Título"
         valor={f.titulo}
         vazio={!f.titulo.trim()}
         erro={erros.titulo}
         editor={<Campo rotulo="Título" name="titulo" autoComplete="off" maxLength={140} placeholder="Ex.: 1000 réis 1925 prata" value={f.titulo} onChange={(e) => set({ titulo: e.target.value })} erro={erros.titulo} />}
-      />
-      {tipoAtual?.campos.map((c) => {
-        const rotulo = `${c.rotulo}${c.unidade ? ` (${c.unidade})` : ''}`;
-        const valor = f.campos[c.chave] ?? '';
-        const erro = erros[`campo.${c.chave}`];
-        const mudar = (v: string) => set({ campos: { ...f.campos, [c.chave]: v } });
-        // Campo opcional vazio fica fechado ("—"), para a lista não virar um formulário longo.
-        const vazio = !valor.trim() && c.obrigatorio;
-        const editor =
-          c.tipo === 'lista' ? (
-            <Selecao rotulo={rotulo} name={c.chave} value={valor} onChange={(e) => mudar(e.target.value)} erro={erro}>
-              <option value="">Escolha…</option>
-              {c.opcoes?.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </Selecao>
-          ) : (
-            <Campo rotulo={rotulo} name={c.chave} autoComplete="off" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valor} onChange={(e) => mudar(e.target.value)} erro={erro} />
-          );
-        return <LinhaDado key={`${f.tipo}-${c.chave}`} rotulo={c.rotulo} valor={valor.trim() ? `${valor}${c.unidade ? ` ${c.unidade}` : ''}` : '—'} vazio={vazio} erro={erro} editor={editor} />;
-      })}
-      {f.tipo && (
-        <LinhaDado
-          rotulo="Conservação"
-          valor={f.conservacao ? (ROTULO_CONSERVACAO[f.conservacao] ?? f.conservacao) : '—'}
-          vazio={false}
-          editor={
-            <Selecao rotulo="Conservação" name="conservacao" value={f.conservacao} onChange={(e) => set({ conservacao: e.target.value })}>
-              <option value="">Não informar</option>
-              {CONSERVACOES.map((c) => (
-                <option key={c} value={c}>
-                  {ROTULO_CONSERVACAO[c]}
-                </option>
-              ))}
-            </Selecao>
-          }
-        />
-      )}
-      <LinhaDado
-        rotulo="Anúncio"
-        valor={lote ? `${ROTULO_CATEGORIA[f.categoria]}, ${f.quantidade} peças` : ROTULO_CATEGORIA[f.categoria]}
-        vazio={false}
-        erro={erros.quantidade}
-        editor={
-          <div className="dado-linha__par">
-            <Selecao rotulo="Anúncio" name="categoria" value={f.categoria} onChange={(e) => set({ categoria: e.target.value as Categoria, quantidade: e.target.value === 'peca_avulsa' ? '1' : f.quantidade === '1' ? '' : f.quantidade })}>
-              {(Object.keys(ROTULO_CATEGORIA) as Categoria[]).map((c) => (
-                <option key={c} value={c}>
-                  {ROTULO_CATEGORIA[c]}
-                </option>
-              ))}
-            </Selecao>
-            {lote && <Campo rotulo="Quantas peças" name="quantidade" inputMode="numeric" autoComplete="off" value={f.quantidade} onChange={(e) => set({ quantidade: e.target.value })} erro={erros.quantidade} />}
-          </div>
-        }
-      />
-      <LinhaDado
-        rotulo="Réplica"
-        valor={f.replica === 'sim' ? 'Sim, é réplica' : 'Não, é original'}
-        vazio={!f.replica}
-        erro={erros.replica}
-        editor={
-          <Selecao rotulo="Réplica" name="replica" value={f.replica} erro={erros.replica} onChange={(e) => set({ replica: e.target.value as Formulario['replica'] })}>
-            <option value="nao">Não, é original</option>
-            <option value="sim">Sim, é réplica</option>
-          </Selecao>
-        }
       />
     </section>
   );
@@ -348,7 +260,7 @@ const PROIBIDOS_PADRAO = [
 ];
 
 export function EtapaPublicar({ f, erros, catalogo, proibidos, set, irPara }: PropsPublicar) {
-  const tipo = catalogo.find((t) => t.tipo === f.tipo);
+  const tipo = catalogo.find((t) => t.tipo === tipoFinal(f));
   const porPeca = textoPrecoPorPeca(f);
   const capa = f.fotos[0];
   return (
@@ -360,7 +272,6 @@ export function EtapaPublicar({ f, erros, catalogo, proibidos, set, irPara }: Pr
             {tipo?.rotulo ?? ''}
             {ehLote(f.categoria) ? ` · ${ROTULO_CATEGORIA[f.categoria]}, ${f.quantidade} peças` : ''}
             {f.replica === 'sim' ? ' · Réplica' : ''}
-            {f.conservacao ? ` · ${f.conservacao}` : ''}
           </p>
           <h3 className="previa-anuncio__titulo quebra">{f.titulo.trim()}</h3>
           <p className="previa-anuncio__preco">
@@ -374,7 +285,7 @@ export function EtapaPublicar({ f, erros, catalogo, proibidos, set, irPara }: Pr
       <div className="previa-anuncio__alterar">
         <button type="button" className="botao-texto" onClick={() => irPara(1)}>
           <Icone nome="lapis" tamanho={18} />
-          Fotos e dados
+          Fotos e título
         </button>
         <button type="button" className="botao-texto" onClick={() => irPara(2)}>
           <Icone nome="lapis" tamanho={18} />
@@ -383,6 +294,9 @@ export function EtapaPublicar({ f, erros, catalogo, proibidos, set, irPara }: Pr
       </div>
 
       <div className="declaracao">
+        <Caixa name="replica" checked={f.replica === 'sim'} onChange={(e) => set({ replica: e.target.checked ? 'sim' : 'nao' })} erro={erros.replica}>
+          Esta peça é uma réplica (cópia, não é original).
+        </Caixa>
         <Caixa name="declaracao" checked={f.declaracao} onChange={(e) => set({ declaracao: e.target.checked })} erro={erros.declaracao ?? erros.conferencia_ia}>
           Conferi os dados e declaro que a peça não é um item proibido.
         </Caixa>

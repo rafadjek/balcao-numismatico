@@ -186,3 +186,17 @@ export function textoUsosRestantes(n: number): string {
   if (n <= 0) return 'Esta foi a última identificação por foto de hoje.';
   return n === 1 ? 'Resta 1 identificação por foto hoje.' : `Restam ${n} identificações por foto hoje.`;
 }
+
+/**
+ * Descrição inicial com os dados que a IA achou (07/12/2026: país, valor, ano e material não aparecem mais como campos na tela,
+ * mas vão para o anúncio). Ex.: "Moeda. País: Brasil. Denominação: 960 Réis. Ano: 1868. Estado de conservação conforme as fotos."
+ * Sem dado nenhum: null (a descrição fica vazia para a pessoa escrever).
+ */
+export function descricaoDaIa(f: Formulario, catalogo: readonly TipoCatalogo[]): string | null {
+  const tipo = catalogo.find((t) => t.tipo === f.tipo);
+  if (!tipo) return null;
+  const partes = tipo.campos.filter((c) => (f.campos[c.chave] ?? '').trim()).map((c) => `${c.rotulo}: ${(f.campos[c.chave] ?? '').trim()}${c.unidade ? ` ${c.unidade}` : ''}`);
+  if (f.conservacao) partes.push(`Conservação: ${ROTULO_CONSERVACAO[f.conservacao] ?? f.conservacao}`);
+  if (!partes.length) return null;
+  return `${ROTULO_TIPO[tipo.tipo]}. ${partes.join('. ')}.${f.conservacao ? '' : ' Estado de conservação conforme as fotos.'}`;
+}

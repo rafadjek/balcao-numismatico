@@ -1,10 +1,10 @@
 // Robô do WhatsApp do Balcão (M3), para a VM e2-micro do Google Cloud.
 // Só faz a ponte: o WhatsApp (Baileys) de um lado e as rotas internas assinadas do site do outro.
 // Quem decide o que responder, quando enviar e se pode enviar é o site e o banco. Nada de número ou texto vai para o log.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, useMultiFileAuthState } from 'baileys';
-import { FOTO_MAX_BYTES, assinar, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
+import makeWASocket, { Browsers, BufferJSON, DisconnectReason, downloadMediaMessage, useMultiFileAuthState } from 'baileys';
+import { Enquetes, FOTO_MAX_BYTES, Lotes, assinar, ehImagem, ehVazia, esperaS, filaUnica, midiaDe, numeroDe, textoDe, webpParaJpeg } from './lib.mjs';
 
 const SITE = (process.env.SITE_URL ?? '').replace(/\/+$/, '');
 const CHAVE = process.env.ROBO_HMAC ?? '';
@@ -47,6 +47,27 @@ let estadoAtual = 'desconectado';
 let ultimaMensagem = 0;
 let acordar = null; // a fila dorme até o prazo ou até chegar mensagem
 
+// Enquetes enviadas (opções para tocar), guardadas no disco junto da sessão para o voto ser lido mesmo depois de um reinício.
+const ARQ_ENQUETES = `${PASTA}/enquetes.json`;
+const enquetes = new Enquetes();
+try {
+  enquetes.carregar(readFileSync(ARQ_ENQUETES, 'utf8'), BufferJSON.reviver);
+} catch {
+  /* primeira vez */
+}
+let gravarEnquetes = null;
+const salvarEnquetes = () => {
+  clearTimeout(gravarEnquetes);
+  gravarEnquetes = setTimeout(() => {
+    try {
+      writeFileSync(ARQ_ENQUETES, enquetes.json(BufferJSON.replacer), { mode: 0o600 });
+    } catch (e) {
+      log('enquetes_nao_gravou', { erro: String(e?.message ?? e).slice(0, 80) });
+    }
+  }, 1000);
+};
+const lotes = new Lotes(3500);
+
 async function informar(estado, qr) {
   estadoAtual = estado;
   const r = await chamar('/api/interno/robo/estado', qr ? { estado, qr } : { estado });
@@ -62,6 +83,8 @@ async function conectar() {
     syncFullHistory: false,
     shouldSyncHistoryMessage: () => false,
     logger: (await import('pino')).default({ level: 'silent' }),
+    // O voto da enquete vem cifrado com o segredo da enquete original: o Baileys pede a mensagem aqui.
+    getMessage: async (key) => enquetes.mensagem(key?.id),
   });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', async (u) => {
@@ -101,7 +124,25 @@ async function conectar() {
     for (const m of messages) {
       if (m.key?.fromMe || !m.message) continue;
       // Uma por vez, na ordem de chegada: as fotos de um anúncio não disputam o mesmo rascunho.
+      if (ehImagem(m)) lotes.chegou(m.key.remoteJid);
       emOrdem(() => tratar(m, sock));
+    }
+  });
+  // Toque numa opção da enquete: vira a mensagem de texto da opção (o site entende o rótulo como se fosse digitado).
+  sock.ev.on('messages.update', (atualizacoes) => {
+    for (const { key, update } of atualizacoes) {
+      for (const voto of update?.pollUpdates ?? []) {
+        const v = enquetes.votar(key?.id, voto?.vote?.selectedOptions);
+        if (!v) continue;
+        salvarEnquetes();
+        const id = String(voto.pollUpdateMessageKey?.id ?? `${key.id}-v`).slice(0, 120);
+        emOrdem(async () => {
+          const r = await chamar('/api/interno/robo/mensagem', { mensagem_id: id, de: v.para, texto: v.opcao });
+          if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
+          ultimaMensagem = Date.now();
+          acordar?.();
+        });
+      }
     }
   });
 }
@@ -110,10 +151,15 @@ const emOrdem = filaUnica((e) => log('erro_mensagem', { erro: String(e?.message 
 
 /** Uma mensagem recebida: foto vai para a rota da foto; texto e outras mídias para a rota da mensagem. Nada dela vai para o log. */
 async function tratar(m, s) {
+  const imagem = ehImagem(m);
   const de = await numeroDe(m.key, (lid) => s.signalRepository?.lidMapping?.getPNForLID?.(lid));
-  if (!de) return;
+  if (!de) {
+    if (imagem) lotes.terminou(m.key.remoteJid, () => {});
+    return;
+  }
   const id = String(m.key.id).slice(0, 120);
   const midia = midiaDe(m);
+  if (!imagem && ehVazia(m)) return; // voto cifrado, reação, aviso do sistema: nada para o site
   let r;
   if (midia?.tipo === 'imagem') {
     let img;
@@ -146,6 +192,17 @@ async function tratar(m, s) {
     r = await chamar('/api/interno/robo/mensagem', { mensagem_id: id, de, texto: textoDe(m), ...(midia ? { midia: midia.tipo } : {}) });
   }
   if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
+  // Última foto do lote tratada: se nada mais chegar em 3,5 s, o site manda um resumo só ("Recebi 3 fotos" + Continuar).
+  if (imagem) {
+    lotes.terminou(m.key.remoteJid, () =>
+      emOrdem(async () => {
+        const f = await chamar('/api/interno/robo/mensagem', { mensagem_id: `${id}-fim`, de, texto: '', midia: 'fotos_fim' });
+        if (f.status !== 200) log('mensagem_nao_aceita', { status: f.status });
+        ultimaMensagem = Date.now();
+        acordar?.();
+      })
+    );
+  }
   try {
     await s.readMessages([m.key]);
   } catch {
@@ -170,6 +227,19 @@ async function fila() {
           await sock.sendPresenceUpdate('composing', jid).catch(() => undefined);
           await dormir(800 + Math.floor(Math.random() * 1200));
           await sock.sendMessage(jid, { text: job.texto });
+          if (Array.isArray(job.opcoes) && job.opcoes.length >= 2) {
+            // Opções para tocar: enquete de uma escolha. Se a enquete falhar, o texto já saiu; as opções vão escritas.
+            try {
+              const e = await sock.sendMessage(jid, { poll: { name: 'Toque numa opção:', values: job.opcoes, selectableCount: 1 } });
+              if (e?.key?.id && e.message) {
+                enquetes.guardar(e.key.id, e.message, job.para, job.opcoes);
+                salvarEnquetes();
+              }
+            } catch (err) {
+              log('enquete_falhou', { erro: String(err?.message ?? err).slice(0, 80) });
+              await sock.sendMessage(jid, { text: `Responda com uma destas opções: ${job.opcoes.map((o) => `*${o}*`).join(' · ')}` });
+            }
+          }
         } catch (e) {
           // Sem conexão, nada saiu: tenta de novo depois. Outro erro pode ter saído: "incerto" (não repete).
           resultado = conectado ? 'incerto' : 'falhou';

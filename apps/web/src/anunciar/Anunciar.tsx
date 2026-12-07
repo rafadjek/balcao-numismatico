@@ -15,7 +15,7 @@ import { AvisoSemContato } from '../conta/ContatoVenda';
 import { DadosPeca, EtapaDescricaoPreco, EtapaFotos, EtapaPublicar, Progresso } from './etapas';
 import { FOTOS_MAX, enviarComRepeticao, mensagemErroFoto } from './fotos';
 import { prepararFoto } from './reduzir';
-import { aplicarSugestao, camposParaConferencia, descricaoComLista, type AplicadosIa } from './ia';
+import { aplicarSugestao, camposParaConferencia, descricaoComLista, descricaoDaIa, type AplicadosIa } from './ia';
 import { EsperaIa, ModalConsentimentoIa, PinosLote, useIa } from './ia-ui';
 import {
   ETAPAS,
@@ -25,6 +25,7 @@ import {
   montarCorpo,
   validarDescricao,
   validarFotos,
+  tipoFinal,
   validarPeca,
   validarPrecoEtapa,
   validarTudo,
@@ -63,7 +64,7 @@ export function formDeAnuncio(a: Anuncio, catalogo: TipoCatalogo[]): Formulario 
     titulo: a.titulo,
     descricao: a.descricao,
     quantidade: String(a.quantidade),
-    replica: a.replica ? 'sim' : a.titulo ? 'nao' : '',
+    replica: a.replica ? 'sim' : 'nao',
     conservacao: typeof cons === 'string' ? cons : '',
     campos,
     precoModo: a.preco_centavos === null ? (a.estado === 'rascunho' ? '' : 'combinar') : 'valor',
@@ -188,7 +189,7 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
   }, [enviado]);
 
   const catalogo = carga.fase === 'pronta' ? carga.catalogo : [];
-  const tipoAtual = catalogo.find((t) => t.tipo === f.tipo);
+  const tipoAtual = catalogo.find((t) => t.tipo === tipoFinal(f));
   const anverso = f.fotos[0];
   const anversoId = anverso?.estado === 'ok' ? (anverso.id ?? null) : null;
   // O servidor guarda a sugestão junto da foto: enquanto ela estiver no anúncio, a conferência é obrigatória (A55).
@@ -201,8 +202,10 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
     setListaUsada(false);
     // A sugestão entra direto nos dados (só nos campos vazios); a pessoa corrige pelo lápis de cada linha.
     const r = aplicarSugestao(f, ia.estado.dados.sugestao, catalogo);
+    // Descrição vazia: começa com os dados que a IA achou (país, valor, ano...), que não aparecem mais como campos na tela.
+    const desc = r.form.descricao.trim() ? null : descricaoDaIa(r.form, catalogo);
     setSalvo(false);
-    setF(r.form);
+    setF(desc ? { ...r.form, descricao: desc } : r.form);
     setAplicados((a) => ({ ...(a ?? {}), ...r.aplicados }));
     setMantidos(r.mantidos);
     setRodadaIa((x) => x + 1);
@@ -285,7 +288,7 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
     window.scrollTo(0, 0);
   }
   function validarEtapa(n: number): Erros {
-    if (n === 1) return { ...validarFotos(f, tipoAtual), ...validarPeca(f, tipoAtual) };
+    if (n === 1) return { ...validarFotos(f, tipoAtual), ...validarPeca(f) };
     if (n === 2) return { ...validarDescricao(f), ...validarPrecoEtapa(f) };
     return validarTudo(f, tipoAtual);
   }
@@ -331,7 +334,7 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
 
   /** Cria o rascunho (uma vez) e grava tudo o que está na tela. Devolve a versão nova ou null. */
   async function guardar(paraEnviar: boolean): Promise<{ id: string; versao: number } | null> {
-    const e: Erros = paraEnviar ? validarTudo(f, tipoAtual) : { ...validarPeca(f, tipoAtual), ...validarDescricao(f) };
+    const e: Erros = paraEnviar ? validarTudo(f, tipoAtual) : { ...validarPeca(f), ...validarDescricao(f) };
     if (!paraEnviar) {
       // Rascunho aceita o que o contrato aceita: tipo, título e descrição prontos, fotos já enviadas e preço válido, se informado.
       for (const k of ['replica', 'quantidade']) delete e[k];
@@ -343,14 +346,14 @@ function Editor({ idInicial, aoNovo, iaDisponivel }: { idInicial: string | null;
       setErros(e);
       setEtapa(etapaDoErro(Object.keys(e)[0] as string));
       setFocoN((x) => x + 1);
-      if (!paraEnviar) setFalha({ tipo: 'geral', mensagem: 'Para guardar o rascunho com as fotos, preencha o tipo, o título e a descrição. Seus campos continuam aqui.', campos: {} });
+      if (!paraEnviar) setFalha({ tipo: 'geral', mensagem: 'Para guardar o rascunho com as fotos, preencha o título e a descrição. Seus campos continuam aqui.', campos: {} });
       return null;
     }
     const api = await carregarApi();
     let id = idAnuncio;
     let v = versao;
     if (!id) {
-      const c = await api.chamar<Anuncio>('POST /meus-anuncios', { corpo: { tipo: f.tipo, categoria: f.categoria }, idempotencyKey: chaveIdem.current });
+      const c = await api.chamar<Anuncio>('POST /meus-anuncios', { corpo: { tipo: tipoFinal(f), categoria: f.categoria }, idempotencyKey: chaveIdem.current });
       if (!c.ok) {
         if (c.erro.tipo !== 'cancelada') mostrarErroApi(c.erro);
         return null;

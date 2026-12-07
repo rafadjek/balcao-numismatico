@@ -9,6 +9,7 @@ import { EtiquetaPreco, EtiquetaReplica, EtiquetaTipo } from '../ui/Etiqueta';
 import { parametros } from '../rotas';
 import { useCaminho } from '../roteador';
 import { Denunciar } from '../usuario/Denunciar';
+import { RemoverModeracao } from '../moderacao/Remover';
 import { Galeria } from './Galeria';
 import { Contato } from '../negocio/Contato';
 import { Favoritar } from '../negocio/Favoritar';
@@ -256,6 +257,7 @@ export default function Detalhe() {
             </div>
           </header>
           {!vendida && <Acoes a={a} visao={visao} />}
+          <RemoverModeracao anuncioId={a.id} donoId={a.vendedor.id} />
           <p className="aviso-fixo">
             <Icone nome="info" tamanho={20} />
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>

@@ -149,7 +149,7 @@ describe('M2: IA por foto', () => {
     expect(req()).toBe(2);   // A54: no máximo 2 tentativas
     sim.cenario('429');
     expect((await ia(p, f)).json).toEqual(IND);
-    expect(req()).toBe(4);   // os dois modelos da lista, uma vez cada
+    expect(req()).toBe(6);   // os dois modelos da lista, duas voltas (Google ocupado costuma passar em segundos)
     sim.cenario('timeout');
     const t0 = Date.now();
     const t = await ia(p, f);

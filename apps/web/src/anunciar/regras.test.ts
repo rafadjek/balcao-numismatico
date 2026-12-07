@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CorpoCompletoTeste } from './regras-contrato';
-import { FORM_VAZIO, campoDaTela, etapaDoErro, lerNumero, montarCorpo, precoCentavos, textoPrecoPorPeca, validarDescricao, validarFotos, validarPeca, validarPrecoEtapa, validarTudo, type Formulario, type TipoCatalogo } from './regras';
+import { FORM_VAZIO, campoDaTela, etapaDoErro, lerNumero, montarCorpo, precoCentavos, textoPrecoPorPeca, tipoFinal, validarDescricao, validarFotos, validarPeca, validarPrecoEtapa, validarTudo, type Formulario, type TipoCatalogo } from './regras';
 
 const MOEDA: TipoCatalogo = {
   tipo: 'moeda',
@@ -57,24 +57,29 @@ describe('fotos', () => {
 
 describe('peça', () => {
   it('formulário bom não tem erro', () => {
-    expect(validarPeca(BOM, MOEDA)).toEqual({});
+    expect(validarPeca(BOM)).toEqual({});
   });
-  it('título curto, tipo e campos obrigatórios faltando (réplica começa em "não")', () => {
-    const e = validarPeca({ ...FORM_VAZIO }, MOEDA);
-    expect(Object.keys(e).sort()).toEqual(['campo.material', 'campo.pais', 'tipo', 'titulo']);
-    expect(validarPeca({ ...BOM, replica: '' }, MOEDA).replica).toBeTruthy();
+  it('só o título é pedido (07/12/2026): tipo, país, denominação e réplica não dão erro', () => {
+    expect(Object.keys(validarPeca({ ...FORM_VAZIO }))).toEqual(['titulo']);
+    expect(validarPeca({ ...BOM, tipo: '', campos: {}, replica: '' })).toEqual({});
   });
   it('lote exige quantidade de 2 a 9999', () => {
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' }, MOEDA).quantidade).toBeTruthy();
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '10000' }, MOEDA).quantidade).toBeTruthy();
-    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }, MOEDA).quantidade).toBeUndefined();
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '1' }).quantidade).toBeTruthy();
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '10000' }).quantidade).toBeTruthy();
+    expect(validarPeca({ ...BOM, categoria: 'lote', quantidade: '12' }).quantidade).toBeUndefined();
   });
   it('barra telefone e link no texto (o filtro vem do pacote compartilhado)', () => {
     expect(validarDescricao({ ...BOM, descricao: ['Me chame no (11)', ' 9123', '4-5678 para combinar'].join('') }).descricao).toBeTruthy();
-    expect(validarPeca({ ...BOM, titulo: 'Moeda antiga www.exemplo.com.br barata' }, MOEDA).titulo).toBeTruthy();
+    expect(validarPeca({ ...BOM, titulo: 'Moeda antiga www.exemplo.com.br barata' }).titulo).toBeTruthy();
   });
-  it('campo numérico com texto é recusado', () => {
-    expect(validarPeca({ ...BOM, campos: { ...BOM.campos, peso: 'pesada' } }, MOEDA)['campo.peso']).toBeTruthy();
+  it('tipo pelo título; sem pista, fica o da IA ou "outro"', () => {
+    expect(tipoFinal({ tipo: '', titulo: 'Cédula 1 cruzeiro 1944' })).toBe('cedula');
+    expect(tipoFinal({ tipo: 'moeda', titulo: 'Peça antiga do avô' })).toBe('moeda');
+    expect(tipoFinal({ tipo: '', titulo: 'Peça antiga do avô' })).toBe('outro');
+  });
+  it('dado da peça que não serve (vindo da IA) fica fora do corpo em silêncio', () => {
+    const c = montarCorpo({ ...BOM, campos: { ...BOM.campos, peso: 'pesada' } }, MOEDA, 1);
+    expect(c.campos_dominio).not.toHaveProperty('peso');
   });
 });
 

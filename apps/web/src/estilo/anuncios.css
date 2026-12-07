@@ -763,3 +763,11 @@
     color: #000 !important;
   }
 }
+
+/* Remover pela moderação, na página do anúncio (só moderador e admin veem). */
+.remover-mod {
+  margin-block: var(--e-4);
+  padding-block-start: var(--e-4);
+  border-block-start: 1px dashed var(--linha);
+}
+.remover-mod .formulario { gap: var(--e-3); }

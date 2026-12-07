@@ -1,5 +1,6 @@
 /** Regras do formulário de anúncio (lógica pura, testada no vitest): validação por etapa e montagem do corpo. */
 import { PRECO_MINIMO_CENTAVOS, formatarReais, lerReais, precoPorPeca } from '@balcao/shared/formatos';
+import { tipoPeloTitulo } from '@balcao/shared/dominio';
 import { validarTextoPublico } from '@balcao/shared/texto';
 import { FOTOS_MAX } from './fotos';
 
@@ -113,9 +114,24 @@ export function validarFotos(f: Formulario, tipo?: TipoCatalogo): Erros {
   return e;
 }
 
-export function validarPeca(f: Formulario, catalogo: TipoCatalogo | undefined): Erros {
+/**
+ * Tipo gravado no anúncio (07/12/2026: a tela não pergunta mais o tipo). As palavras do título mandam ("cédula", "selo", "réis"...);
+ * sem pista no título, fica o que a IA achou ou o que o anúncio já tinha; sem nada, "outro".
+ */
+export function tipoFinal(f: Pick<Formulario, 'tipo' | 'titulo'>): TipoPeca {
+  const t = tipoPeloTitulo(f.titulo);
+  return t !== 'outro' ? t : f.tipo || 'outro';
+}
+
+/** Dado da peça (vindo da IA ou de um anúncio antigo) que o servidor aceita; o que não serve fica de fora em silêncio (a tela não o mostra). */
+function campoValido(c: CampoCatalogo, v: string): boolean {
+  if (c.tipo === 'numero') return lerNumero(v) !== null;
+  if (c.tipo === 'lista') return !c.opcoes || c.opcoes.includes(v);
+  return v.length <= 200 && validarTextoPublico(v).ok;
+}
+
+export function validarPeca(f: Formulario): Erros {
   const e: Erros = {};
-  if (!f.tipo) e.tipo = 'Escolha o tipo da peça.';
   const titulo = f.titulo.trim();
   if (titulo.length < 5) e.titulo = 'O título precisa de pelo menos 5 letras. Diga o tipo, o país, o valor e o ano.';
   else if (titulo.length > 120) e.titulo = 'O título pode ter até 120 caracteres. Encurte um pouco.';
@@ -127,22 +143,6 @@ export function validarPeca(f: Formulario, catalogo: TipoCatalogo | undefined): 
     const q = quantidadeNum(f);
     if (!Number.isInteger(q) || q < 2 || q > 9999) e.quantidade = 'Informe quantas peças tem o lote, de 2 a 9.999.';
   }
-  for (const c of catalogo?.campos ?? []) {
-    const v = (f.campos[c.chave] ?? '').trim();
-    if (!v) {
-      if (c.obrigatorio) e[`campo.${c.chave}`] = c.tipo === 'lista' ? `Escolha ${c.rotulo.toLowerCase()}.` : `Preencha ${c.rotulo.toLowerCase()}.`;
-      continue;
-    }
-    if (c.tipo === 'numero' && lerNumero(v) === null) e[`campo.${c.chave}`] = `${c.rotulo}: use só números, com até 2 casas depois da vírgula.`;
-    else if (c.tipo === 'texto') {
-      if (v.length > 200) e[`campo.${c.chave}`] = 'Use até 200 caracteres.';
-      else {
-        const r = validarTextoPublico(v);
-        if (!r.ok) e[`campo.${c.chave}`] = r.mensagem;
-      }
-    }
-  }
-  if (!f.replica) e.replica = 'Diga se a peça é uma réplica: Sim ou Não.';
   return e;
 }
 
@@ -172,7 +172,7 @@ export function validarPrecoEtapa(f: Formulario): Erros {
 }
 
 export function validarTudo(f: Formulario, catalogo: TipoCatalogo | undefined): Erros {
-  const e = { ...validarFotos(f, catalogo), ...validarPeca(f, catalogo), ...validarDescricao(f), ...validarPrecoEtapa(f) };
+  const e = { ...validarFotos(f, catalogo), ...validarPeca(f), ...validarDescricao(f), ...validarPrecoEtapa(f) };
   if (!f.declaracao) e.declaracao = 'Marque a declaração para publicar.';
   return e;
 }
@@ -216,7 +216,7 @@ export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, v
   const campos: Record<string, string | number> = {};
   for (const c of catalogo?.campos ?? []) {
     const v = (f.campos[c.chave] ?? '').trim();
-    if (!v) continue;
+    if (!v || !campoValido(c, v)) continue;
     campos[c.chave] = c.tipo === 'numero' ? (lerNumero(v) ?? 0) : v;
   }
   if (f.conservacao) campos.conservacao = f.conservacao;
@@ -224,7 +224,7 @@ export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, v
   const titulo = f.titulo.trim();
   const preco = precoCentavos(f);
   return {
-    tipo: f.tipo as TipoPeca,
+    tipo: tipoFinal(f),
     categoria: f.categoria,
     titulo,
     descricao: f.descricao.trim(),

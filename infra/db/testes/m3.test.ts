@@ -284,7 +284,7 @@ describe('fila do robô (A67, A68, A71, A82, A84)', () => {
 });
 
 describe('abuso por um número só (cota do chip)', () => {
-  it('SAIR repetido gera uma confirmação só; respostas substituem a pendente e param em 20 por hora; 30 erros de código por hora no total', async () => {
+  it('SAIR repetido gera uma confirmação só; respostas substituem a pendente e param em 60 por hora (0440); 30 erros de código por hora no total', async () => {
     await prontoParaEnviar();
     const num = numero();
     await receber(num);
@@ -295,9 +295,9 @@ describe('abuso por um número só (cota do chip)', () => {
     await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['a'] });
     await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['b'] });
     expect(await n(`SELECT count(*) AS n FROM balcao.wa_envio WHERE numero_hmac = $1 AND tipo = 'resposta' AND estado = 'pendente'`, [num.numero_hmac])).toBe(1);
-    // 20 já enviadas na última hora: a próxima não entra.
+    // 60 já enviadas na última hora (0440; antes 20): a próxima não entra.
     await adm.query(`UPDATE balcao.wa_envio SET estado = 'enviado', enviado_em = now() - interval '2 hours' WHERE numero_hmac = $1 AND tipo = 'resposta'`, [num.numero_hmac]);
-    for (let i = 0; i < 20; i++) await adm.query(`INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto, estado, enviado_em) VALUES ($1, 'resposta', 'x', 'enviado', now() - interval '2 hours')`, [num.numero_hmac]);
+    for (let i = 0; i < 60; i++) await adm.query(`INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto, estado, enviado_em) VALUES ($1, 'resposta', 'x', 'enviado', now() - interval '2 hours')`, [num.numero_hmac]);
     expect((await rpcI('robo_responder', { numero_hmac: num.numero_hmac, estado: 'menu', contexto: {}, textos: ['c'] })).corpo.enfileiradas).toBe(0);
     // Teto geral de palpites: 30 erros na última hora bloqueiam até números novos.
     for (let i = 0; i < 30; i++) await adm.query(`INSERT INTO balcao.wa_codigo_falha (numero_hmac) VALUES ($1)`, [sha(`f-${uniq()}`)]);
