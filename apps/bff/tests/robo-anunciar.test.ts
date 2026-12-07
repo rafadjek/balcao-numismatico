@@ -149,6 +149,7 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(ROTAS_M1.find((x) => x.id === 'PUT /meus-anuncios/:id')?.entrada.corpo?.safeParse(corpo).success).toBe(true);
     const uma = resp(passoAnunciar(r.estado, r.contexto, 'É uma peça só'));
     expect([uma.contexto.q, corpoAnuncio(uma.contexto, 1, false).categoria]).toEqual([undefined, 'peca_avulsa']);
+    expect(uma.contexto.d).not.toContain('Lote');   // a descrição sugerida deixa de falar em lote
     // uma peça só: nada de lote
     expect(resp(aposIdentificar({ f: F }, { ...s, pecas: s.pecas.slice(0, 1) } as never, true)).contexto.q).toBeUndefined();
   });

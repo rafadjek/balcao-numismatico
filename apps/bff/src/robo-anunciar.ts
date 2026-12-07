@@ -140,6 +140,8 @@ const bytesCtx = (x: unknown): number => { const s = JSON.stringify(x); return n
 function caber(x: CtxAnunciar): CtxAnunciar {
   if (!x || typeof x !== 'object' || !('f' in x)) return x;
   const y = { ...x };
+  // Corta linhas inteiras do fim (a lista de peças não fica com linha pela metade); só depois letras.
+  while (y.d && y.d.includes('\n') && bytesCtx(y) > CONTEXTO_MAX) y.d = y.d.slice(0, y.d.lastIndexOf('\n')).trim();
   while (y.d && y.d.length > 10 && bytesCtx(y) > CONTEXTO_MAX) y.d = y.d.slice(0, Math.max(10, y.d.length - 40)).trim();
   return y;
 }
@@ -249,6 +251,8 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
       if (ehOp(n, OP.publicar, 'SALVAR', 'CONFIRMAR')) return faltando(x).length ? perguntaTitulo(x, ['Falta o título.']) : { acao: 'publicar', contexto: x };
       if (ehOp(n, OP.umaPeca, 'UMA PECA', 'PECA AVULSA') && x.q) {
         const y: CtxAnunciar = { ...x }; delete y.q; delete y.lp;
+        // A descrição sugerida do lote (ou a do Pular) vira a da peça avulsa; a escrita pela pessoa fica como está.
+        if (x.d && x.d === descricaoSugerida(x)) y.d = descricaoSugerida(y) ?? DESCRICAO_PADRAO;
         return perguntaResumo(y, ['Pronto, o anúncio fica como peça avulsa.']);
       }
       if (ehOp(n, OP.apagarIa) && x.ti) {
