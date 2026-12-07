@@ -110,11 +110,18 @@ describe('numista no tick', () => {
     expect(chamadas[1]!.dados).toEqual({ chave: 'brasil|1 real|1998', situacao: 'achado', consultas: 3, numista_id: 3817, material: 'Bimetálica', peso_g: 7.84, diametro_mm: 27 });
     expect(chamadas[2]!.dados).toEqual({ chave: 'x|1 real|1998', situacao: 'nao_achado', consultas: 0 });
 
-    const cota = banco([{ chave: 'a|1 real|1998', pais: 'Brasil', denominacao: '1 real', ano: 1998 }, { chave: 'b|1 real|1998', pais: 'Brasil', denominacao: '1 real', ano: 1998 }]);
+    expect(chamadas[0]!.dados).toEqual({ limite: 1 });
+    const cota = banco([{ chave: 'a|1 real|1998', pais: 'Brasil', denominacao: '1 real', ano: 1998 }]);
     const eventos: unknown[] = [];
     await executarNumista({ banco: cota.b, log: (e) => eventos.push(e), numista: { chave: CHAVE, fetch: numista({ '/types': json(429, {}) }).f } }, 'req-2');
     expect(cota.chamadas.map((c) => c.fn)).toEqual(['numista_pendentes', 'numista_gravar']);
     expect(cota.chamadas[1]!.dados).toMatchObject({ situacao: 'cota' });
     expect(eventos).toEqual([{ evento: 'numista_cota' }]);
+  });
+
+  it('prazo total esgotado: para sem pedir mais nada (erro, devolve a reserva)', async () => {
+    const api = numista({ '/types': json(200, BUSCA_1_REAL_1998) });
+    expect(await procurarFicha({ chave: CHAVE, fetch: api.f, prazoMs: 0 }, { pais: 'Brasil', denominacao: '1 real', ano: 1998 })).toEqual({ situacao: 'erro', consultas: 0 });
+    expect(api.chamadas).toHaveLength(0);
   });
 });

@@ -58,7 +58,7 @@ export function Medidas({ anuncio, tipos }: { anuncio: DetalheAnuncio; tipos: Ti
         O Balcão não confere nem atesta estes dados.
       </p>
       <table className="medidas">
-        <caption className="so-leitor">Dados da peça, informados pelo vendedor</caption>
+        <caption className="so-leitor">{daNumista.size > 0 ? 'Dados da peça, informados pelo vendedor e completados pelo catálogo Numista' : 'Dados da peça, informados pelo vendedor'}</caption>
         <tbody>
           {[...linhas, ...extras].map((l) => (
             <tr key={l.rotulo}>

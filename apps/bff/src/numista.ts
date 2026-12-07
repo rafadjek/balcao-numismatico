@@ -10,6 +10,8 @@ export interface OpcoesNumista {
   chave: string;
   base?: string;
   fetch?: typeof fetch;
+  /** Tempo total da procura de uma moeda (padrão 15 s); cada pedido espera no máximo 8 s. */
+  prazoMs?: number;
 }
 
 export interface FichaNumista {
@@ -74,10 +76,13 @@ export async function procurarFicha(o: OpcoesNumista, alvo: { pais: string; deno
   if (!emissor || alvo.ano < (DESDE[emissor] ?? 0)) return { situacao: 'nao_achado', consultas: 0 };
   const f = o.fetch ?? fetch;
   let consultas = 0;
+  const fim = Date.now() + (o.prazoMs ?? 15000);
   const pedir = async (caminho: string, qs: Record<string, string>): Promise<unknown> => {
+    const resta = fim - Date.now();
+    if (resta < 500) throw new Error('prazo');
     consultas++;
     const r = await f(`${o.base ?? BASE_NUMISTA}${caminho}?${new URLSearchParams({ lang: 'en', ...qs })}`, {
-      headers: { 'Numista-API-Key': o.chave, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000)
+      headers: { 'Numista-API-Key': o.chave, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(Math.min(8000, resta))
     });
     if (r.status === 429) throw new Error('cota');
     if (!r.ok) throw new Error('http');

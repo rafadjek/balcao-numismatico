@@ -99,7 +99,7 @@ describe('0480: ficha técnica pelo Numista', () => {
     expect((await rpcS('anuncio_publico', null, { numero: s.numero })).corpo.ficha_numista).toBeNull();
   });
 
-  it('validação do resultado; não achado espera 30 dias; erro devolve a reserva e a chave volta; cota fecha o dia', async () => {
+  it('validação do resultado; erro devolve a reserva e espera 1 dia; não achado espera 30 dias; cota fecha o dia', async () => {
     const base = { chave: 'brasil|1 cruzeiro|1945', consultas: 1 };
     expect((await rpcI('numista_gravar', { ...base, situacao: 'achado' })).status).toBe(400);                                 // sem id
     expect((await rpcI('numista_gravar', { ...base, situacao: 'achado', numista_id: 957 })).status).toBe(400);               // sem dado
@@ -113,6 +113,8 @@ describe('0480: ficha técnica pelo Numista', () => {
     const antes = await usadasHoje();
     expect((await rpcI('numista_gravar', { ...base, consultas: 0, situacao: 'erro' })).status).toBe(200);
     expect(await usadasHoje()).toBe(antes - 4);
+    expect((await rpcI('numista_pendentes', { limite: 5 })).corpo.itens).toEqual([]);                                    // espera 1 dia
+    await adm.query(`UPDATE balcao.numista_ref SET buscado_em = now() - interval '25 hours' WHERE chave = $1`, [base.chave]);
     expect((await rpcI('numista_pendentes', { limite: 5 })).corpo.itens).toHaveLength(1);                                  // voltou
     expect((await rpcI('numista_gravar', { ...base, situacao: 'nao_achado' })).status).toBe(200);
     expect((await rpcI('numista_pendentes', { limite: 5 })).corpo.itens).toEqual([]);

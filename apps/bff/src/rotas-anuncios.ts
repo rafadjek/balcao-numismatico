@@ -208,7 +208,7 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     return c.json(DetalheAnuncioPublico.parse({
       codigo: a.codigo, titulo: a.titulo, tipo: a.tipo, categoria: a.categoria, preco_centavos: a.preco_centavos, preco_formatado: a.preco_formatado, replica: a.replica,
       estado: a.estado, foto: principal, vendedor: a.vendedor, id: a.id, descricao: a.descricao, quantidade: a.quantidade, campos_dominio: a.campos_dominio, fotos,
-      preco_por_peca: a.preco_por_peca, publicado_em: a.publicado_em, faixa: a.faixa
+      preco_por_peca: a.preco_por_peca, publicado_em: a.publicado_em, faixa: a.faixa, ficha_numista: a.ficha_numista ?? null
     }));
   });
 

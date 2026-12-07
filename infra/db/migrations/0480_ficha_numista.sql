@@ -3,7 +3,7 @@
 -- e SEM link para o Numista (pedido do Rafael). Ninguém precisa fazer nada: o tick procura sozinho.
 -- 1. balcao.numista_ref: uma ficha por moeda (chave = país | denominação | ano do 1º item), compartilhada por todos os anúncios da
 --    mesma moeda para poupar a cota grátis do Numista (2.000 consultas/mês, dividida com a ferramenta da loja). "nao_achado" volta a
---    ser procurado depois de 30 dias.
+--    ser procurado depois de 30 dias; "erro" (Numista fora do ar, resposta estranha) depois de 1 dia.
 -- 2. balcao.numista_uso: consultas por dia (Brasília). Teto de 50 por dia; cada moeda reserva 4 (1 busca + até 3 fichas) e o BFF
 --    devolve o que não usou. Cota esgotada no Numista (429) fecha o dia.
 -- 3. api.numista_pendentes / api.numista_gravar: só o tick (porta interna, sem sessão).
@@ -24,7 +24,7 @@ SET LOCAL ROLE balcao_app;
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS balcao.numista_ref (
   chave text PRIMARY KEY CHECK (pg_catalog.char_length(chave) BETWEEN 5 AND 200),
-  situacao text NOT NULL CHECK (situacao IN ('achado','nao_achado')),
+  situacao text NOT NULL CHECK (situacao IN ('achado','nao_achado','erro')),
   numista_id integer CHECK (numista_id > 0),
   material text CHECK (pg_catalog.char_length(material) BETWEEN 1 AND 60),
   peso_g numeric(7,2) CHECK (peso_g > 0),
@@ -114,7 +114,9 @@ BEGIN
                      WHERE a.estado = 'ativo' AND a.tipo = 'moeda' AND a.categoria = 'peca_avulsa' AND NOT a.replica) c
              WHERE c.chave IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM balcao.numista_ref r WHERE r.chave = c.chave
-                                  AND (r.situacao = 'achado' OR r.buscado_em > pg_catalog.clock_timestamp() - interval '30 days'))
+                                  AND (r.situacao = 'achado'
+                                       OR (r.situacao = 'nao_achado' AND r.buscado_em > pg_catalog.clock_timestamp() - interval '30 days')
+                                       OR (r.situacao = 'erro' AND r.buscado_em > pg_catalog.clock_timestamp() - interval '1 day')))
              ORDER BY c.chave, c.aprovado_em DESC) d
           ORDER BY d.aprovado_em DESC LIMIT v_vagas) p;
 
@@ -126,8 +128,8 @@ BEGIN
 END $f$;
 
 -- p_dados: chave, situacao ('achado','nao_achado','erro','cota'), consultas (0 a 4, as que o BFF fez de verdade) e, se achado,
--- numista_id, material, peso_g, diametro_mm (os três opcionais, mas ao menos um). 'erro' só devolve a reserva (a chave volta no
--- próximo tick); 'cota' fecha o dia (o Numista disse que acabou).
+-- numista_id, material, peso_g, diametro_mm (os três opcionais, mas ao menos um). 'erro' devolve a reserva e a chave espera 1 dia
+-- (uma moeda que sempre falha não gasta a cota nem trava as outras); 'cota' fecha o dia (o Numista disse que acabou).
 CREATE OR REPLACE FUNCTION api.numista_gravar(p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
@@ -149,7 +151,7 @@ BEGIN
     RETURN interno.erro(400, 'VALIDACAO');
   END IF;
 
-  IF v_sit IN ('achado','nao_achado') THEN
+  IF v_sit IN ('achado','nao_achado','erro') THEN
     INSERT INTO balcao.numista_ref AS r (chave, situacao, numista_id, material, peso_g, diametro_mm, buscado_em)
     VALUES (p_dados ->> 'chave', v_sit, (p_dados ->> 'numista_id')::integer, pg_catalog.btrim(p_dados ->> 'material'),
             pg_catalog.round((p_dados ->> 'peso_g')::numeric, 2), pg_catalog.round((p_dados ->> 'diametro_mm')::numeric, 2), pg_catalog.clock_timestamp())

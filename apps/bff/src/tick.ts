@@ -219,10 +219,11 @@ export async function executarComentarios(d: { banco: Banco; log: DepsTick['log'
   return respondidos;
 }
 
-/** 0480: até 2 moedas por tick (o banco reserva a cota do dia e devolve o que não foi usado). Devolve quantas fichas foram achadas. */
+/** 0480: 1 moeda por tick, com prazo total curto (roda depois do Facebook, que tem o limite de 50 s do tick). O banco reserva a cota
+ * do dia e devolve o que não foi usado. Devolve quantas fichas foram achadas (0 ou 1). */
 export async function executarNumista(d: { banco: Banco; log: DepsTick['log']; numista: OpcoesNumista }, reqId: string): Promise<number> {
   const ctx = { req_id: reqId };
-  const r = await d.banco.chamar('numista_pendentes', null, ctx, { limite: 2 });
+  const r = await d.banco.chamar('numista_pendentes', null, ctx, { limite: 1 });
   if (r.status !== 200 || !Array.isArray(r.corpo.itens)) return 0;
   let achadas = 0;
   for (const it of r.corpo.itens as Record<string, unknown>[]) {
@@ -230,10 +231,7 @@ export async function executarNumista(d: { banco: Banco; log: DepsTick['log']; n
     const res = await procurarFicha(d.numista, { pais: it.pais, denominacao: it.denominacao, ano: it.ano });
     await d.banco.chamar('numista_gravar', null, ctx, { chave: it.chave, situacao: res.situacao, consultas: res.consultas, ...(res.situacao === 'achado' ? res.ficha : {}) });
     if (res.situacao === 'achado') achadas++;
-    if (res.situacao === 'erro' || res.situacao === 'cota') {
-      d.log({ evento: 'numista_' + res.situacao });
-      break;
-    }
+    if (res.situacao === 'erro' || res.situacao === 'cota') d.log({ evento: 'numista_' + res.situacao });
   }
   return achadas;
 }
@@ -270,14 +268,6 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
   } catch {
     contagens.erros = (contagens.erros ?? 0) + 1;
   }
-  if (d.numista) {
-    try {
-      contagens.numista_fichas = await executarNumista({ ...d, numista: d.numista }, reqId);
-    } catch {
-      d.log({ evento: 'numista_falhou' });
-      contagens.erros = (contagens.erros ?? 0) + 1;
-    }
-  }
   if (d.facebook && d.site) {
     try {
       const f = await executarFacebook(d, d.facebook, d.site, reqId);
@@ -297,6 +287,15 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
       contagens.facebook_respostas = await executarComentarios(d, d.facebook, d.site, reqId);
     } catch {
       d.log({ evento: 'facebook_comentarios_falharam' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
+  }
+  // 0480: por último, para nunca atrasar o post do Facebook.
+  if (d.numista) {
+    try {
+      contagens.numista_fichas = await executarNumista({ ...d, numista: d.numista }, reqId);
+    } catch {
+      d.log({ evento: 'numista_falhou' });
       contagens.erros = (contagens.erros ?? 0) + 1;
     }
   }
