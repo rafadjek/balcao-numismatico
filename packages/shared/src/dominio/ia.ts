@@ -23,7 +23,7 @@ export const IA_NAO_SABE = [
   'Se a peça é autêntica ou réplica',
   'Peso e medidas',
   'O estado real da peça (a conservação é só estimativa)',
-  'Variantes e erros de cunhagem',
+  'Se uma variante ou erro de cunhagem é real (ela só aponta indícios)',
   'Quanto a peça vale'
 ] as const;
 export const IA_MSG_INDISPONIVEL = 'Identificação por foto indisponível agora. Preencha os campos à mão.';
@@ -50,6 +50,11 @@ export interface SugestaoIa {
   conservacao?: (typeof CONSERVACOES)[number];
   /** Lote: peças encontradas na foto, com pinos numerados. Vazio = uma peça só. */
   pecas: PecaIa[];
+  /**
+   * Radar de Garimpo (0460): indício de variante ou erro de cunhagem que a IA viu (sobredata, letra monetária, reverso invertido,
+   * cunho descentralizado). Sempre "indício, confira": o texto passa pelo mesmo filtro (sem valor, raridade ou autenticidade).
+   */
+  variante?: { texto: string; caixa: PecaIa['caixa'] };
 }
 
 /** Palavras que denunciam valor, raridade, oportunidade ou autenticidade (A56): texto com elas é descartado. */
@@ -106,6 +111,9 @@ export function filtrarSugestaoIa(bruto: unknown): SugestaoIa | null {
     }
   }
   if (s.pecas.length === 1) s.pecas = []; // uma peça só não precisa de pino
+  const v = b.variante && typeof b.variante === 'object' && !Array.isArray(b.variante) ? (b.variante as Record<string, unknown>) : null;
+  const vt = v ? texto(v.texto, 160) : undefined;
+  if (v && vt && vt.length >= 3) s.variante = { texto: vt, caixa: caixa(v.caixa) };
   // a IA não manda título (ver ESQUEMA_GEMINI_ANUNCIO): monta "1 Real 1994 Brasil" com o que veio
   if (!s.titulo) {
     const t = [s.campos.denominacao, s.campos.ano, s.campos.pais].filter((x) => x !== undefined).join(' ').slice(0, 120).trim();
@@ -139,6 +147,7 @@ export const INSTRUCAO_IA_ANUNCIO = [
   'campos: pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material (ex.: aço inoxidável, papel).',
   'conservacao: só uma estimativa entre FDC, SOB, MBC, BC e R.',
   'Se houver várias peças na foto, liste cada uma em pecas com uma descricao curta e a caixa [ymin, xmin, ymax, xmax] de 0 a 1000.',
+  'variante: SÓ se você enxergar um indício concreto de variante ou erro de cunhagem (sobredata, data repintada, letra monetária diferente, reverso invertido, cunho descentralizado, cunho trincado). texto: o que se vê, curto e técnico (ex.: "Possível sobredata: 6 sobre 5 no ano"); caixa: a área do indício. Na dúvida, não preencha.',
   'NUNCA fale de preço, valor, raridade, oportunidade, autenticidade ou falsificação.'
 ].join('\n');
 
@@ -165,6 +174,11 @@ export const ESQUEMA_GEMINI_ANUNCIO = {
       }
     },
     conservacao: { type: 'string', enum: [...CONSERVACOES] },
+    variante: {
+      type: 'object',
+      properties: { texto: { type: 'string', maxLength: 160 }, caixa: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 } },
+      required: ['texto']
+    },
     pecas: {
       type: 'array', maxItems: 20,
       items: { type: 'object', properties: { descricao: { type: 'string', maxLength: 120 }, caixa: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 } }, required: ['descricao'] }

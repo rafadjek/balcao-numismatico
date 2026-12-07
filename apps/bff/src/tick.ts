@@ -6,7 +6,8 @@
  *   3. Fotos na fila do Storage (L3B1b).
  */
 import { ErroApi } from './erros.ts';
-import { textoPost, type ConfigFacebook, type FacebookPort } from './facebook.ts';
+import { comentarioGatilho, textoPost, textoResposta, textoVitrine, type ConfigFacebook, type FacebookPort } from './facebook.ts';
+import { montarLink } from './midia.ts';
 import { limparFotos } from './rotas-anuncios.ts';
 import type { ArmazenamentoPort, AuthPort, Banco } from './portas.ts';
 
@@ -18,6 +19,9 @@ export interface DepsTick {
   /** M4: página do Facebook (só com FACEBOOK_PAGINA_ID e FACEBOOK_TOKEN) e endereço do site para os links. */
   facebook?: { porta: FacebookPort; cfg: ConfigFacebook };
   site?: string;
+  /** Chave dos links de mídia: o Facebook baixa as fotos pelo link público e temporário do site (0460). */
+  midiaHmac?: string;
+  agora?: () => number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +80,15 @@ async function conferirPagina(fb: NonNullable<DepsTick['facebook']>): Promise<{ 
  * Fila da página do Facebook (M4): o banco concilia e entrega os jobs (retiradas primeiro); aqui só a Graph API.
  * Antes da primeira publicação do lote, confere de quem é o token (A90): outra página ou perfil pessoal = recusa e pausa.
  */
-export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<{ feitos: number; falhos: number }> {
+/** Link público (5 a 10 min) de uma foto, que o Facebook baixa na hora. Sem chave de mídia: nenhum. */
+async function linksFotos(ids: unknown, site: string, chave: string | undefined, agora: number): Promise<string[]> {
+  if (!chave || !Array.isArray(ids)) return [];
+  const out: string[] = [];
+  for (const id of ids.slice(0, 10)) if (typeof id === 'string' && UUID.test(id)) out.push(`${site}${(await montarLink(chave, id, '1600', 'p', agora)).url}`);
+  return out;
+}
+
+export async function executarFacebook(d: { banco: Banco; log: DepsTick['log']; midiaHmac?: string; agora?: () => number }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<{ feitos: number; falhos: number }> {
   const ctx = { req_id: reqId };
   const executor = `bff-${reqId}`.slice(0, 64);
   const r = await d.banco.chamar('fb_reservar', null, ctx, { executor });
@@ -105,8 +117,11 @@ export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }
         res = x.tipo === 'achado' ? { resultado: 'achado', post_id: x.postId } : x.tipo === 'nao_achado' ? { resultado: 'nao_achado' } : { resultado: 'falha', codigo: x.codigo, degradar: x.degradar };
       } else {
         const link = `${site}/anuncio/${codigo.replace(/^#/, '')}`;
-        const texto = textoPost({ titulo: String(a.titulo ?? ''), preco_formatado: String(a.preco_formatado ?? ''), uf: String(a.uf ?? ''), codigo, replica: a.replica === true }, link);
-        const x = await fb.porta.publicar(texto, link);
+        const texto = textoPost({ titulo: String(a.titulo ?? ''), preco_formatado: String(a.preco_formatado ?? ''), uf: String(a.uf ?? ''), codigo, replica: a.replica === true,
+          tipo: String(a.tipo ?? ''), categoria: String(a.categoria ?? '') }, link);
+        // 0460: post com todas as fotos; sem foto (ou sem chave de mídia), o post de link de antes
+        const urls = await linksFotos(a.fotos, site, d.midiaHmac, (d.agora ?? Date.now)());
+        const x = urls.length ? await fb.porta.publicarFotos(texto, urls) : await fb.porta.publicar(texto, link);
         res = x.tipo === 'ok' ? { resultado: 'ok', post_id: x.postId } : x.tipo === 'incerto' ? { resultado: 'incerto' } : { resultado: 'falha', codigo: x.codigo, degradar: x.degradar };
       }
     }
@@ -115,6 +130,77 @@ export async function executarFacebook(d: { banco: Banco; log: DepsTick['log'] }
     else falhos++;
   }
   return { feitos, falhos };
+}
+
+/** Vitrine semanal (0460): o banco decide quando (domingo, 10 h às 21 h) e o quê; aqui o post e a retirada da anterior. */
+export async function executarVitrine(d: { banco: Banco; log: DepsTick['log']; midiaHmac?: string; agora?: () => number }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<number> {
+  const ctx = { req_id: reqId };
+  const executor = `bff-${reqId}`.slice(0, 64);
+  const r = await d.banco.chamar('fb_vitrine_reservar', null, ctx, { executor });
+  if (r.status !== 200) throw new Error('reserva da vitrine sem resposta válida');
+  const job = r.corpo.job as Obj | null;
+  if (!job) return 0;
+  const itens = (Array.isArray(job.itens) ? job.itens : []) as Obj[];
+  const agora = (d.agora ?? Date.now)();
+  const urls = await linksFotos(itens.map((i) => i.foto_id), site, d.midiaHmac, agora);
+  const texto = textoVitrine(itens.map((i) => ({ codigo: String(i.codigo), titulo: String(i.titulo), preco_formatado: String(i.preco_formatado), categoria: String(i.categoria), quantidade: Number(i.quantidade) })), site, new Date(agora));
+  const x = urls.length ? await fb.porta.publicarFotos(texto, urls) : { tipo: 'falha' as const, codigo: 'SEM_FOTO', degradar: false };
+  const retirados: string[] = [];
+  if (x.tipo === 'ok') {
+    for (const id of (Array.isArray(job.anteriores) ? job.anteriores : []) as unknown[]) {
+      if (typeof id !== 'string') continue;
+      const y = await fb.porta.retirar(id);
+      if (y.tipo !== 'falha') retirados.push(id);
+    }
+  }
+  const res = x.tipo === 'ok' ? { resultado: 'ok', post_id: x.postId } : x.tipo === 'incerto' ? { resultado: 'incerto' } : { resultado: 'falha', codigo: x.codigo, degradar: x.degradar };
+  const fim = await d.banco.chamar('fb_vitrine_resultado', null, ctx, { semana: job.semana, executor, ...res, ...(retirados.length ? { retirados } : {}) });
+  if (fim.status !== 200) d.log({ evento: 'vitrine_resultado_sem_resposta', status: fim.status });
+  return x.tipo === 'ok' ? 1 : 0;
+}
+
+/**
+ * Comentário-gatilho (0460): a cada 5 min o banco libera uma leitura; cada comentário que pede informação recebe o link uma vez
+ * só (teto de 30 por hora). Sem permissão de leitura no token: pausa de 6 h, sem mexer no canal (a publicação segue).
+ */
+export async function executarComentarios(d: { banco: Banco; log: DepsTick['log']; agora?: () => number }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<number> {
+  const ctx = { req_id: reqId };
+  const r = await d.banco.chamar('fb_comentarios_reservar', null, ctx, { executor: `bff-${reqId}`.slice(0, 64) });
+  if (r.status !== 200) throw new Error('reserva dos comentários sem resposta válida');
+  if (r.corpo.checar !== true) return 0;
+  const posts = (r.corpo.posts ?? {}) as Record<string, string>;
+  let cota = typeof r.corpo.cota === 'number' ? r.corpo.cota : 0;
+  const lista = await fb.porta.comentarios();
+  if (lista.tipo !== 'ok') {
+    await d.banco.chamar('fb_rotina_fim', null, ctx, { nome: 'comentarios', ok: false, codigo: lista.codigo, pausa_min: lista.codigo === 'SEM_PERMISSAO' ? 360 : 30 });
+    return 0;
+  }
+  const limite = (d.agora ?? Date.now)() - 7 * 24 * 3600 * 1000;
+  let respondidos = 0;
+  for (const c of lista.itens) {
+    if (cota <= 0) break;
+    const alvo = posts[c.postId];
+    if (!alvo || c.deId === fb.cfg.paginaId || !comentarioGatilho(c.texto)) continue;
+    const em = Date.parse(c.em);
+    if (Number.isFinite(em) && em < limite) continue;
+    const m = await d.banco.chamar('fb_comentario_marcar', null, ctx, { comentario_id: c.id, post_id: c.postId });
+    if (m.status !== 200 || m.corpo.novo !== true) continue;
+    cota--;
+    const texto = textoResposta(alvo, site);
+    let resultado: 'privada' | 'comentario' | 'falhou' = 'falhou';
+    let codigo: string | undefined;
+    const p = await fb.porta.responderPrivado(c.id, texto);
+    if (p.tipo === 'ok') resultado = 'privada';
+    else {
+      const q = await fb.porta.responderComentario(c.id, texto);
+      if (q.tipo === 'ok') resultado = 'comentario';
+      else codigo = q.codigo;
+    }
+    await d.banco.chamar('fb_comentario_resultado', null, ctx, { comentario_id: c.id, resultado, ...(codigo ? { codigo } : {}) });
+    if (resultado !== 'falhou') respondidos++;
+  }
+  await d.banco.chamar('fb_rotina_fim', null, ctx, { nome: 'comentarios', ok: true });
+  return respondidos;
 }
 
 export async function executarTick(d: DepsTick, reqId: string, lote: number): Promise<Record<string, number>> {
@@ -156,6 +242,18 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
       contagens.facebook_falhos = f.falhos;
     } catch {
       d.log({ evento: 'facebook_falhou' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
+    try {
+      contagens.facebook_vitrine = await executarVitrine(d, d.facebook, d.site, reqId);
+    } catch {
+      d.log({ evento: 'facebook_vitrine_falhou' });
+      contagens.erros = (contagens.erros ?? 0) + 1;
+    }
+    try {
+      contagens.facebook_respostas = await executarComentarios(d, d.facebook, d.site, reqId);
+    } catch {
+      d.log({ evento: 'facebook_comentarios_falharam' });
       contagens.erros = (contagens.erros ?? 0) + 1;
     }
   }

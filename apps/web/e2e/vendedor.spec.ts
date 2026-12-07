@@ -981,7 +981,7 @@ test('Sem rolagem lateral em 360, 390, 768 e 1280 (anunciar nas três etapas e m
 
 /* ====================================================================== M2: IA por foto (A51 a A61) */
 const CAPTURAS_M2 = process.env.CAPTURAS_M2_DIR ?? 'D:/Temp/balcao-m2/capturas';
-const NAO_SABE = ['Se a peça é autêntica ou réplica', 'Peso e medidas', 'O estado real da peça (a conservação é só estimativa)', 'Variantes e erros de cunhagem', 'Quanto a peça vale'];
+const NAO_SABE = ['Se a peça é autêntica ou réplica', 'Peso e medidas', 'O estado real da peça (a conservação é só estimativa)', 'Se uma variante ou erro de cunhagem é real (ela só aponta indícios)', 'Quanto a peça vale'];
 const ROTULO_IA = 'Estimativa da IA: confira tudo';
 const CONSENT_OK = { itens: [{ tipo: 'ia', versao: 'ia-2026-12-05', acao: 'aceitou', em: iso(1) }] };
 const SUGESTAO = { tipo: 'moeda', titulo: 'Moeda Brasil 1000 réis 1925', campos: { pais: 'Brasil', denominacao: '1000 réis', ano: 1925, material: 'Prata' }, conservacao: 'MBC', pecas: [] };

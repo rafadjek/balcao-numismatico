@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useFaltaNoAlbum } from '../negocio/album';
 import { Icone } from './Icone';
 import { Link } from './Link';
 import { EtiquetaPreco, EtiquetaReplica, EtiquetaTipo, EtiquetaUf, type TipoPeca } from './Etiqueta';
@@ -27,6 +28,8 @@ interface Props {
   lote?: boolean;
   /** Esconde o atalho de contato (vitrine, favoritos já tem o seu fluxo). */
   semContato?: boolean;
+  /** Radar de Garimpo: o motivo de o anúncio estar na lista (indício da IA ou preço abaixo da média). */
+  sinal?: ReactNode;
 }
 
 /** Cartela de anúncio: foto 1:1 sobre o tapete, legenda em até 2 linhas, etiquetas. O card inteiro é o link. */
@@ -48,9 +51,11 @@ export function Cartela({
   vendedor,
   lote,
   semContato,
+  sinal,
 }: Props) {
   const [guardadaLocal, setGuardadaLocal] = useState(false);
   const guardada = guardadaFora ?? guardadaLocal;
+  const falta = useFaltaNoAlbum(titulo);
   return (
     <li className="cartela">
       <div className="cartela__foto">
@@ -60,6 +65,12 @@ export function Cartela({
           <span className="cartela__sem-foto">
             <Icone nome="semFoto" tamanho={32} />
             Sem foto
+          </span>
+        )}
+        {falta && !vendida && (
+          <span className="cartela__falta" title={`No seu álbum: ${falta}`}>
+            <Icone nome="album" tamanho={16} />
+            Falta na sua coleção
           </span>
         )}
         {__VITRINE__ && demonstracao && <span className="etiqueta etiqueta--demo cartela__demo">Demonstração</span>}
@@ -93,6 +104,7 @@ export function Cartela({
         <div className="cartela__preco">
           <EtiquetaPreco centavos={precoCentavos} />
         </div>
+        {sinal && <div className="cartela__sinal">{sinal}</div>}
         {!vendida && !semContato && (
           <Link href={`${href}#contato`} className="cartela__contato" aria-label={`Falar com o vendedor: ${titulo}`}>
             <Icone nome="conversa" tamanho={20} />

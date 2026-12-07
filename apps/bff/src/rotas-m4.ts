@@ -97,7 +97,7 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     const b = r.corpo;
     return c.json(saida('GET /referencias-preco', 200, {
       suficiente: b.suficiente === true, n: int(b.n), minimo: int(b.minimo) || 5,
-      ...(b.suficiente === true ? { menor_centavos: int(b.menor_centavos), maior_centavos: int(b.maior_centavos), de: b.de, ate: b.ate } : {})
+      ...(b.suficiente === true ? { menor_centavos: int(b.menor_centavos), maior_centavos: int(b.maior_centavos), medio_centavos: int(b.medio_centavos), de: b.de, ate: b.ate } : {})
     }));
   });
 
@@ -119,6 +119,56 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
       foto: i.foto ? { id: i.foto.id, alt: String(i.foto.alt || 'Foto da peça').slice(0, 180), largura: i.foto.largura, altura: i.foto.altura, url: (await montarLink(k, i.foto.id, '480', 'p', agora())).url } : null
     })));
     return c.json(saida('GET /catalogos/hoje', 200, { gerado_em: corpo.gerado_em, itens }));
+  });
+
+  // ------------------------------------------------------------------ Radar de Garimpo (público, 0460)
+  const fotoCard = async (f: Obj | null | undefined, k: string): Promise<Obj | null> => (f ? {
+    id: f.id, url: (await montarLink(k, f.id, '480', 'p', agora())).url, alt: String(f.alt || 'Foto da peça').slice(0, 200), largura: f.largura, altura: f.altura
+  } : null);
+  app.get('/api/garimpo', async (c) => {
+    const ip = await limitar(c);
+    const k = c.get('config').midiaHmac;
+    if (!k) throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+    const r0 = (rotaDe('GET /garimpo').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
+    if (!r0.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const qy = r0.data as Obj;
+    const r = await rpc('garimpo_publicos', null, { req_id: c.get('reqId'), ip_hmac: ip }, qy.limite ? { limite: qy.limite } : {});
+    if (r.status !== 200) throw erroDe(r);
+    const itens = await Promise.all((r.corpo.itens as Obj[]).map(async (a) => ({ ...a, foto: await fotoCard(a.foto, k) })));
+    return c.json(saida('GET /garimpo', 200, { itens }));
+  });
+  app.get('/api/anuncios/:codigo/garimpo', async (c) => {
+    const ip = await limitar(c);
+    const m = /^NUM-(\d{4,9})$/.exec(c.req.param('codigo') ?? '');
+    if (!m) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio não encontrado.');
+    const r = await rpc('anuncio_garimpo', null, { req_id: c.get('reqId'), ip_hmac: ip }, { numero: Number(m[1]) });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio não encontrado.');
+    if (r.status !== 200) throw erroDe(r);
+    return c.json(saida('GET /anuncios/:codigo/garimpo', 200, { indicio: r.corpo.indicio ?? null, abaixo: r.corpo.abaixo ?? null }));
+  });
+
+  // ------------------------------------------------------------------ Meu Álbum (0460)
+  app.get('/api/album', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const r = await rpc('album_listar', hash, ctx);
+    if (r.status !== 200) throw erroDe(r);
+    return c.json(saida('GET /album', 200, r.corpo));
+  });
+  app.post('/api/album', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const b = corpoValidado(c, rotaDe('POST /album').entrada.corpo as z.ZodType) as Obj;
+    const r = await rpc('album_adicionar', hash, ctx, { texto: b.texto });
+    if (r.status !== 201) throw r.status === 429 ? new ErroApi('LIMITE_ATINGIDO', 'O álbum já tem 200 peças. Apague alguma para incluir outra.') : erroDe(r);
+    return c.json(saida('POST /album', 201, r.corpo), 201);
+  });
+  app.delete('/api/album/:id', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const id = c.req.param('id') ?? '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const r = await rpc('album_remover', hash, ctx, { id: id.toLowerCase() });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Essa peça já saiu do álbum.');
+    if (r.status !== 200) throw erroDe(r);
+    return c.json(saida('DELETE /album/:id', 200, r.corpo));
   });
 
   // ------------------------------------------------------------------ Facebook: consentimento do vendedor
@@ -147,6 +197,14 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     ultima_checagem: iso(a.ultima_checagem), versao: int(a.versao) || 1,
     fila: { publicar: int(a.fila?.publicar), publicados: int(a.fila?.publicados), retirar: int(a.fila?.retirar), retirar_com_falha: int(a.fila?.retirar_com_falha), descartados_7d: int(a.fila?.descartados_7d), publicados_24h: int(a.fila?.publicados_24h) },
     consentimentos: int(a.consentimentos),
+    vitrine: a.vitrine && typeof a.vitrine === 'object' ? {
+      semana: String(a.vitrine.semana), estado: a.vitrine.estado, itens: int(a.vitrine.itens), publicado_em: iso(a.vitrine.publicado_em),
+      erro_codigo: typeof a.vitrine.erro_codigo === 'string' && ERRO.test(a.vitrine.erro_codigo) ? a.vitrine.erro_codigo : null
+    } : null,
+    comentarios: a.comentarios && typeof a.comentarios === 'object' ? {
+      erro_codigo: typeof a.comentarios.erro_codigo === 'string' && ERRO.test(a.comentarios.erro_codigo) ? a.comentarios.erro_codigo : null,
+      ok_em: iso(a.comentarios.ok_em), respondidos_7d: int(a.comentarios.respondidos_7d)
+    } : null,
     ...(verificacao ? { verificacao } : {})
   });
   app.get('/api/admin/facebook', async (c) => {

@@ -221,7 +221,12 @@ export const SugestaoIaS = z.strictObject({
   pecas: z.array(z.strictObject({
     n: z.number().int().min(1).max(20), descricao: z.string().min(1).max(120),
     caixa: z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable()
-  })).max(20)
+  })).max(20),
+  /** Radar de Garimpo (0460): indício de variante apontado pela IA. Sempre "indício, confira". */
+  variante: z.strictObject({
+    texto: z.string().min(3).max(160),
+    caixa: z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable()
+  }).optional()
 });
 /** Filtros de um alerta (M3), sem a regra de "ao menos um" (que vale só ao criar). */
 export const FiltrosAlertaBase = z.strictObject({
@@ -253,6 +258,8 @@ export const Exportacao = z.strictObject({
     vinculado_em: Instante,
     optins: z.array(z.strictObject({ tipo: z.enum(['alertas', 'catalogo']), versao: z.string().max(20), aceito_em: Instante, saida_em: Instante.nullable() }))
   }).nullable(),
+  /** 0460: Meu Álbum (peças que faltam na coleção). */
+  album: z.array(z.strictObject({ id: Id, texto: z.string().min(2).max(80), criado_em: Instante })).optional(),
   /** v12 (M4): anúncios da pessoa que foram para a página do Facebook. */
   facebook: z.strictObject({
     posts: z.array(z.strictObject({

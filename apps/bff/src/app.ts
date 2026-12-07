@@ -132,7 +132,7 @@ export function criarApp(op: OpcoesApp) {
     const { lote } = corpoValidado(c, z.strictObject({ lote: z.number().int().min(1).max(5) }));
     const contagens: Record<string, number> = op.banco
       ? await executarTick({
-        banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined), site: c.get('config').siteOrigin,
+        banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined), site: c.get('config').siteOrigin, midiaHmac: c.get('config').midiaHmac, agora,
         ...(c.get('config').facebook ? { facebook: { cfg: c.get('config').facebook as ConfigFacebook, porta: fabricaFacebook(c.get('config').facebook as ConfigFacebook) } } : {})
       }, c.get('reqId'), lote)
       : { processados: 0 };

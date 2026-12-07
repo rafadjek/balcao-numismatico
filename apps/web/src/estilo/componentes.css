@@ -310,7 +310,7 @@
 }
 .periodos__lista {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   list-style: none;
   margin-block: 0;
   padding-block: 0;
@@ -358,20 +358,37 @@
   background: var(--primaria-tinta);
   box-shadow: inset 0 -3px 0 var(--ouro);
 }
+/* Celular: 4 por linha (períodos em cima, ferramentas embaixo), ícone sobre o nome */
 @media (max-width: 767px) {
   .periodos__lista {
     padding-inline: 0;
   }
-  .periodos__lista li:nth-child(n + 4) {
+  .periodos__lista li:nth-child(n + 5) {
     border-top: 1px solid var(--linha);
   }
-  .periodos__lista li:not(:nth-child(3n + 1)) {
+  .periodos__lista li:not(:nth-child(4n + 1)) {
     border-left: 1px solid var(--linha);
+  }
+  .periodo {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 64px;
+    padding: var(--e-1) 2px;
+    text-align: center;
+  }
+  .periodo__texto {
+    align-items: center;
+    max-width: 100%;
+  }
+  .periodo__nome {
+    font-size: 0.875rem;
+    white-space: nowrap;
   }
 }
 @media (min-width: 768px) {
   .periodos__lista {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .periodos__lista li + li {
     border-left: 1px solid var(--linha-ouro);
@@ -379,7 +396,7 @@
   .periodo {
     justify-content: center;
     min-height: 64px;
-    padding-inline: var(--e-3);
+    padding-inline: var(--e-2);
   }
   .periodo svg {
     width: 30px;

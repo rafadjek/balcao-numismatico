@@ -1,17 +1,28 @@
 /**
  * Página do Facebook (M4, F11): publicação e retirada pela Graph API com o token da PÁGINA.
  * O token só existe aqui (variável FACEBOOK_TOKEN do Pages): nunca vai para o banco, log, erro ou tela.
- * O post é um link para o anúncio no site: o Facebook monta a prévia com a foto principal recodificada (og:image) e o título.
+ * O post leva TODAS as fotos do anúncio (até 10, 0460): cada foto sobe sem publicar (`published=false`, pelo link público e
+ * temporário do site) e o post junta as fotos com `attached_media`. Sem foto, vira um post de link (a prévia vem do og:image).
+ * Apagar o post apaga as fotos junto (conferido em 07/12/2026 com um post não publicado).
  * O texto leva só título, preço, UF, código e link (A88): nunca telefone, e-mail ou localização exata.
+ * Comentário-gatilho (0460): lê os comentários dos posts da página e responde com o link do anúncio, primeiro em particular
+ * (Messenger, se a Meta permitir) e, se não der, no próprio comentário.
  */
 export type Falha = { tipo: 'falha'; codigo: string; degradar: boolean };
+export interface ComentarioFb { id: string; postId: string; texto: string; deId: string | null; em: string }
 export interface FacebookPort {
   /** De quem é o token (A90): o id precisa ser o da página configurada. */
   quemSou(): Promise<{ tipo: 'ok'; id: string; nome: string } | Falha>;
   publicar(texto: string, link: string): Promise<{ tipo: 'ok'; postId: string } | { tipo: 'incerto' } | Falha>;
+  /** Post com as fotos (1 a 10 URLs públicas). */
+  publicarFotos(texto: string, urls: string[]): Promise<{ tipo: 'ok'; postId: string } | { tipo: 'incerto' } | Falha>;
   retirar(postId: string): Promise<{ tipo: 'ok' } | { tipo: 'nao_existe' } | Falha>;
   /** Procura entre os posts recentes da página um que tenha o código do anúncio (resultado incerto, plano 12). */
   procurar(codigo: string): Promise<{ tipo: 'achado'; postId: string } | { tipo: 'nao_achado' } | Falha>;
+  /** Comentários de primeiro nível dos posts recentes da página (os mais novos primeiro). */
+  comentarios(): Promise<{ tipo: 'ok'; itens: ComentarioFb[] } | Falha>;
+  responderPrivado(comentarioId: string, texto: string): Promise<{ tipo: 'ok' } | Falha>;
+  responderComentario(comentarioId: string, texto: string): Promise<{ tipo: 'ok' } | Falha>;
 }
 export interface ConfigFacebook { paginaId: string; token: string }
 
@@ -35,15 +46,54 @@ export function classificar(status: number, corpo: unknown): Falha & { inexisten
   return { tipo: 'falha', codigo: 'META_RECUSOU', degradar: false, inexistente: false };
 }
 
+const HASHTAG_TIPO: Record<string, string> = { moeda: '#moedas', cedula: '#cedulas', selo: '#selos', medalha: '#medalhas' };
+
 /** Texto do post (A88). Sem contato de ninguém: o interessado fala com o vendedor pelo site. */
-export function textoPost(a: { titulo: string; preco_formatado: string; uf: string; codigo: string; replica: boolean }, link: string): string {
+export function textoPost(a: { titulo: string; preco_formatado: string; uf: string; codigo: string; replica: boolean; tipo?: string; categoria?: string }, link: string): string {
+  const lote = a.categoria === 'lote' || a.categoria === 'lote_colecao';
+  const tags = ['#numismatica', HASHTAG_TIPO[a.tipo ?? ''], lote ? '#lote' : undefined, '#BalcaoNumismatico'].filter(Boolean).join(' ');
   return [
     a.titulo,
     `${a.preco_formatado} · ${a.uf}${a.replica ? ' · réplica (declarada pelo vendedor)' : ''}`,
     `Código ${a.codigo}`,
     '',
-    `Veja as fotos e fale com o vendedor no Balcão Numismático: ${link}`
+    `Veja as fotos e fale com o vendedor no Balcão Numismático: ${link}`,
+    '',
+    tags
   ].join('\n').slice(0, 2000);
+}
+
+/** Texto da vitrine semanal: um anúncio por linha, com código, preço e link. */
+export function textoVitrine(itens: Array<{ codigo: string; titulo: string; preco_formatado: string; categoria?: string; quantidade?: number }>, site: string, hoje: Date): string {
+  const dia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(hoje);
+  const linhas = itens.map((i, n) => {
+    const lote = (i.categoria === 'lote' || i.categoria === 'lote_colecao') && (i.quantidade ?? 1) > 1 ? ` (lote, ${i.quantidade} peças)` : '';
+    return `${n + 1}. ${i.titulo}${lote} · ${i.preco_formatado} · ${site}/anuncio/${i.codigo.replace(/^#/, '')}`;
+  });
+  return [
+    'Vitrine da semana do Balcão Numismático',
+    'Destaques e lotes ainda à venda. As fotos seguem a mesma ordem da lista.',
+    '',
+    ...linhas,
+    '',
+    `Lista de ${dia}. Toque no link para ver todas as fotos, confirmar se ainda está à venda e falar com o vendedor pelo site.`,
+    '',
+    '#numismatica #moedas #colecionismo #BalcaoNumismatico'
+  ].join('\n').slice(0, 5000);
+}
+
+/** Comentário que pede informação ("quero", "valor?", "tenho interesse", "ainda tem?"). */
+export function comentarioGatilho(texto: string): boolean {
+  const t = texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return /\b(quero|eu quero|tenho interesse|interess|valor|preco|quanto|disponivel|ainda tem|vende|vendido|informac|info|link|como compr|como faco|contato|whats|zap)/.test(t);
+}
+
+/** Resposta ao comentário: só o link (nada de contato de ninguém). */
+export function textoResposta(alvo: string, site: string): string {
+  if (alvo === 'vitrine') {
+    return `Olá! Os anúncios da vitrine estão no Balcão Numismático: ${site} . Digite o código (por exemplo #NUM-1234) na busca para ver todas as fotos e falar com o vendedor.`;
+  }
+  return `Olá! Todas as fotos e a conversa com o vendedor estão no anúncio ${alvo}: ${site}/anuncio/${alvo.replace(/^#/, '')} (o contato é pelo site, com segurança).`;
 }
 
 export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fetch?: typeof fetch; timeoutMs?: number } = {}): FacebookPort {
@@ -53,7 +103,13 @@ export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fet
   const ler = async (r: Response): Promise<unknown> => { try { return await r.json(); } catch { return null; } };
   // O token vai no corpo (POST) ou no cabeçalho Authorization (GET/DELETE): nunca na URL, para não cair em log de ninguém.
   const auth = { authorization: `Bearer ${cfg.token}` };
-  return {
+  const postar = (caminho: string, campos: Record<string, string>): Promise<Response> => f(`${base}${caminho}`, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ ...campos, access_token: cfg.token }), signal: AbortSignal.timeout(t)
+  });
+  const falha = async (r: Response): Promise<Falha> => { const c = classificar(r.status, await ler(r)); return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar }; };
+  const apagar = async (id: string): Promise<void> => { try { await f(`${base}/${id}`, { method: 'DELETE', headers: auth, signal: AbortSignal.timeout(t) }); } catch { /* melhor esforço */ } };
+  const porta: FacebookPort = {
     async quemSou() {
       try {
         const r = await f(`${base}/me?fields=id,name`, { headers: auth, signal: AbortSignal.timeout(t) });
@@ -67,16 +123,47 @@ export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fet
     async publicar(texto, link) {
       let r: Response;
       try {
-        r = await f(`${base}/${cfg.paginaId}/feed`, {
-          method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ message: texto, link, access_token: cfg.token }), signal: AbortSignal.timeout(t)
-        });
+        r = await postar(`/${cfg.paginaId}/feed`, { message: texto, link });
       } catch {
         return { tipo: 'incerto' };   // pode ter saído: o próximo passo procura antes de repetir
       }
       const j = (await ler(r)) as { id?: unknown } | null;
       if (r.status === 200 && typeof j?.id === 'string' && POST_ID.test(j.id)) return { tipo: 'ok', postId: j.id };
       if (r.status === 200) return { tipo: 'incerto' };
+      const c = classificar(r.status, j);
+      return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
+    },
+    async publicarFotos(texto, urls) {
+      const ids: string[] = [];
+      for (const url of urls.slice(0, 10)) {
+        let r: Response;
+        try {
+          r = await postar(`/${cfg.paginaId}/photos`, { url, published: 'false' });
+        } catch {
+          for (const id of ids) await apagar(id);
+          return { tipo: 'falha', codigo: 'REDE', degradar: false };
+        }
+        const j = (await ler(r)) as { id?: unknown } | null;
+        if (r.status !== 200 || typeof j?.id !== 'string' || !POST_ID.test(j.id)) {
+          for (const id of ids) await apagar(id);   // foto solta não fica na página
+          const c = classificar(r.status, j);
+          return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
+        }
+        ids.push(j.id);
+      }
+      if (!ids.length) return { tipo: 'falha', codigo: 'SEM_FOTO', degradar: false };
+      const anexos: Record<string, string> = {};
+      ids.forEach((id, i) => { anexos[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id }); });
+      let r: Response;
+      try {
+        r = await postar(`/${cfg.paginaId}/feed`, { message: texto, ...anexos });
+      } catch {
+        return { tipo: 'incerto' };
+      }
+      const j = (await ler(r)) as { id?: unknown } | null;
+      if (r.status === 200 && typeof j?.id === 'string' && POST_ID.test(j.id)) return { tipo: 'ok', postId: j.id };
+      if (r.status === 200) return { tipo: 'incerto' };
+      for (const id of ids) await apagar(id);
       const c = classificar(r.status, j);
       return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar };
     },
@@ -106,6 +193,45 @@ export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fet
       } catch {
         return { tipo: 'falha', codigo: 'REDE', degradar: false };
       }
+    },
+    async comentarios() {
+      try {
+        // Exige pages_read_user_content no token (sem ela: #10 = SEM_PERMISSAO, e a rotina pausa 6 h sem mexer no canal).
+        const campos = 'id,comments.filter(toplevel).order(reverse_chronological).limit(25){id,message,from{id},created_time}';
+        const r = await f(`${base}/${cfg.paginaId}/published_posts?fields=${encodeURIComponent(campos)}&limit=50`, { headers: auth, signal: AbortSignal.timeout(t) });
+        const j = (await ler(r)) as { data?: Array<{ id?: unknown; comments?: { data?: Array<Record<string, unknown>> } }> } | null;
+        if (r.status !== 200 || !Array.isArray(j?.data)) { const c = classificar(r.status, j); return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar }; }
+        const itens: ComentarioFb[] = [];
+        for (const p of j.data) {
+          if (typeof p.id !== 'string' || !POST_ID.test(p.id)) continue;
+          for (const c of p.comments?.data ?? []) {
+            if (typeof c.id !== 'string' || !POST_ID.test(c.id) || typeof c.message !== 'string') continue;
+            const de = (c.from as { id?: unknown } | undefined)?.id;
+            itens.push({ id: c.id, postId: p.id, texto: c.message.slice(0, 500), deId: typeof de === 'string' ? de : null, em: typeof c.created_time === 'string' ? c.created_time : '' });
+          }
+        }
+        return { tipo: 'ok', itens };
+      } catch {
+        return { tipo: 'falha', codigo: 'REDE', degradar: false };
+      }
+    },
+    async responderPrivado(comentarioId, texto) {
+      try {
+        // Resposta privada (Messenger) a um comentário: exige pages_messaging e, para quem não é do app, a revisão da Meta.
+        const r = await postar(`/${cfg.paginaId}/messages`, { recipient: JSON.stringify({ comment_id: comentarioId }), message: JSON.stringify({ text: texto }), messaging_type: 'RESPONSE' });
+        return r.status === 200 ? { tipo: 'ok' } : await falha(r);
+      } catch {
+        return { tipo: 'falha', codigo: 'REDE', degradar: false };
+      }
+    },
+    async responderComentario(comentarioId, texto) {
+      try {
+        const r = await postar(`/${comentarioId}/comments`, { message: texto });
+        return r.status === 200 ? { tipo: 'ok' } : await falha(r);
+      } catch {
+        return { tipo: 'falha', codigo: 'REDE', degradar: false };
+      }
     }
   };
+  return porta;
 }

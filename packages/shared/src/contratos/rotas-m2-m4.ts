@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { Id, Instante, VersaoTexto } from './base';
-import { Aceito, CampoIa, FiltrosAlertaBase, SugestaoIaS, TipoPeca } from './esquemas';
+import { Aceito, CampoIa, CartaoAnuncio, FiltrosAlertaBase, SugestaoIaS, TipoPeca } from './esquemas';
 import { rota, type Rota } from './rota';
 import { FOTO_MAX_BYTES, TIPOS_FOTO } from './rotas-m1';
 
@@ -37,7 +37,8 @@ const AdminWhatsapp = z.strictObject({
 });
 const ReferenciaPreco = z.strictObject({
   suficiente: z.boolean(), n: z.number().int().min(0), minimo: z.number().int().min(1),
-  menor_centavos: z.number().int().min(0).optional(), maior_centavos: z.number().int().min(0).optional(), de: Instante.optional(), ate: Instante.optional()
+  menor_centavos: z.number().int().min(0).optional(), maior_centavos: z.number().int().min(0).optional(), medio_centavos: z.number().int().min(0).optional(),
+  de: Instante.optional(), ate: Instante.optional()
 });
 const ItemCatalogo = z.strictObject({
   codigo: z.string().regex(/^#NUM-\d+$/), titulo: z.string().max(120), tipo: TipoPeca, preco_centavos: z.number().int().nullable(), preco_formatado: z.string().max(40),
@@ -51,8 +52,21 @@ const AdminFacebook = z.strictObject({
   ultima_checagem: Instante.nullable(), versao: z.number().int().min(1),
   fila: z.strictObject({ publicar: z.number().int().min(0), publicados: z.number().int().min(0), retirar: z.number().int().min(0), retirar_com_falha: z.number().int().min(0), descartados_7d: z.number().int().min(0), publicados_24h: z.number().int().min(0) }),
   consentimentos: z.number().int().min(0),
+  vitrine: z.strictObject({ semana: z.string().regex(/^d{4}-d{2}-d{2}$/), estado: z.enum(['publicar', 'publicado', 'retirado', 'falhou']), itens: z.number().int().min(0), publicado_em: Instante.nullable(), erro_codigo: z.string().max(40).nullable() }).nullable(),
+  comentarios: z.strictObject({ erro_codigo: z.string().max(40).nullable(), ok_em: Instante.nullable(), respondidos_7d: z.number().int().min(0) }).nullable(),
   verificacao: z.strictObject({ ok: z.boolean(), codigo: z.string().max(40).nullable(), pagina_nome: z.string().max(120).nullable() }).optional()
 });
+/** Radar de Garimpo (0460): o que fez o anúncio entrar. Sempre "indício, confira". */
+const SinalGarimpo = z.strictObject({ variante: z.string().min(3).max(160).nullable(), abaixo_percentual: z.number().int().min(20).max(100).nullable() });
+export const CartaoGarimpo = CartaoAnuncio.extend({ garimpo: SinalGarimpo });
+const Caixa = z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable();
+export const GarimpoAnuncio = z.strictObject({
+  indicio: z.strictObject({ texto: z.string().min(3).max(160), foto_id: Id, ordem: z.number().int().min(0).max(19), caixa: Caixa }).nullable(),
+  abaixo: z.strictObject({ medio_centavos: z.number().int().min(1), n: z.number().int().min(5), percentual: z.number().int().min(20).max(100) }).nullable()
+});
+/** Meu Álbum (0460): peças que faltam na coleção. */
+export const ItemAlbum = z.strictObject({ id: Id, texto: z.string().min(2).max(80), criado_em: Instante });
+export const ListaAlbum = z.strictObject({ itens: z.array(ItemAlbum).max(200), maximo: z.number().int().min(1).max(1000) });
 export const ROTAS_M2_M4: Rota[] = [
   rota({
     marco: 'M2', m: 'POST', p: '/ia/anuncio', papel: 'U', ativo: true, corpo: CorpoIa, erros: ['LIMITE_ATINGIDO', 'NAO_ENCONTRADO', 'CONSENTIMENTO_NECESSARIO'],
@@ -121,5 +135,14 @@ export const ROTAS_M2_M4: Rota[] = [
   rota({ marco: 'M4', m: 'GET', p: '/conta/facebook', papel: 'U', saidas: { 200: SituacaoFacebook } }),
   rota({ marco: 'M4', m: 'PUT', p: '/conta/facebook', papel: 'U', corpo: z.strictObject({ consentir: z.boolean(), versao: z.string().regex(/^fb-\d{4}-\d{2}-\d{2}$/).optional() }).refine((c) => !c.consentir || c.versao !== undefined, 'Falta a versão do texto.'), saidas: { 200: SituacaoFacebook } }),
   rota({ marco: 'M4', m: 'GET', p: '/admin/facebook', papel: 'A', saidas: { 200: AdminFacebook } }),
-  rota({ marco: 'M4', m: 'POST', p: '/admin/facebook/verificar', papel: 'A', reauth: true, corpo: z.strictObject({}), saidas: { 200: AdminFacebook } })
+  rota({ marco: 'M4', m: 'POST', p: '/admin/facebook/verificar', papel: 'A', reauth: true, corpo: z.strictObject({}), saidas: { 200: AdminFacebook } }),
+  // 0460 (07/12/2026): Radar de Garimpo e Meu Álbum.
+  rota({
+    marco: 'M4', m: 'GET', p: '/garimpo', papel: 'V', publica: true, query: z.strictObject({ limite: z.coerce.number().int().min(1).max(60).optional() }),
+    saidas: { 200: z.strictObject({ itens: z.array(CartaoGarimpo).max(60) }) }, nota: 'Indício de variante da IA ou preço 20% abaixo da média (mínimo 5 vendas). Sempre "indício, confira".'
+  }),
+  rota({ marco: 'M4', m: 'GET', p: '/anuncios/:codigo/garimpo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-d{4,9}$/) }), saidas: { 200: GarimpoAnuncio } }),
+  rota({ marco: 'M4', m: 'GET', p: '/album', papel: 'U', saidas: { 200: ListaAlbum } }),
+  rota({ marco: 'M4', m: 'POST', p: '/album', papel: 'U', corpo: z.strictObject({ texto: z.string().trim().min(2).max(80) }), saidas: { 201: ListaAlbum }, erros: ['LIMITE_ATINGIDO'] }),
+  rota({ marco: 'M4', m: 'DELETE', p: '/album/:id', papel: 'U', params: IdParam, saidas: { 200: ListaAlbum }, erros: ['NAO_ENCONTRADO'] })
 ];
