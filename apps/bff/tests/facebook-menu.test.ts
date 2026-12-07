@@ -64,7 +64,9 @@ describe('Facebook (Graph API)', () => {
     const fb = criarFacebookGraph(CFG, {
       fetch: graph((url) => url.includes('/me?')
         ? json(200, { id: CFG.paginaId, name: 'Balcão Numismático' })
-        : json(200, { data: [{ id: '9_1', message: 'x\nCódigo #NUM-123\n' }, { id: '9_2', message: 'y\nCódigo #NUM-12\n\nVeja' }] })).f
+        : url.includes(`/${CFG.paginaId}/published_posts?`)
+          ? json(200, { data: [{ id: '9_1', message: 'x\nCódigo #NUM-123\n' }, { id: '9_2', message: 'y\nCódigo #NUM-12\n\nVeja' }] })
+          : json(400, { error: { code: 10 } })).f
     });
     expect(await fb.quemSou()).toEqual({ tipo: 'ok', id: CFG.paginaId, nome: 'Balcão Numismático' });
     expect(await fb.procurar('#NUM-12')).toEqual({ tipo: 'achado', postId: '9_2' });

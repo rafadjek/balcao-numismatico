@@ -94,7 +94,9 @@ export function criarFacebookGraph(cfg: ConfigFacebook, op: { base?: string; fet
     },
     async procurar(codigo) {
       try {
-        const r = await f(`${base}/${cfg.paginaId}/feed?fields=id,message&limit=50`, { headers: auth, signal: AbortSignal.timeout(t) });
+        // published_posts, e não feed: o /feed exige a revisão 'Page Public Content Access' da Meta e dá #10 mesmo com
+        // pages_read_engagement no token (conferido em 07/12/2026); published_posts lê os posts da própria página.
+        const r = await f(`${base}/${cfg.paginaId}/published_posts?fields=id,message&limit=50`, { headers: auth, signal: AbortSignal.timeout(t) });
         const j = (await ler(r)) as { data?: Array<{ id?: unknown; message?: unknown }> } | null;
         if (r.status !== 200 || !Array.isArray(j?.data)) { const c = classificar(r.status, j); return { tipo: 'falha', codigo: c.codigo, degradar: c.degradar }; }
         // o código no fim de linha ou seguido de espaço: #NUM-12 não pode casar com #NUM-123
