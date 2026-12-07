@@ -7,10 +7,10 @@ import { resultadoDe, type Decisao, type DetalheAnuncio } from './base';
 import { MOTIVOS, type MotivoId } from './regras';
 
 /**
- * Remover um anúncio de qualquer pessoa pela própria página do anúncio (07/12/2026, pedido do Rafael). Só aparece para moderador
- * ou admin, e não no anúncio da própria conta (esse se remove em Meus anúncios). É a mesma decisão "remover" da moderação:
- * o servidor confere o papel, registra quem decidiu e o motivo, avisa o vendedor e o anúncio sai do site na hora; a página do
- * Facebook retira o post no próximo minuto (o agendador concilia).
+ * Remover o anúncio pela própria página dele (07/12/2026, pedido do Rafael). Aparece para o dono (mesma ação "remover" de Meus
+ * anúncios, sem motivo) e para moderador/admin no anúncio de outra pessoa (decisão "remover" da moderação: o servidor confere o
+ * papel, registra quem decidiu e o motivo e avisa o vendedor). O anúncio sai do site na hora; a página do Facebook retira o post
+ * no próximo minuto (o agendador concilia: só anúncio ativo fica lá).
  */
 export function RemoverModeracao({ anuncioId, donoId, onRemovido }: { anuncioId: string; donoId: string; onRemovido?: () => void }) {
   const { estado } = useSessao();
@@ -22,12 +22,18 @@ export function RemoverModeracao({ anuncioId, donoId, onRemovido }: { anuncioId:
 
   if (estado.fase !== 'pronta' || estado.sessao.visitante) return null;
   const s = estado.sessao;
-  if (!(s.papeis.includes('moderador') || s.papeis.includes('admin')) || s.conta.id === donoId) return null;
+  const dono = s.conta.id === donoId;
+  if (!dono && !(s.papeis.includes('moderador') || s.papeis.includes('admin'))) return null;
 
   async function remover() {
     setErro(null);
-    // A versão atual vem da ficha da moderação (a página pública não a traz); a decisão confere se nada mudou no meio.
+    // A versão atual vem de Meus anúncios (dono) ou da ficha da moderação (a página pública não a traz); a decisão confere se nada mudou no meio.
     const r = await executar(async (api) => {
+      if (dono) {
+        const m = await api.chamar<{ versao: number }>('GET /meus-anuncios/:id', { params: { id: anuncioId } });
+        if (!m.ok) return m;
+        return api.chamar('POST /meus-anuncios/:id/acoes', { params: { id: anuncioId }, corpo: { acao: 'remover', versao: m.dados.versao } });
+      }
       const d = await api.chamar<{ tipo: 'anuncios'; anuncio: DetalheAnuncio['anuncio'] }>('GET /moderacao/:tipo/:id', { params: { tipo: 'anuncios', id: anuncioId } });
       if (!d.ok) return d;
       return api.chamar<Decisao>('POST /moderacao/anuncios/:id/decisao', { params: { id: anuncioId }, corpo: { acao: 'remover', motivo, versao: d.dados.anuncio.versao } });
@@ -45,28 +51,31 @@ export function RemoverModeracao({ anuncioId, donoId, onRemovido }: { anuncioId:
   if (feito) {
     return (
       <Aviso tom="sucesso" viva>
-        Anúncio removido. Ele já saiu do site e sai da página do Facebook em até 1 minuto. O vendedor recebe o aviso com o motivo.
+        Anúncio removido. Ele já saiu do site e sai da página do Facebook em até 1 minuto.{dono ? '' : ' O vendedor recebe o aviso com o motivo.'}
       </Aviso>
     );
   }
   return (
-    <section className="remover-mod" aria-label="Moderação">
+    <section className="remover-mod" aria-label={dono ? 'Remover anúncio' : 'Moderação'}>
       {!aberto ? (
         <Botao variante="perigo" cheio onClick={() => setAberto(true)}>
-          Remover anúncio (moderação)
+          {dono ? 'Remover anúncio' : 'Remover anúncio (moderação)'}
         </Botao>
       ) : (
         <div className="formulario">
           <p>
-            <strong>Remover este anúncio?</strong> Ele sai do site e do Facebook, e o vendedor é avisado com o motivo.
+            <strong>Remover este anúncio?</strong>{' '}
+            {dono ? 'Ele sai do site e do Facebook. Não dá para desfazer.' : 'Ele sai do site e do Facebook, e o vendedor é avisado com o motivo.'}
           </p>
-          <Selecao rotulo="Motivo" name="motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoId)}>
-            {MOTIVOS.map(([v, rotulo]) => (
-              <option key={v} value={v}>
-                {rotulo}
-              </option>
-            ))}
-          </Selecao>
+          {!dono && (
+            <Selecao rotulo="Motivo" name="motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoId)}>
+              {MOTIVOS.map(([v, rotulo]) => (
+                <option key={v} value={v}>
+                  {rotulo}
+                </option>
+              ))}
+            </Selecao>
+          )}
           {erro && (
             <Aviso tom="erro" viva>
               {erro}
