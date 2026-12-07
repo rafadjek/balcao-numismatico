@@ -5,6 +5,7 @@
  *   2. Jobs internos da fila: hoje só `apagar_auth` (etapa 4 da exclusão: apagar o usuário no Auth). Tipo desconhecido falha com código.
  *   3. Fotos na fila do Storage (L3B1b).
  */
+import { hmacHex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { comentarioGatilho, textoPost, textoResposta, textoVitrine, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 import { montarLink } from './midia.ts';
@@ -140,6 +141,14 @@ export async function executarVitrine(d: { banco: Banco; log: DepsTick['log']; m
   if (r.status !== 200) throw new Error('reserva da vitrine sem resposta válida');
   const job = r.corpo.job as Obj | null;
   if (!job) return 0;
+  // A89: vitrine com peça que saiu (vendida, pausada, sem autorização) ou com mais de 7 dias é retirada da página
+  if (typeof job.retirar === 'string') {
+    const y = await fb.porta.retirar(job.retirar);
+    const res = y.tipo === 'falha' ? { resultado: 'falha', codigo: y.codigo, degradar: y.degradar } : { resultado: 'ok' };
+    const fim = await d.banco.chamar('fb_vitrine_resultado', null, ctx, { semana: job.semana, executor, ...res });
+    if (fim.status !== 200) d.log({ evento: 'vitrine_resultado_sem_resposta', status: fim.status });
+    return 0;
+  }
   const itens = (Array.isArray(job.itens) ? job.itens : []) as Obj[];
   const agora = (d.agora ?? Date.now)();
   const urls = await linksFotos(itens.map((i) => i.foto_id), site, d.midiaHmac, agora);
@@ -163,8 +172,9 @@ export async function executarVitrine(d: { banco: Banco; log: DepsTick['log']; m
  * Comentário-gatilho (0460): a cada 5 min o banco libera uma leitura; cada comentário que pede informação recebe o link uma vez
  * só (teto de 30 por hora). Sem permissão de leitura no token: pausa de 6 h, sem mexer no canal (a publicação segue).
  */
-export async function executarComentarios(d: { banco: Banco; log: DepsTick['log']; agora?: () => number }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<number> {
+export async function executarComentarios(d: { banco: Banco; log: DepsTick['log']; midiaHmac?: string; agora?: () => number }, fb: NonNullable<DepsTick['facebook']>, site: string, reqId: string): Promise<number> {
   const ctx = { req_id: reqId };
+  if (!d.midiaHmac) return 0;   // sem a chave não dá para embaralhar o id de quem comentou: não responde
   const r = await d.banco.chamar('fb_comentarios_reservar', null, ctx, { executor: `bff-${reqId}`.slice(0, 64) });
   if (r.status !== 200) throw new Error('reserva dos comentários sem resposta válida');
   if (r.corpo.checar !== true) return 0;
@@ -183,7 +193,9 @@ export async function executarComentarios(d: { banco: Banco; log: DepsTick['log'
     if (!alvo || c.deId === fb.cfg.paginaId || !comentarioGatilho(c.texto)) continue;
     const em = Date.parse(c.em);
     if (Number.isFinite(em) && em < limite) continue;
-    const m = await d.banco.chamar('fb_comentario_marcar', null, ctx, { comentario_id: c.id, post_id: c.postId });
+    // uma resposta por pessoa e por post a cada 24 h: o banco recebe só um HMAC do id de quem comentou
+    const autor_hash = await hmacHex(d.midiaHmac, `fb-autor:${c.deId}`);
+    const m = await d.banco.chamar('fb_comentario_marcar', null, ctx, { comentario_id: c.id, post_id: c.postId, autor_hash });
     if (m.status !== 200 || m.corpo.novo !== true) continue;
     cota--;
     const texto = textoResposta(alvo, site);

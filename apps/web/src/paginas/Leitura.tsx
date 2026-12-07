@@ -4,7 +4,7 @@ import { Link } from '../ui/Link';
 /**
  * Página de leitura (Termos, Política, Regras, Como funciona). O texto chega no formato simples dos textos legais:
  * blocos separados por linha em branco; "## " abre seção; linhas "- " formam lista; o resto é parágrafo.
- * Tudo é mostrado como texto (nunca HTML); só e-mails viram link.
+ * Tudo é mostrado como texto (nunca HTML); só e-mails e os vídeos do próprio site viram link.
  */
 type Bloco = { tipo: 'p'; texto: string } | { tipo: 'lista'; itens: string[] };
 interface Secao {
@@ -14,6 +14,8 @@ interface Secao {
 }
 
 const EMAIL = /([^\s@()]+@[^\s@()]+\.[a-z]{2,})/gi;
+/** Vídeo do próprio site ("balcao-numismatico.pages.dev/video/x.mp4"): abre no mesmo endereço, sem sair do site. */
+const VIDEO = /^balcao-numismatico\.pages\.dev(\/video\/[a-z0-9-]+\.mp4)$/;
 
 function semAcento(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -47,15 +49,28 @@ export function lerConteudo(conteudo: string): Secao[] {
 
 function comLinks(texto: string): ReactNode {
   const partes = texto.split(EMAIL);
-  return partes.map((p, i) =>
-    i % 2 === 1 ? (
-      <a key={i} href={`mailto:${p}`}>
-        {p}
-      </a>
-    ) : (
-      <Fragment key={i}>{p}</Fragment>
-    ),
-  );
+  return partes.map((p, i) => {
+    if (i % 2 === 1)
+      return (
+        <a key={i} href={`mailto:${p}`}>
+          {p}
+        </a>
+      );
+    return (
+      <Fragment key={i}>
+        {p.split(/(\S+\.mp4)/).map((q, j) => {
+          const v = VIDEO.exec(q);
+          return v ? (
+            <a key={j} href={v[1]}>
+              {q}
+            </a>
+          ) : (
+            q
+          );
+        })}
+      </Fragment>
+    );
+  });
 }
 
 function Blocos({ blocos }: { blocos: Bloco[] }) {

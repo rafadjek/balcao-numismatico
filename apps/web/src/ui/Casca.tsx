@@ -195,7 +195,7 @@ function AcaoTopo({ href, rotulo, icone, caminho, classe = '' }: { href: string;
   );
 }
 
-/** Faixa dos períodos: Império, República, Cruzeiro, Plano Real, Lotes, Garimpo, Radar e Meu álbum. Marca o item ativo pela URL. */
+/** Faixa dos períodos: Império, República, Cruzeiro, Plano Real, Radar, Lotes, Garimpo e Meu álbum. Marca o item ativo pela URL. */
 function BarraPeriodos({ caminho }: { caminho: string }) {
   const p = new URLSearchParams(useConsulta());
   const emInicio = caminho === '/';
@@ -216,11 +216,20 @@ function BarraPeriodos({ caminho }: { caminho: string }) {
           </li>
         ))}
         <li>
+          <Link href="/alertas" className="periodo" aria-current={atual('/alertas', caminho)}>
+            <Icone nome="radar" tamanho={30} />
+            <span className="periodo__texto">
+              <span className="periodo__nome">Radar</span>
+              <span className="periodo__anos">Seus alertas</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/?categoria=lote" className="periodo" aria-current={lotes ? 'page' : undefined}>
             <Icone nome="maos" tamanho={30} />
             <span className="periodo__texto">
               <span className="periodo__nome">Lotes</span>
-              <span className="periodo__anos">Por peça</span>
+              <span className="periodo__anos">Preço por peça</span>
             </span>
           </Link>
         </li>
@@ -230,15 +239,6 @@ function BarraPeriodos({ caminho }: { caminho: string }) {
             <span className="periodo__texto">
               <span className="periodo__nome">Garimpo</span>
               <span className="periodo__anos">Indícios</span>
-            </span>
-          </Link>
-        </li>
-        <li>
-          <Link href="/alertas" className="periodo" aria-current={atual('/alertas', caminho)}>
-            <Icone nome="radar" tamanho={30} />
-            <span className="periodo__texto">
-              <span className="periodo__nome">Radar</span>
-              <span className="periodo__anos">Alertas</span>
             </span>
           </Link>
         </li>

@@ -64,6 +64,8 @@ export const GarimpoAnuncio = z.strictObject({
   indicio: z.strictObject({ texto: z.string().min(3).max(160), foto_id: Id, ordem: z.number().int().min(0).max(19), caixa: Caixa }).nullable(),
   abaixo: z.strictObject({ medio_centavos: z.number().int().min(1), n: z.number().int().min(5), percentual: z.number().int().min(20).max(100) }).nullable()
 });
+/** Indício da IA no anúncio do próprio vendedor: ele decide se mostra aos compradores (F7). */
+export const IndicioDono = z.strictObject({ indicio: GarimpoAnuncio.shape.indicio, mostrar: z.boolean() });
 /** Meu Álbum (0460): peças que faltam na coleção. */
 export const ItemAlbum = z.strictObject({ id: Id, texto: z.string().min(2).max(80), criado_em: Instante });
 export const ListaAlbum = z.strictObject({ itens: z.array(ItemAlbum).max(200), maximo: z.number().int().min(1).max(1000) });
@@ -142,6 +144,8 @@ export const ROTAS_M2_M4: Rota[] = [
     saidas: { 200: z.strictObject({ itens: z.array(CartaoGarimpo).max(60) }) }, nota: 'Indício de variante da IA ou preço 20% abaixo da média (mínimo 5 vendas). Sempre "indício, confira".'
   }),
   rota({ marco: 'M4', m: 'GET', p: '/anuncios/:codigo/garimpo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-\d{4,9}$/) }), saidas: { 200: GarimpoAnuncio } }),
+  rota({ marco: 'M4', m: 'GET', p: '/meus-anuncios/:id/indicio', papel: 'D', params: IdParam, saidas: { 200: IndicioDono }, erros: ['NAO_ENCONTRADO'] }),
+  rota({ marco: 'M4', m: 'PUT', p: '/meus-anuncios/:id/indicio', papel: 'D', params: IdParam, corpo: z.strictObject({ mostrar: z.boolean() }), saidas: { 200: IndicioDono }, erros: ['NAO_ENCONTRADO'] }),
   rota({ marco: 'M4', m: 'GET', p: '/album', papel: 'U', saidas: { 200: ListaAlbum } }),
   rota({ marco: 'M4', m: 'POST', p: '/album', papel: 'U', corpo: z.strictObject({ texto: z.string().trim().min(2).max(80) }), saidas: { 201: ListaAlbum }, erros: ['LIMITE_ATINGIDO'] }),
   rota({ marco: 'M4', m: 'DELETE', p: '/album/:id', papel: 'U', params: IdParam, saidas: { 200: ListaAlbum }, erros: ['NAO_ENCONTRADO'] })

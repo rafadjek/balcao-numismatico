@@ -32,6 +32,7 @@ const U = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, '0')}
 const ok = (body: unknown, status = 200) => ({ status, body });
 const nao = { status: 404, body: { erro: { codigo: 'NAO_ENCONTRADO', mensagem: 'Não encontrado.' }, requisicao_id: U(999) } };
 const VISITANTE = ok({ visitante: true, ia_disponivel: false });
+const LARGURAS = [360, 390, 1200, 1280, 1440];
 const CAPTURAS = process.env.CAPTURAS_0460_DIR ?? 'D:/Temp/balcao-0460/capturas';
 mkdirSync(CAPTURAS, { recursive: true });
 const VENDEDOR = { id: U(2), nome: 'Carlos Numismata', uf: 'MG' };
@@ -111,7 +112,7 @@ async function axe(page: Page) {
 
 
 test('anúncio: setas e contador, pino dourado do indício com o motivo, termômetro de preços e radar de garimpo', async () => {
-  for (const w of [390, 1280]) {
+  for (const w of LARGURAS) {
     const s = await abrir(w, { 'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1051': ok(detalhe(1)), 'GET /anuncios/NUM-1051/garimpo': GARIMPO_1, 'GET /referencias-preco': REFERENCIA, 'GET /tipos-peca': nao });
     await ir(s, '/anuncio/NUM-1051');
     await expect(s.page.getByRole('heading', { level: 1 })).toContainText('data dupla');
@@ -139,13 +140,37 @@ test('anúncio: setas e contador, pino dourado do indício com o motivo, termôm
   }
 });
 
+test('vendedor: vê o indício da IA só para ele e decide mostrar aos compradores (F7)', async () => {
+  let mostrar = false;
+  const IND = { texto: 'Possível data repetida no ano', foto_id: U(203), ordem: 1, caixa: [420, 520, 520, 640] };
+  const s = await abrir(390, {
+    'GET /sessao': USUARIO, 'GET /anuncios/NUM-1051': ok(detalhe(1, { vendedor: { id: U(1), nome: 'Rafael Teste', uf: 'SP' } })),
+    'GET /anuncios/NUM-1051/garimpo': () => ok({ indicio: mostrar ? IND : null, abaixo: null }), 'GET /referencias-preco': REFERENCIA,
+    [`GET /meus-anuncios/${U(501)}/indicio`]: () => ok({ indicio: IND, mostrar }),
+    [`PUT /meus-anuncios/${U(501)}/indicio`]: (_u, b) => { mostrar = b.mostrar; return ok({ indicio: IND, mostrar }); }
+  });
+  await ir(s, '/anuncio/NUM-1051');
+  const caixa = s.page.getByRole('region', { name: 'Indício da IA nas suas fotos' });
+  await expect(caixa).toContainText('Possível data repetida no ano');
+  await expect(caixa).toContainText('Só você vê');
+  await expect(s.page.getByRole('region', { name: 'Radar de garimpo' })).toHaveCount(0);
+  await caixa.getByRole('button', { name: 'Mostrar no anúncio' }).click();
+  await expect(caixa.getByRole('button', { name: 'Não mostrar mais' })).toBeVisible();
+  expect(s.chamadas.find((c) => c.chave.startsWith('PUT /meus-anuncios'))!.body).toEqual({ mostrar: true });
+  await expect(s.page.getByRole('region', { name: 'Radar de garimpo' })).toContainText('Indício da IA');
+  await s.page.screenshot({ path: `${CAPTURAS}/indicio-vendedor-390.png`, fullPage: true });
+  await limpo(s.page);
+  expect(await axe(s.page)).toEqual([]);
+  await s.page.context().close();
+});
+
 test('Radar de garimpo: cartelas com o motivo, aviso fixo de indício; vazio explica', async () => {
   const itens = [
     { ...cartao(1, TITULOS[1]!, 9000), garimpo: { variante: 'Possível data repetida no ano', abaixo_percentual: 37 } },
     { ...cartao(2, TITULOS[2]!, 22000), garimpo: { variante: 'Possível reverso invertido (eixo girado)', abaixo_percentual: null } },
     { ...cartao(3, TITULOS[3]!, 4500), garimpo: { variante: null, abaixo_percentual: 25 } }
   ];
-  for (const w of [390, 1280]) {
+  for (const w of LARGURAS) {
     const s = await abrir(w, { 'GET /sessao': VISITANTE, 'GET /garimpo': ok({ itens }) });
     await ir(s, '/garimpo');
     await expect(s.page.getByRole('heading', { level: 1, name: 'Garimpo' })).toBeVisible();
@@ -169,7 +194,7 @@ test('Meu álbum: incluir, à venda agora, selo "Falta na sua coleção" nas car
   let itens = [{ id: U(700), texto: '2000 réis 1935', criado_em: '2026-12-06T20:00:00Z' }];
   const lista = () => ok({ itens, maximo: 200 });
   const busca = ok({ itens: [cartao(0, TITULOS[0]!, 15000), cartao(2, TITULOS[2]!, 22000)], proximo_cursor: null });
-  for (const w of [390, 1280]) {
+  for (const w of LARGURAS) {
     itens = [{ id: U(700), texto: '2000 réis 1935', criado_em: '2026-12-06T20:00:00Z' }];
     const s = await abrir(w, {
       'GET /sessao': USUARIO, 'GET /album': () => lista(), 'GET /anuncios': busca,
@@ -205,7 +230,7 @@ test('Meu álbum: incluir, à venda agora, selo "Falta na sua coleção" nas car
 });
 
 test('Mesa de inspeção: lupa 4x, zoom, brilho e contraste, comparar com outro anúncio e mover juntos', async () => {
-  for (const w of [390, 1280]) {
+  for (const w of LARGURAS) {
     const s = await abrir(w, {
       'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1050': ok(detalhe(0)), 'GET /anuncios/NUM-1051': ok(detalhe(1)),
       'GET /anuncios': ok({ itens: [cartao(0, TITULOS[0]!, 15000), cartao(1, TITULOS[1]!, 9000)], proximo_cursor: null })
@@ -267,7 +292,7 @@ test('Mesa de inspeção: lupa 4x, zoom, brilho e contraste, comparar com outro 
 });
 
 test('menu de períodos: Garimpo e Meu álbum na barra, 8 botões sem estourar a tela', async () => {
-  for (const w of [390, 1280]) {
+  for (const w of LARGURAS) {
     const s = await abrir(w, { 'GET /sessao': VISITANTE, 'GET /anuncios': ok({ itens: [cartao(0, TITULOS[0]!, 15000)], proximo_cursor: null }) });
     await ir(s, '/');
     await expect(s.page.getByRole('link', { name: /Garimpo/ }).first()).toHaveAttribute('href', '/garimpo');
@@ -276,4 +301,18 @@ test('menu de períodos: Garimpo e Meu álbum na barra, 8 botões sem estourar a
     await limpo(s.page);
     await s.page.context().close();
   }
+});
+
+test('Como funciona: os vídeos de comprar e de vender abrem com um toque', async () => {
+  const s = await abrir(390, { 'GET /sessao': VISITANTE });
+  await ir(s, '/como-funciona');
+  await expect(s.page.getByRole('link', { name: /como-comprar\.mp4$/ })).toHaveAttribute('href', '/video/como-comprar.mp4');
+  await expect(s.page.getByRole('link', { name: /como-vender\.mp4$/ })).toHaveAttribute('href', '/video/como-vender.mp4');
+  await expect(s.page.getByRole('link', { name: /como-anunciar\.mp4$/ })).toHaveAttribute('href', '/video/como-anunciar.mp4');
+  const r = await s.page.request.get(`${urlWeb}/video/como-vender.mp4`);
+  expect(r.status()).toBe(200);
+  expect(r.headers()['content-type']).toContain('video/mp4');
+  await s.page.screenshot({ path: `${CAPTURAS}/como-funciona-390.png`, fullPage: true });
+  await limpo(s.page);
+  await s.page.context().close();
 });

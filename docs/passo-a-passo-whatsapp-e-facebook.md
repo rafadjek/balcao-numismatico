@@ -35,10 +35,11 @@ A Meta tirou a publicação automática em grupos (2024). O site publica na **p�
    - À direita, em **App da Meta**, escolha **Balcão Publicador**.
    - Em **Usuário ou página**, escolha **Obter token de acesso da página**. Na janela, marque a página **Balcão Numismático** e confirme.
    - Em **Permissões**, adicione **pages_manage_posts**, **pages_read_engagement** e **pages_show_list**. Toque em **Generate Access Token** e confirme.
+   - **Desde 07/12/2026 (respostas a comentários):** adicione também **pages_read_user_content** (ler os comentários), **pages_manage_engagement** (responder no comentário) e **pages_messaging** (responder no privado). Sem elas, o site publica normalmente, mas não responde a quem comenta "quero" (o /admin mostra "o token não pode ler comentários"). A resposta no privado para quem não é administrador da página pode exigir a **Revisão do app** da Meta (hipótese): enquanto isso, o robô responde no próprio comentário, com o link.
 4. O Claude faz o resto: troca o token por um de **longa duração** (o da página não vence enquanto você for administrador), confere que é da página certa, grava `facebook-pagina-id.txt` e `facebook-token.txt` e publica o site.
 5. No /admin, cartão **Página do Facebook**: toque em **Verificar a página** e digite a senha. Deve aparecer "Página conferida: Balcão Numismático".
    - Se aparecer "O token é de outra página ou de um perfil pessoal", repita o passo 3 escolhendo a **página**, não o seu perfil.
-6. Em **Canais**, ligue o **Facebook**. A partir daí, cada anúncio aprovado de quem autorizou (Conta > Divulgação no Facebook) vai para a página, no máximo 10 por hora. Vendido, pausado ou removido sai sozinho.
+6. Em **Canais**, ligue o **Facebook**. A partir daí, cada anúncio aprovado de quem autorizou (Conta > Divulgação no Facebook) vai para a página com **todas as fotos**, no máximo 10 por hora. Vendido, pausado ou removido sai sozinho. Aos **domingos, das 10h às 21h**, sai a **vitrine da semana** (até 10 destaques, lotes primeiro, só com 3 peças ou mais); ela é retirada quando uma das peças sai ou depois de 7 dias. Quem comentar pedindo a peça ("quero", "qual o valor?", "ainda tem?") recebe o link uma vez por post a cada 24 h, no máximo 30 respostas por hora.
 
 **Hipótese a confirmar no teste:** o app fica no modo "Desenvolvimento". Se os posts aparecerem só para você, o Claude mostra como passar o app para o modo **Ao vivo** (pede a política de privacidade do site, que já existe).
 

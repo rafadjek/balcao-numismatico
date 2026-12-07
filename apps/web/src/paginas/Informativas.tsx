@@ -47,10 +47,12 @@ export const COMO_FUNCIONA = `O Balcão é um site gratuito onde colecionadores 
 - Gostou de uma peça? Entre na sua conta e toque em "Ver contato" para falar com o vendedor. Cada pessoa pode ver até 20 contatos por dia.
 - Combine preço, pagamento e envio direto com o vendedor, por telefone ou e-mail.
 - Depois da compra, confirme no site. Aí você pode avaliar o vendedor.
+- Vídeo passo a passo (3 minutos), do cadastro à busca pelo WhatsApp: balcao-numismatico.pages.dev/video/como-comprar.mp4
 
 ## Para vender
 - Crie a sua conta com e-mail e senha. Ela serve para comprar e para vender.
 - Em Anunciar, envie as fotos, confira os dados da peça e coloque a descrição e o preço. Veja o vídeo: balcao-numismatico.pages.dev/video/como-anunciar.mp4
+- Também dá para anunciar pelo WhatsApp. Vídeo passo a passo (3 minutos), do cadastro ao anúncio no ar: balcao-numismatico.pages.dev/video/como-vender.mp4
 - O anúncio entra no ar assim que você publica. A moderação acompanha as denúncias e pode pausar ou retirar um anúncio.
 - Escolha como os compradores falam com você: um telefone ou um e-mail de contato. Ele só aparece para quem pedir, com registro.
 

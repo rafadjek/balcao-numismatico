@@ -121,6 +121,21 @@ describe('vitrine semanal (0460)', () => {
     expect(texto).toContain('Lista de 13/01.');
     expect(texto).not.toMatch(/@|whats/i);
   });
+  it('retirada (A89): peça da vitrine saiu -> apaga o post e avisa o banco; falha volta a tentar', async () => {
+    const apagados: string[] = [];
+    const porta = { retirar: async (id: string) => (apagados.push(id), { tipo: 'ok' as const }), publicarFotos: async () => { throw new Error('não devia'); } } as unknown as FacebookPort;
+    const { b, chamadas } = banco({
+      fb_vitrine_reservar: () => ({ status: 200, corpo: { job: { semana: '2030-01-07', retirar: '1_40' }, situacao: 'retirar' } }),
+      fb_vitrine_resultado: () => ({ status: 200, corpo: { estado: 'retirado' } })
+    });
+    expect(await executarVitrine({ banco: b, log: () => undefined, midiaHmac: CHAVE }, { porta, cfg: CFG }, SITE, 'r1')).toBe(0);
+    expect(apagados).toEqual(['1_40']);
+    expect(chamadas.at(-1)).toMatchObject({ fn: 'fb_vitrine_resultado', dados: { semana: '2030-01-07', resultado: 'ok' } });
+    const falha = { retirar: async () => ({ tipo: 'falha' as const, codigo: 'REDE', degradar: false }) } as unknown as FacebookPort;
+    const x = banco({ fb_vitrine_reservar: () => ({ status: 200, corpo: { job: { semana: '2030-01-07', retirar: '1_40' } } }), fb_vitrine_resultado: () => ({ status: 200, corpo: { estado: 'publicado' } }) });
+    await executarVitrine({ banco: x.b, log: () => undefined, midiaHmac: CHAVE }, { porta: falha, cfg: CFG }, SITE, 'r2');
+    expect(x.chamadas.at(-1)).toMatchObject({ fn: 'fb_vitrine_resultado', dados: { resultado: 'falha', codigo: 'REDE' } });
+  });
   it('sem job, não chama a Meta', async () => {
     const porta = { publicarFotos: async () => { throw new Error('não devia'); } } as unknown as FacebookPort;
     const { b } = banco({ fb_vitrine_reservar: () => ({ status: 200, corpo: { job: null, situacao: 'fora_do_horario' } }) });
@@ -131,7 +146,9 @@ describe('vitrine semanal (0460)', () => {
 describe('comentário-gatilho (0460)', () => {
   it('reconhece quem pede informação', () => {
     for (const t of ['Quero!', 'tenho interesse', 'Valor?', 'qual o preço', 'Ainda tem?', 'Está disponível?', 'Interessado']) expect(comentarioGatilho(t), t).toBe(true);
-    for (const t of ['Linda peça', 'Parabéns', '👏👏']) expect(comentarioGatilho(t), t).toBe(false);
+    for (const t of ['Quanto custa?', 'eu quero essa', 'Como compro?', 'Qual o valor']) expect(comentarioGatilho(t), t).toBe(true);
+    // elogio e conversa não recebem resposta (antes "vende", "info" e "link" disparavam)
+    for (const t of ['Linda peça', 'Parabéns', '👏👏', 'Ótimo vendedor, recomendo', 'vi o link ontem', 'mais info sobre a casa da moeda', 'Querosene']) expect(comentarioGatilho(t), t).toBe(false);
   });
   it('responde em particular e, se a Meta recusar, no próprio comentário; ignora a página, o velho e o que não pede nada', async () => {
     const respondidos: Array<{ modo: string; id: string; texto: string }> = [];
@@ -154,17 +171,27 @@ describe('comentário-gatilho (0460)', () => {
       fb_comentario_resultado: () => ({ status: 200, corpo: { ok: true } }),
       fb_rotina_fim: () => ({ status: 200, corpo: { ok: true } })
     });
-    expect(await executarComentarios({ banco: b, log: () => undefined, agora: () => agora }, { porta, cfg: CFG }, SITE, 'r1')).toBe(2);
+    expect(await executarComentarios({ banco: b, log: () => undefined, midiaHmac: CHAVE, agora: () => agora }, { porta, cfg: CFG }, SITE, 'r1')).toBe(2);
+    // o banco recebe só um HMAC de quem comentou (uma resposta por pessoa e post a cada 24 h), nunca o id
+    const marcas = chamadas.filter((c) => c.fn === 'fb_comentario_marcar').map((c) => c.dados);
+    expect(marcas[0]!.autor_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(marcas)).not.toContain('"555"');
     expect(respondidos.map((r) => `${r.modo}:${r.id}`)).toEqual(['privada:9_1', 'comentario:9_2']);
     expect(respondidos[0]!.texto).toContain(`${SITE}/anuncio/NUM-1001`);
     expect(respondidos[1]!.texto).toContain(SITE);
     expect(chamadas.filter((c) => c.fn === 'fb_comentario_resultado').map((c) => c.dados.resultado)).toEqual(['privada', 'comentario']);
     expect(chamadas.at(-1)).toMatchObject({ fn: 'fb_rotina_fim', dados: { nome: 'comentarios', ok: true } });
   });
+  it('sem a chave de HMAC não lê nem responde', async () => {
+    const porta = { comentarios: async () => { throw new Error('não devia'); } } as unknown as FacebookPort;
+    const { b, chamadas } = banco({});
+    expect(await executarComentarios({ banco: b, log: () => undefined }, { porta, cfg: CFG }, SITE, 'r1')).toBe(0);
+    expect(chamadas).toHaveLength(0);
+  });
   it('token sem permissão de leitura: pausa 6 h e não responde nada', async () => {
     const porta = { comentarios: async () => ({ tipo: 'falha' as const, codigo: 'SEM_PERMISSAO', degradar: true }) } as unknown as FacebookPort;
     const { b, chamadas } = banco({ fb_comentarios_reservar: () => ({ status: 200, corpo: { checar: true, posts: { '1_50': '#NUM-1001' }, cota: 30 } }) });
-    expect(await executarComentarios({ banco: b, log: () => undefined }, { porta, cfg: CFG }, SITE, 'r1')).toBe(0);
+    expect(await executarComentarios({ banco: b, log: () => undefined, midiaHmac: CHAVE }, { porta, cfg: CFG }, SITE, 'r1')).toBe(0);
     expect(chamadas.at(-1)).toMatchObject({ fn: 'fb_rotina_fim', dados: { ok: false, codigo: 'SEM_PERMISSAO', pausa_min: 360 } });
   });
   it('resposta sem contato de ninguém', () => {

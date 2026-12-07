@@ -53,6 +53,8 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
   const limite = d.porMinuto ?? 30;
   const janelas = new Map<string, { inicio: number; n: number }>();
   let cacheCatalogo: { ate: number; corpo: Obj | null } | null = null;
+  // Radar de garimpo: a consulta olha até 500 anúncios; a resposta do banco vale 5 min (por limite pedido)
+  const cacheGarimpo = new Map<number, { ate: number; corpo: Obj }>();
 
   const rpc = async (fn: FuncaoRpc, hash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown> = {}): Promise<RespostaRpc> => {
     try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
@@ -132,9 +134,15 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     const r0 = (rotaDe('GET /garimpo').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
     if (!r0.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
     const qy = r0.data as Obj;
-    const r = await rpc('garimpo_publicos', null, { req_id: c.get('reqId'), ip_hmac: ip }, qy.limite ? { limite: qy.limite } : {});
-    if (r.status !== 200) throw erroDe(r);
-    const itens = await Promise.all((r.corpo.itens as Obj[]).map(async (a) => ({ ...a, foto: await fotoCard(a.foto, k) })));
+    const lim = typeof qy.limite === 'number' ? qy.limite : 24;
+    let guardado = cacheGarimpo.get(lim);
+    if (!guardado || guardado.ate <= agora()) {
+      const r = await rpc('garimpo_publicos', null, { req_id: c.get('reqId'), ip_hmac: ip }, { limite: lim });
+      if (r.status !== 200) throw erroDe(r);
+      guardado = { ate: agora() + 5 * 60_000, corpo: r.corpo };
+      cacheGarimpo.set(lim, guardado);
+    }
+    const itens = await Promise.all((guardado.corpo.itens as Obj[]).map(async (a) => ({ ...a, foto: await fotoCard(a.foto, k) })));
     return c.json(saida('GET /garimpo', 200, { itens }));
   });
   app.get('/api/anuncios/:codigo/garimpo', async (c) => {
@@ -145,6 +153,29 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio não encontrado.');
     if (r.status !== 200) throw erroDe(r);
     return c.json(saida('GET /anuncios/:codigo/garimpo', 200, { indicio: r.corpo.indicio ?? null, abaixo: r.corpo.abaixo ?? null }));
+  });
+
+  // ------------------------------------------------------------------ Indício da IA no anúncio do vendedor (F7)
+  const idOk = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  app.get('/api/meus-anuncios/:id/indicio', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const id = c.req.param('id') ?? '';
+    if (!idOk(id)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const r = await rpc('anuncio_indicio_ler', hash, ctx, { anuncio_id: id.toLowerCase() });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio não encontrado.');
+    if (r.status !== 200) throw erroDe(r);
+    return c.json(saida('GET /meus-anuncios/:id/indicio', 200, { indicio: r.corpo.indicio ?? null, mostrar: r.corpo.mostrar === true }));
+  });
+  app.put('/api/meus-anuncios/:id/indicio', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const id = c.req.param('id') ?? '';
+    if (!idOk(id)) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
+    const b = corpoValidado(c, rotaDe('PUT /meus-anuncios/:id/indicio').entrada.corpo as z.ZodType) as Obj;
+    const r = await rpc('anuncio_indicio_mostrar', hash, ctx, { anuncio_id: id.toLowerCase(), mostrar: b.mostrar });
+    if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio ou indício não encontrado.');
+    if (r.status !== 200) throw erroDe(r);
+    cacheGarimpo.clear();
+    return c.json(saida('PUT /meus-anuncios/:id/indicio', 200, { indicio: r.corpo.indicio ?? null, mostrar: r.corpo.mostrar === true }));
   });
 
   // ------------------------------------------------------------------ Meu Álbum (0460)

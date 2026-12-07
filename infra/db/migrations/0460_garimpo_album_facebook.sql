@@ -5,7 +5,8 @@
 -- 2. Termômetro de mercado: a referência de preços passa a dar também o preço médio (mesmas regras: só negociação confirmada pelas
 --    duas partes, no mínimo 5).
 -- 3. Radar de Garimpo: anúncio com indício de variante apontado pela IA (sugestão guardada da foto, 30 dias) ou com preço 20% ou
---    mais abaixo da média de mercado (mínimo 5 vendas). Sempre "indício, confira", nunca "raro" ou "autêntico".
+--    mais abaixo da média das vendas confirmadas (mínimo 5, só peça avulsa e não réplica). Sempre "indício, confira", nunca "raro"
+--    ou "autêntico". O indício da IA só vai a público quando o VENDEDOR escolhe mostrar (F7: a IA só sugere ao vendedor).
 -- 4. Meu Álbum: lista das peças que faltam na coleção de cada conta (até 200; sai na exportação e some com a conta).
 -- A 0100 a 0451 NÃO são alteradas: tabelas novas e CREATE OR REPLACE. Reaplicável.
 -- Dado pessoal novo: o texto do Meu Álbum (da própria conta) e o id de comentários no Facebook (sem nome nem texto).
@@ -17,6 +18,7 @@ GRANT CREATE ON SCHEMA balcao, interno TO balcao_app;
 
 SET LOCAL ROLE balcao_app;
 GRANT REFERENCES ON TABLE balcao.conta TO balcao_app;   -- temporário (revogado no fim), igual à 0300
+GRANT REFERENCES ON TABLE balcao.anuncio TO balcao_app; -- temporário: chave da escolha do indício (revogado no fim)
 GRANT TRIGGER ON balcao.conta TO balcao_app;              -- só para criar o gatilho do álbum; revogado no fim
 
 -- ---------------------------------------------------------------------------
@@ -36,20 +38,25 @@ CREATE TABLE IF NOT EXISTS balcao.fb_vitrine (
   publicado_em timestamptz,
   retirado_em timestamptz,
   erro_codigo text CHECK (erro_codigo IS NULL OR erro_codigo ~ '^[A-Z0-9_]{1,40}$'),
+  -- os anúncios do post: se um deles sair (vendido, pausado, sem autorização, conta suspensa), a vitrine é retirada (A89)
+  anuncios uuid[] NOT NULL DEFAULT '{}' CHECK (pg_catalog.cardinality(anuncios) <= 10),
   CONSTRAINT fb_vitrine_reserva CHECK ((reservado_ate IS NULL) = (executor IS NULL)),
   CONSTRAINT fb_vitrine_publicada CHECK (estado NOT IN ('publicado','retirado') OR post_id IS NOT NULL)
 );
 
--- Comentário já tratado (a resposta sai uma vez só). Só ids: nem o texto nem quem comentou.
+-- Comentário já tratado (a resposta sai uma vez só). Só ids e um código embaralhado (HMAC) de quem comentou, para responder
+-- no máximo uma vez por pessoa e por post a cada 24 h: nem o texto nem o id da pessoa.
 CREATE TABLE IF NOT EXISTS balcao.fb_comentario (
   comentario_id text PRIMARY KEY CHECK (comentario_id ~ '^[0-9_]{1,80}$'),
   post_id text NOT NULL CHECK (post_id ~ '^[0-9_]{1,80}$'),
-  estado text NOT NULL DEFAULT 'reservado' CHECK (estado IN ('reservado','privada','comentario','falhou')),
+  autor_hash text NOT NULL CHECK (autor_hash ~ '^[0-9a-f]{64}$'),
+  estado text NOT NULL DEFAULT 'reservado' CHECK (estado IN ('reservado','privada','comentario','falhou','ignorado')),
   erro_codigo text CHECK (erro_codigo IS NULL OR erro_codigo ~ '^[A-Z0-9_]{1,40}$'),
   criado_em timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
   respondido_em timestamptz
 );
 CREATE INDEX IF NOT EXISTS fb_comentario_criado ON balcao.fb_comentario (criado_em);
+CREATE INDEX IF NOT EXISTS fb_comentario_autor ON balcao.fb_comentario (post_id, autor_hash, criado_em);
 
 -- Rotinas da página que não são fila (hoje só a leitura dos comentários): quando roda de novo e o último erro.
 CREATE TABLE IF NOT EXISTS balcao.fb_rotina (
@@ -69,10 +76,17 @@ CREATE TABLE IF NOT EXISTS balcao.album_item (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS album_item_unico ON balcao.album_item (conta_id, pg_catalog.lower(texto));
 
+-- Indício da IA (variante) que o VENDEDOR escolheu mostrar no anúncio. Sem linha ou mostrar = false: não aparece para ninguém.
+CREATE TABLE IF NOT EXISTS balcao.anuncio_indicio (
+  anuncio_id uuid PRIMARY KEY REFERENCES balcao.anuncio (id) ON DELETE CASCADE,
+  mostrar boolean NOT NULL,
+  decidido_em timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['fb_vitrine','fb_comentario','fb_rotina','album_item'] LOOP
+  FOREACH t IN ARRAY ARRAY['fb_vitrine','fb_comentario','fb_rotina','album_item','anuncio_indicio'] LOOP
     EXECUTE pg_catalog.format('ALTER TABLE balcao.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE pg_catalog.format('ALTER TABLE balcao.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE pg_catalog.format('REVOKE ALL ON TABLE balcao.%I FROM PUBLIC, anon, authenticated, service_role, balcao_leitura, balcao_contato, balcao_auditor, balcao_app', t);
@@ -172,11 +186,11 @@ $f$;
 CREATE OR REPLACE FUNCTION interno.fb_vitrine_itens()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS
 $f$
-  SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('codigo', '#NUM-' || x.numero, 'titulo', x.titulo,
+  SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', x.id, 'codigo', '#NUM-' || x.numero, 'titulo', x.titulo,
            'preco_formatado', interno.preco_fmt(x.preco_centavos), 'categoria', x.categoria, 'quantidade', x.quantidade, 'foto_id', x.foto_id)
            ORDER BY x.lote DESC, x.procura DESC, x.aprovado_em DESC), '[]'::jsonb)
     FROM (
-      SELECT a.numero, a.titulo, a.preco_centavos, a.categoria, a.quantidade, a.aprovado_em,
+      SELECT a.id, a.numero, a.titulo, a.preco_centavos, a.categoria, a.quantidade, a.aprovado_em,
              a.categoria IN ('lote','lote_colecao') AS lote,
              (SELECT pg_catalog.count(*) FROM balcao.favorito v WHERE v.anuncio_id = a.id)
                + (SELECT pg_catalog.count(*) FROM balcao.interesse i WHERE i.anuncio_id = a.id) AS procura,
@@ -197,6 +211,16 @@ DECLARE v_agora timestamptz := pg_catalog.clock_timestamp(); v_semana date := pg
   v balcao.fb_vitrine%ROWTYPE; v_itens jsonb; v_ant jsonb;
 BEGIN
   IF NOT interno.fb_canal_pronto() THEN RETURN interno.resp(200, pg_catalog.jsonb_build_object('job', NULL, 'situacao', 'canal')); END IF;
+  -- Retirada (A89, a qualquer hora): vitrine com mais de 7 dias ou com um anúncio que não pode mais estar na página.
+  SELECT * INTO v FROM balcao.fb_vitrine x
+   WHERE x.estado = 'publicado' AND (x.reservado_ate IS NULL OR x.reservado_ate < v_agora)
+     AND (x.publicado_em < v_agora - interval '7 days'
+          OR EXISTS (SELECT 1 FROM pg_catalog.unnest(x.anuncios) u(id) WHERE NOT interno.fb_desejado(u.id)))
+   ORDER BY x.semana LIMIT 1 FOR UPDATE SKIP LOCKED;
+  IF FOUND THEN
+    UPDATE balcao.fb_vitrine SET reservado_ate = v_agora + interval '3 minutes', executor = p_dados ->> 'executor' WHERE semana = v.semana;
+    RETURN interno.resp(200, pg_catalog.jsonb_build_object('job', pg_catalog.jsonb_build_object('semana', v.semana::text, 'retirar', v.post_id), 'situacao', 'retirar'));
+  END IF;
   IF EXTRACT(ISODOW FROM v_local) <> 7 OR EXTRACT(HOUR FROM v_local) < 10 OR EXTRACT(HOUR FROM v_local) >= 21 THEN
     RETURN interno.resp(200, pg_catalog.jsonb_build_object('job', NULL, 'situacao', 'fora_do_horario'));
   END IF;
@@ -212,9 +236,10 @@ BEGIN
   END IF;
   v_itens := interno.fb_vitrine_itens();
   IF pg_catalog.jsonb_array_length(v_itens) < 3 THEN RETURN interno.resp(200, pg_catalog.jsonb_build_object('job', NULL, 'situacao', 'poucos')); END IF;
-  INSERT INTO balcao.fb_vitrine (semana, itens, tentativas, reservado_ate, executor)
-  VALUES (v_semana, pg_catalog.jsonb_array_length(v_itens), 1, v_agora + interval '3 minutes', p_dados ->> 'executor')
-  ON CONFLICT (semana) DO UPDATE SET itens = EXCLUDED.itens, tentativas = balcao.fb_vitrine.tentativas + 1,
+  INSERT INTO balcao.fb_vitrine (semana, itens, anuncios, tentativas, reservado_ate, executor)
+  VALUES (v_semana, pg_catalog.jsonb_array_length(v_itens), ARRAY(SELECT (e ->> 'id')::uuid FROM pg_catalog.jsonb_array_elements(v_itens) e),
+          1, v_agora + interval '3 minutes', p_dados ->> 'executor')
+  ON CONFLICT (semana) DO UPDATE SET itens = EXCLUDED.itens, anuncios = EXCLUDED.anuncios, tentativas = balcao.fb_vitrine.tentativas + 1,
      reservado_ate = EXCLUDED.reservado_ate, executor = EXCLUDED.executor;
   SELECT COALESCE(pg_catalog.jsonb_agg(post_id ORDER BY semana), '[]'::jsonb) INTO v_ant
     FROM balcao.fb_vitrine WHERE estado = 'publicado' AND semana < v_semana;
@@ -252,11 +277,22 @@ BEGIN
     RETURN interno.erro(400, 'VALIDACAO');
   END IF;
   v_res := p_dados ->> 'resultado';
-  IF v_res = 'ok' AND NOT p_dados ? 'post_id' THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
   BEGIN
     SELECT * INTO v FROM balcao.fb_vitrine WHERE semana = (p_dados ->> 'semana')::date FOR UPDATE;
   EXCEPTION WHEN OTHERS THEN RETURN interno.erro(400, 'VALIDACAO'); END;
   IF NOT FOUND OR v.executor IS DISTINCT FROM p_dados ->> 'executor' THEN RETURN interno.erro(409, 'TRANSICAO_INVALIDA'); END IF;
+  -- publicar exige o id do post novo; a retirada (vitrine já publicada) não
+  IF v_res = 'ok' AND v.estado <> 'publicado' AND NOT p_dados ? 'post_id' THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
+  IF v.estado = 'publicado' THEN
+    -- fim de uma retirada: ok = saiu (ou já não existia); falha = tenta de novo no próximo minuto
+    IF v_res = 'ok' THEN
+      UPDATE balcao.fb_vitrine SET estado = 'retirado', retirado_em = v_agora, reservado_ate = NULL, executor = NULL WHERE semana = v.semana;
+    ELSE
+      UPDATE balcao.fb_vitrine SET reservado_ate = NULL, executor = NULL, erro_codigo = COALESCE(p_dados ->> 'codigo', 'FALHA') WHERE semana = v.semana;
+    END IF;
+    IF v_res <> 'incerto' THEN PERFORM interno.fb_canal_marcar(v_res = 'ok', p_dados ->> 'codigo', COALESCE((p_dados ->> 'degradar')::boolean, false)); END IF;
+    RETURN interno.resp(200, pg_catalog.jsonb_build_object('estado', (SELECT estado FROM balcao.fb_vitrine WHERE semana = v.semana)));
+  END IF;
   IF v_res = 'ok' THEN
     UPDATE balcao.fb_vitrine SET estado = 'publicado', post_id = p_dados ->> 'post_id', publicado_em = v_agora, reservado_ate = NULL, executor = NULL, erro_codigo = NULL
      WHERE semana = v.semana;
@@ -300,20 +336,22 @@ BEGIN
     UNION ALL
     SELECT v.post_id, 'vitrine' FROM balcao.fb_vitrine v WHERE v.estado = 'publicado' AND v.publicado_em > v_agora - interval '21 days') x;
   IF v_posts IS NULL THEN RETURN interno.resp(200, pg_catalog.jsonb_build_object('checar', false)); END IF;
-  SELECT 30 - pg_catalog.count(*) INTO v_cota FROM balcao.fb_comentario WHERE criado_em > v_agora - interval '1 hour';
+  SELECT 30 - pg_catalog.count(*) INTO v_cota FROM balcao.fb_comentario WHERE criado_em > v_agora - interval '1 hour' AND estado <> 'ignorado';
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('checar', v_cota > 0, 'posts', v_posts, 'cota', GREATEST(v_cota, 0)));
 END $f$;
 
--- Reserva a resposta de um comentário (uma vez só, teto de 30 por hora). novo = false: já tratado ou teto cheio.
+-- Reserva a resposta de um comentário (uma vez só, teto de 30 por hora, uma por pessoa e por post a cada 24 h).
+-- novo = false: já tratado, teto cheio ou a mesma pessoa já recebeu o link deste post (fica 'ignorado', não volta a perguntar).
 CREATE OR REPLACE FUNCTION api.fb_comentario_marcar(p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
 DECLARE v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_n integer; v_agora timestamptz := pg_catalog.clock_timestamp();
 BEGIN
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
-  IF NOT interno.chaves_ok(p_dados, ARRAY['comentario_id','post_id'])
+  IF NOT interno.chaves_ok(p_dados, ARRAY['comentario_id','post_id','autor_hash'])
      OR pg_catalog.jsonb_typeof(p_dados -> 'comentario_id') IS DISTINCT FROM 'string' OR (p_dados ->> 'comentario_id') !~ '^[0-9_]{1,80}$'
-     OR pg_catalog.jsonb_typeof(p_dados -> 'post_id') IS DISTINCT FROM 'string' OR (p_dados ->> 'post_id') !~ '^[0-9_]{1,80}$' THEN
+     OR pg_catalog.jsonb_typeof(p_dados -> 'post_id') IS DISTINCT FROM 'string' OR (p_dados ->> 'post_id') !~ '^[0-9_]{1,80}$'
+     OR pg_catalog.jsonb_typeof(p_dados -> 'autor_hash') IS DISTINCT FROM 'string' OR (p_dados ->> 'autor_hash') !~ '^[0-9a-f]{64}$' THEN
     RETURN interno.erro(400, 'VALIDACAO');
   END IF;
   -- só comentário de post nosso que está sendo olhado
@@ -322,9 +360,19 @@ BEGIN
     RETURN interno.resp(200, pg_catalog.jsonb_build_object('novo', false));
   END IF;
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('balcao.fb_comentario'));
-  SELECT pg_catalog.count(*) INTO v_n FROM balcao.fb_comentario WHERE criado_em > v_agora - interval '1 hour';
+  IF EXISTS (SELECT 1 FROM balcao.fb_comentario WHERE comentario_id = p_dados ->> 'comentario_id') THEN
+    RETURN interno.resp(200, pg_catalog.jsonb_build_object('novo', false));
+  END IF;
+  IF EXISTS (SELECT 1 FROM balcao.fb_comentario WHERE post_id = p_dados ->> 'post_id' AND autor_hash = p_dados ->> 'autor_hash'
+              AND estado <> 'ignorado' AND criado_em > v_agora - interval '24 hours') THEN
+    INSERT INTO balcao.fb_comentario (comentario_id, post_id, autor_hash, estado)
+    VALUES (p_dados ->> 'comentario_id', p_dados ->> 'post_id', p_dados ->> 'autor_hash', 'ignorado') ON CONFLICT (comentario_id) DO NOTHING;
+    RETURN interno.resp(200, pg_catalog.jsonb_build_object('novo', false));
+  END IF;
+  SELECT pg_catalog.count(*) INTO v_n FROM balcao.fb_comentario WHERE criado_em > v_agora - interval '1 hour' AND estado <> 'ignorado';
   IF v_n >= 30 THEN RETURN interno.resp(200, pg_catalog.jsonb_build_object('novo', false)); END IF;
-  INSERT INTO balcao.fb_comentario (comentario_id, post_id) VALUES (p_dados ->> 'comentario_id', p_dados ->> 'post_id') ON CONFLICT (comentario_id) DO NOTHING;
+  INSERT INTO balcao.fb_comentario (comentario_id, post_id, autor_hash)
+  VALUES (p_dados ->> 'comentario_id', p_dados ->> 'post_id', p_dados ->> 'autor_hash') ON CONFLICT (comentario_id) DO NOTHING;
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('novo', v_n = 1));
 END $f$;
@@ -444,20 +492,23 @@ END $f$;
 -- 6. Radar de Garimpo
 -- ---------------------------------------------------------------------------
 -- Indício de variante que a IA apontou numa foto do anúncio (sugestão guardada; some em 30 dias, com a foto ou com a conta).
-CREATE OR REPLACE FUNCTION interno.garimpo_indicio(p_anuncio uuid)
+-- p_publico: só quando o vendedor escolheu mostrar (a tela do dono pede com false, para ele decidir).
+CREATE OR REPLACE FUNCTION interno.garimpo_indicio(p_anuncio uuid, p_publico boolean DEFAULT true)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS
 $f$
   SELECT pg_catalog.jsonb_build_object('texto', s.sugestao #>> '{variante,texto}', 'foto_id', f.id, 'ordem', f.ordem,
            'caixa', CASE WHEN pg_catalog.jsonb_typeof(s.sugestao #> '{variante,caixa}') = 'array' THEN s.sugestao #> '{variante,caixa}' ELSE NULL END)
     FROM balcao.foto f JOIN balcao.sugestao_ia s ON s.foto_id = f.id AND s.conta_id = f.dono_id
    WHERE f.anuncio_id = p_anuncio AND f.estado = 'vinculada'
+     AND (NOT p_publico OR EXISTS (SELECT 1 FROM balcao.anuncio_indicio z WHERE z.anuncio_id = p_anuncio AND z.mostrar))
      AND pg_catalog.jsonb_typeof(s.sugestao #> '{variante,texto}') = 'string'
      AND pg_catalog.char_length(s.sugestao #>> '{variante,texto}') BETWEEN 3 AND 160
    ORDER BY f.ordem, s.criado_em DESC
    LIMIT 1
 $f$;
 
--- Preço 20% ou mais abaixo da média de mercado (peça única com tipo, denominação, ano e conservação; mínimo 5 vendas).
+-- Preço 20% ou mais abaixo da média das vendas confirmadas (peça avulsa, não réplica, uma peça com tipo, denominação, ano e
+-- conservação; mínimo 5 vendas). Réplica nunca entra: compará-la com peças verdadeiras enganaria o comprador.
 CREATE OR REPLACE FUNCTION interno.garimpo_abaixo(p_anuncio uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS
 $f$
@@ -465,7 +516,7 @@ DECLARE a record; r record;
 BEGIN
   SELECT an.tipo, an.preco_centavos, i.denominacao, i.ano, i.conservacao INTO a
     FROM balcao.anuncio an JOIN balcao.item i ON i.anuncio_id = an.id
-   WHERE an.id = p_anuncio AND an.quantidade = 1 AND an.preco_centavos IS NOT NULL
+   WHERE an.id = p_anuncio AND an.quantidade = 1 AND an.preco_centavos IS NOT NULL AND an.categoria = 'peca_avulsa' AND NOT an.replica
      AND i.denominacao IS NOT NULL AND i.ano IS NOT NULL AND i.conservacao <> 'NAO_INFORMADA'
      AND (SELECT pg_catalog.count(*) FROM balcao.item j WHERE j.anuncio_id = an.id) = 1;
   IF NOT FOUND THEN RETURN NULL; END IF;
@@ -476,10 +527,12 @@ BEGIN
 END $f$;
 
 -- Lista pública do Radar: os anúncios ativos mais novos com algum dos dois sinais (até `limite`, padrão 24, máximo 60).
+-- As médias saem de UMA leitura das negociações, agrupada por tipo, denominação, ano e conservação (o BFF ainda guarda a
+-- resposta por 5 min). Olha só os 500 anúncios ativos mais novos.
 CREATE OR REPLACE FUNCTION api.garimpo_publicos(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_lim integer := 24; a record; v_ind jsonb; v_ab jsonb; v_itens jsonb := '[]'::jsonb;
+DECLARE v_lim integer := 24; v_itens jsonb;
 BEGIN
   IF NOT interno.ctx_valido(p_ctx, false) OR NOT interno.dados_validos(p_dados) THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
   IF NOT interno.chaves_ok(p_dados, ARRAY['limite']) THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
@@ -487,20 +540,43 @@ BEGIN
     IF NOT interno.num_ok(p_dados -> 'limite', 1, 60, true) THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
     v_lim := (p_dados ->> 'limite')::integer;
   END IF;
-  FOR a IN SELECT x.* FROM balcao.anuncio x WHERE x.estado = 'ativo' ORDER BY x.aprovado_em DESC, x.id DESC LIMIT 500 LOOP
-    CONTINUE WHEN NOT interno.anuncio_publico(a.id);
-    v_ind := interno.garimpo_indicio(a.id);
-    v_ab := interno.garimpo_abaixo(a.id);
-    CONTINUE WHEN v_ind IS NULL AND v_ab IS NULL;
-    v_itens := v_itens || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-      'codigo', '#NUM-' || a.numero, 'titulo', a.titulo, 'tipo', a.tipo, 'categoria', a.categoria, 'preco_centavos', a.preco_centavos,
-      'preco_formatado', interno.preco_fmt(a.preco_centavos), 'replica', a.replica, 'estado', a.estado,
+  WITH cand AS (
+    SELECT x.id, x.numero, x.titulo, x.tipo, x.categoria, x.preco_centavos, x.replica, x.estado, x.dono_id, x.quantidade, x.aprovado_em
+      FROM balcao.anuncio x WHERE x.estado = 'ativo' ORDER BY x.aprovado_em DESC, x.id DESC LIMIT 500
+  ), ref AS (
+    SELECT n.dados_comparacao ->> 'tipo' AS tipo, interno.denominacao_norm(n.dados_comparacao #>> '{item,denominacao}') AS den,
+           n.dados_comparacao #>> '{item,ano}' AS ano, n.dados_comparacao #>> '{item,conservacao}' AS cons,
+           pg_catalog.count(*)::integer AS n, pg_catalog.round(pg_catalog.avg(n.valor_declarado))::bigint AS medio
+      FROM balcao.negociacao n
+     WHERE n.estado = 'confirmada' AND n.valor_declarado IS NOT NULL AND n.confirmada_em > pg_catalog.clock_timestamp() - interval '24 months'
+       AND (n.dados_comparacao ->> 'amostra_valida') = 'true'
+     GROUP BY 1, 2, 3, 4 HAVING pg_catalog.count(*) >= 5
+  ), ab AS (
+    SELECT c.id, (100 - pg_catalog.round(c.preco_centavos * 100.0 / r.medio))::integer AS pct
+      FROM cand c JOIN balcao.item i ON i.anuncio_id = c.id
+      JOIN ref r ON r.tipo = c.tipo AND r.den = interno.denominacao_norm(i.denominacao) AND r.ano = i.ano::text AND r.cons = i.conservacao
+     WHERE c.categoria = 'peca_avulsa' AND NOT c.replica AND c.quantidade = 1 AND c.preco_centavos IS NOT NULL
+       AND i.denominacao IS NOT NULL AND i.ano IS NOT NULL AND i.conservacao <> 'NAO_INFORMADA'
+       AND (SELECT pg_catalog.count(*) FROM balcao.item j WHERE j.anuncio_id = c.id) = 1
+       AND r.medio > 0 AND c.preco_centavos <= r.medio * 0.8
+  ), sinais AS (
+    SELECT c.*, ab.pct,
+           CASE WHEN EXISTS (SELECT 1 FROM balcao.anuncio_indicio z WHERE z.anuncio_id = c.id AND z.mostrar) THEN interno.garimpo_indicio(c.id) END AS ind
+      FROM cand c LEFT JOIN ab ON ab.id = c.id
+  ), lista AS (
+    SELECT s.* FROM sinais s
+     WHERE (s.ind IS NOT NULL OR s.pct IS NOT NULL) AND interno.anuncio_publico(s.id)
+     ORDER BY s.aprovado_em DESC, s.id DESC LIMIT v_lim
+  )
+  SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+      'codigo', '#NUM-' || l.numero, 'titulo', l.titulo, 'tipo', l.tipo, 'categoria', l.categoria, 'preco_centavos', l.preco_centavos,
+      'preco_formatado', interno.preco_fmt(l.preco_centavos), 'replica', l.replica, 'estado', l.estado,
       'foto', (SELECT pg_catalog.jsonb_build_object('id', f.id, 'alt', COALESCE(f.alt, ''), 'largura', f.largura, 'altura', f.altura)
-                 FROM balcao.foto f WHERE f.anuncio_id = a.id AND f.estado = 'vinculada' ORDER BY f.ordem LIMIT 1),
-      'vendedor', interno.conta_publica(a.dono_id),
-      'garimpo', pg_catalog.jsonb_build_object('variante', v_ind ->> 'texto', 'abaixo_percentual', (v_ab ->> 'percentual')::integer)));
-    EXIT WHEN pg_catalog.jsonb_array_length(v_itens) >= v_lim;
-  END LOOP;
+                 FROM balcao.foto f WHERE f.anuncio_id = l.id AND f.estado = 'vinculada' ORDER BY f.ordem LIMIT 1),
+      'vendedor', interno.conta_publica(l.dono_id),
+      'garimpo', pg_catalog.jsonb_build_object('variante', l.ind ->> 'texto', 'abaixo_percentual', l.pct))
+      ORDER BY l.aprovado_em DESC, l.id DESC), '[]'::jsonb) INTO v_itens
+    FROM lista l;
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('itens', v_itens));
 END $f$;
 
@@ -515,6 +591,38 @@ BEGIN
   SELECT a.id INTO v_id FROM balcao.anuncio a WHERE a.numero = (p_dados ->> 'numero')::bigint AND a.estado = 'ativo';
   IF v_id IS NULL OR NOT interno.anuncio_publico(v_id) THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
   RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', interno.garimpo_indicio(v_id), 'abaixo', interno.garimpo_abaixo(v_id)));
+END $f$;
+
+-- O dono vê o indício que a IA apontou no anúncio dele e decide se mostra aos compradores (F7).
+CREATE OR REPLACE FUNCTION api.anuncio_indicio_ler(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
+$f$
+DECLARE v_conta uuid; v_e jsonb; v_id uuid;
+BEGIN
+  SELECT * INTO v_conta, v_e FROM interno.porta_dono(p_sessao_hash, p_ctx, p_dados, 'ler');
+  IF v_e IS NOT NULL THEN RETURN v_e; END IF;
+  v_id := interno.uuid_ou_nulo(p_dados ->> 'anuncio_id');
+  IF NOT interno.chaves_ok(p_dados, ARRAY['anuncio_id']) OR v_id IS NULL THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM balcao.anuncio WHERE id = v_id AND dono_id = v_conta) THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
+  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', interno.garimpo_indicio(v_id, false),
+    'mostrar', COALESCE((SELECT z.mostrar FROM balcao.anuncio_indicio z WHERE z.anuncio_id = v_id), false)));
+END $f$;
+
+CREATE OR REPLACE FUNCTION api.anuncio_indicio_mostrar(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
+$f$
+DECLARE v_conta uuid; v_e jsonb; v_id uuid;
+BEGIN
+  SELECT * INTO v_conta, v_e FROM interno.porta_dono(p_sessao_hash, p_ctx, p_dados, 'ler');
+  IF v_e IS NOT NULL THEN RETURN v_e; END IF;
+  v_id := interno.uuid_ou_nulo(p_dados ->> 'anuncio_id');
+  IF NOT interno.chaves_ok(p_dados, ARRAY['anuncio_id','mostrar']) OR v_id IS NULL
+     OR pg_catalog.jsonb_typeof(p_dados -> 'mostrar') IS DISTINCT FROM 'boolean' THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM balcao.anuncio WHERE id = v_id AND dono_id = v_conta) THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
+  IF (p_dados ->> 'mostrar')::boolean AND interno.garimpo_indicio(v_id, false) IS NULL THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
+  INSERT INTO balcao.anuncio_indicio (anuncio_id, mostrar) VALUES (v_id, (p_dados ->> 'mostrar')::boolean)
+  ON CONFLICT (anuncio_id) DO UPDATE SET mostrar = EXCLUDED.mostrar, decidido_em = pg_catalog.clock_timestamp();
+  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', interno.garimpo_indicio(v_id, false), 'mostrar', (p_dados ->> 'mostrar')::boolean));
 END $f$;
 
 -- ---------------------------------------------------------------------------
@@ -630,6 +738,7 @@ $f$
 $f$;
 
 REVOKE REFERENCES ON TABLE balcao.conta FROM balcao_app;
+REVOKE REFERENCES ON TABLE balcao.anuncio FROM balcao_app;
 REVOKE TRIGGER ON balcao.conta FROM balcao_app;
 RESET ROLE;
 

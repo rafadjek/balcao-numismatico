@@ -82,10 +82,15 @@ export function textoVitrine(itens: Array<{ codigo: string; titulo: string; prec
   ].join('\n').slice(0, 5000);
 }
 
-/** Comentário que pede informação ("quero", "valor?", "tenho interesse", "ainda tem?"). */
+/**
+ * Comentário que pede a peça ou o preço ("quero", "tenho interesse", "qual o valor?", "quanto custa?", "ainda tem?").
+ * Só frases de quem quer comprar: elogio ("ótimo vendedor") ou conversa ("vi o link") não recebem resposta.
+ */
 export function comentarioGatilho(texto: string): boolean {
-  const t = texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  return /\b(quero|eu quero|tenho interesse|interess|valor|preco|quanto|disponivel|ainda tem|vende|vendido|informac|info|link|como compr|como faco|contato|whats|zap)/.test(t);
+  const t = ` ${texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9?]+/g, ' ')} `;
+  return / (eu )?quero[ ?]/.test(t) || / tenho interesse /.test(t) || / interessad[oa] /.test(t)
+    || / (qual|quais) (o |e o |seria o )?(valor|preco)/.test(t) || / (quanto|qto) (custa|e|esta|sai|fica)/.test(t) || / (valor|preco) ?\?/.test(t)
+    || / ainda (tem|esta disponivel|disponivel)/.test(t) || / (esta |ta )?disponivel ?\?/.test(t) || / como (compro|faco para comprar|faco pra comprar)/.test(t);
 }
 
 /** Resposta ao comentário: só o link (nada de contato de ninguém). */

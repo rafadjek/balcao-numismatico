@@ -21,7 +21,7 @@ export type FuncaoRpc =
   | 'ia_reservar' | 'ia_concluir' | 'ia_conferir'
   | 'alertas_listar' | 'alerta_criar' | 'alerta_excluir' | 'whatsapp_situacao' | 'whatsapp_codigo' | 'whatsapp_desvincular' | 'whatsapp_admin' | 'whatsapp_chip'
   | 'referencia_preco' | 'catalogo_hoje' | 'facebook_situacao' | 'facebook_consentir' | 'facebook_admin' | 'facebook_verificado'
-  | 'garimpo_publicos' | 'anuncio_garimpo' | 'album_listar' | 'album_adicionar' | 'album_remover'
+  | 'garimpo_publicos' | 'anuncio_garimpo' | 'anuncio_indicio_ler' | 'anuncio_indicio_mostrar' | 'album_listar' | 'album_adicionar' | 'album_remover'
   | FuncaoInterna;
 
 /**

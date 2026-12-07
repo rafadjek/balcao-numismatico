@@ -123,6 +123,20 @@ describe('Facebook: vitrine semanal', () => {
     expect((await res('2030-01-14', 'ok', { post_id: '777_2', retirados: ['777_1'] })).status).toBe(200);
     expect(await q(`SELECT semana::text, estado FROM balcao.fb_vitrine WHERE semana IN ('2030-01-07','2030-01-14') ORDER BY semana`))
       .toEqual([{ semana: '2030-01-07', estado: 'retirado' }, { semana: '2030-01-14', estado: 'publicado' }]);
+    expect((await q(`SELECT cardinality(anuncios) AS n FROM balcao.fb_vitrine WHERE semana = '2030-01-14'`))[0]!.n).toBe(3);
+    // A89: uma peça da vitrine foi vendida -> a vitrine sai a qualquer hora (sábado de manhã), sem esperar a próxima
+    await vender(a1.id);
+    const ret = (await em('2030-01-19 08:00')).corpo;
+    expect(ret).toMatchObject({ situacao: 'retirar', job: { semana: '2030-01-14', retirar: '777_2' } });
+    expect((await em('2030-01-19 08:01')).corpo).toMatchObject({ job: null });   // reservada
+    expect((await res('2030-01-14', 'falha', { codigo: 'REDE' })).corpo).toEqual({ estado: 'publicado' });   // tenta de novo
+    expect((await em('2030-01-19 08:02')).corpo.job).toMatchObject({ retirar: '777_2' });
+    expect((await res('2030-01-14', 'ok')).corpo).toEqual({ estado: 'retirado' });
+    // vitrine com mais de 7 dias também sai
+    await adm.query(`INSERT INTO balcao.fb_vitrine (semana, estado, post_id, itens, publicado_em) VALUES ('2029-12-31', 'publicado', '777_0', 3, now() - interval '8 days')`);
+    expect((await em('2030-01-19 09:00')).corpo.job).toMatchObject({ semana: '2029-12-31', retirar: '777_0' });
+    expect((await res('2029-12-31', 'ok')).corpo).toEqual({ estado: 'retirado' });
+    const a3 = await anuncio(sim); await ativar(a3.id);   // repõe a vendida para os próximos testes
   });
 
   it('falha tenta de novo depois (até 3); incerto ou reserva vencida não repete; outro executor é recusado; canal fora não publica', async () => {
@@ -161,21 +175,30 @@ describe('Facebook: comentário-gatilho', () => {
     const c = await mkConta();
     const a = await anuncio(c); await ativar(a.id);
     await adm.query(`INSERT INTO balcao.fb_post (anuncio_id, numero, estado, post_id, publicado_em) VALUES ($1, $2, 'publicado', '555_1', now())`, [a.id, a.numero]);
+    await adm.query(`INSERT INTO balcao.fb_vitrine (semana, estado, post_id, itens, publicado_em) VALUES ('2030-03-04', 'publicado', '777_9', 3, now())`);
     const r = await rpcI('fb_comentarios_reservar', { executor: EXEC });
     expect(r.corpo.checar).toBe(true);
     expect(r.corpo.posts['555_1']).toBe(`#NUM-${a.numero}`);
-    expect(r.corpo.posts['777_2']).toBe('vitrine');
+    expect(r.corpo.posts['777_9']).toBe('vitrine');
     expect(r.corpo.cota).toBe(30);
     expect((await rpcI('fb_comentarios_reservar', { executor: EXEC })).corpo).toEqual({ checar: false });   // 5 min
-    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1' })).corpo).toEqual({ novo: true });
-    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1' })).corpo).toEqual({ novo: false });
-    expect((await rpcI('fb_comentario_marcar', { comentario_id: '999_9', post_id: '999_1' })).corpo).toEqual({ novo: false });   // post que não é nosso
+    const A1 = 'a'.repeat(64); const A2 = 'b'.repeat(64);
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1' })).status).toBe(400);   // sem o código do autor
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1', autor_hash: 'Joao' })).status).toBe(400);
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1', autor_hash: A1 })).corpo).toEqual({ novo: true });
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_9', post_id: '555_1', autor_hash: A1 })).corpo).toEqual({ novo: false });
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '999_9', post_id: '999_1', autor_hash: A1 })).corpo).toEqual({ novo: false });   // post que não é nosso
+    // a mesma pessoa comentando de novo no mesmo post (24 h): não recebe outra resposta; outra pessoa recebe
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_11', post_id: '555_1', autor_hash: A1 })).corpo).toEqual({ novo: false });
+    expect((await q(`SELECT estado FROM balcao.fb_comentario WHERE comentario_id = '555_11'`))[0]!.estado).toBe('ignorado');
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_12', post_id: '555_1', autor_hash: A2 })).corpo).toEqual({ novo: true });
+    await adm.query(`DELETE FROM balcao.fb_comentario WHERE comentario_id = '555_12'`);
     expect((await rpcI('fb_comentario_resultado', { comentario_id: '555_9', resultado: 'comentario' })).status).toBe(200);
     expect((await rpcI('fb_comentario_resultado', { comentario_id: '555_9', resultado: 'privada' })).status).toBe(409);
     expect((await q(`SELECT estado FROM balcao.fb_comentario WHERE comentario_id = '555_9'`))[0]!.estado).toBe('comentario');
     // teto de 30 por hora
-    await adm.query(`INSERT INTO balcao.fb_comentario (comentario_id, post_id) SELECT '1_' || g, '555_1' FROM generate_series(1, 29) g`);
-    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_10', post_id: '555_1' })).corpo).toEqual({ novo: false });
+    await adm.query(`INSERT INTO balcao.fb_comentario (comentario_id, post_id, autor_hash) SELECT '1_' || g, '555_1', lpad(to_hex(g), 64, '0') FROM generate_series(1, 29) g`);
+    expect((await rpcI('fb_comentario_marcar', { comentario_id: '555_10', post_id: '555_1', autor_hash: 'c'.repeat(64) })).corpo).toEqual({ novo: false });
     // sem permissão: pausa a rotina, o canal segue ok
     expect((await rpcI('fb_rotina_fim', { nome: 'comentarios', ok: false, codigo: 'SEM_PERMISSAO', pausa_min: 360 })).status).toBe(200);
     expect((await q(`SELECT erro_codigo, proxima_em > now() + interval '5 hours' AS longe FROM balcao.fb_rotina`))[0]).toEqual({ erro_codigo: 'SEM_PERMISSAO', longe: true });
@@ -208,14 +231,30 @@ describe('termômetro e Radar de Garimpo', () => {
     const barato = await anuncio(c, { preco_centavos: 20000 }); await ativar(barato.id);   // 33% abaixo de 30000
     const normal = await anuncio(c, { preco_centavos: 29000 }); await ativar(normal.id);
     const variante = await anuncio(c, { titulo: 'Lote de moedas antigas', campos_dominio: { pais: 'Brasil' }, preco_centavos: 5000 }); await ativar(variante.id);
+    const replica = await anuncio(c, { preco_centavos: 9000, replica: true }); await ativar(replica.id);   // réplica barata: nunca entra
     await adm.query(`INSERT INTO balcao.sugestao_ia (conta_id, foto_id, sugestao) VALUES ($1, $2, $3::jsonb)`,
       [c.id, variante.fotos[1], JSON.stringify({ campos: {}, pecas: [], variante: { texto: 'Possível data repintada (5 sobre 4)', caixa: [100, 100, 300, 300] } })]);
+    // F7: o indício só vai a público depois que o vendedor escolhe mostrar
+    const antes = await rpcS('garimpo_publicos', null, {});
+    expect(antes.corpo.itens.map((i: { codigo: string }) => i.codigo)).not.toContain(`#NUM-${variante.numero}`);
+    expect((await rpcS('anuncio_garimpo', null, { numero: variante.numero })).corpo.indicio).toBeNull();
+    const ler = await rpcS('anuncio_indicio_ler', c.hash, { anuncio_id: variante.id });
+    expect(ler.corpo).toMatchObject({ mostrar: false, indicio: { texto: expect.stringContaining('repintada'), ordem: 1 } });
+    const intruso = await mkConta();
+    expect((await rpcS('anuncio_indicio_ler', intruso.hash, { anuncio_id: variante.id })).status).toBe(404);
+    expect((await rpcS('anuncio_indicio_mostrar', intruso.hash, { anuncio_id: variante.id, mostrar: true })).status).toBe(404);
+    expect((await rpcS('anuncio_indicio_mostrar', null, { anuncio_id: variante.id, mostrar: true })).status).toBe(401);
+    expect((await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: barato.id, mostrar: true })).status).toBe(404);   // sem indício
+    expect((await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: variante.id, mostrar: 'sim' })).status).toBe(400);
+    expect((await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: variante.id, mostrar: true })).corpo).toMatchObject({ mostrar: true });
     const lista = await rpcS('garimpo_publicos', null, {});
     expect(lista.status).toBe(200);
     const cods = lista.corpo.itens.map((i: { codigo: string }) => i.codigo);
     expect(cods).toContain(`#NUM-${barato.numero}`);
     expect(cods).toContain(`#NUM-${variante.numero}`);
     expect(cods).not.toContain(`#NUM-${normal.numero}`);
+    expect(cods).not.toContain(`#NUM-${replica.numero}`);
+    expect((await rpcS('anuncio_garimpo', null, { numero: replica.numero })).corpo.abaixo).toBeNull();
     const it1 = lista.corpo.itens.find((i: { codigo: string }) => i.codigo === `#NUM-${barato.numero}`);
     expect(it1.garimpo).toEqual({ variante: null, abaixo_percentual: 33 });
     const it2 = lista.corpo.itens.find((i: { codigo: string }) => i.codigo === `#NUM-${variante.numero}`);
@@ -230,6 +269,9 @@ describe('termômetro e Radar de Garimpo', () => {
     expect((await rpcS('garimpo_publicos', null, {})).corpo.itens.map((i: { codigo: string }) => i.codigo)).not.toContain(`#NUM-${barato.numero}`);
     expect((await rpcS('garimpo_publicos', null, { limite: 61 })).status).toBe(400);
     expect((await rpcS('garimpo_publicos', null, { outro: 1 })).status).toBe(400);
+    // o vendedor desiste de mostrar: some de novo
+    await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: variante.id, mostrar: false });
+    expect((await rpcS('anuncio_garimpo', null, { numero: variante.numero })).corpo.indicio).toBeNull();
   });
 });
 

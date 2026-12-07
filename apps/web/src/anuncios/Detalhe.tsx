@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
-import type { GarimpoAnuncio, TiposPeca } from '@balcao/shared/contratos';
+import type { GarimpoAnuncio, IndicioDono as IndicioDonoS, TiposPeca } from '@balcao/shared/contratos';
+import { carregarApi } from '../conta/comum';
 import { formatarReais } from '@balcao/shared/formatos';
 import { Aviso, FaixaEstado } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
@@ -77,6 +78,7 @@ interface Referencia {
   ate?: string;
 }
 type Garimpo = z.infer<typeof GarimpoAnuncio>;
+type IndicioDono = z.infer<typeof IndicioDonoS>;
 const CONSERVACOES = new Set(['FDC', 'SOB', 'MBC', 'BC', 'R']);
 const mesAno = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric', timeZone: 'America/Sao_Paulo' });
 
@@ -162,6 +164,57 @@ export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
           Sem amostras suficientes ({r.n} de {r.minimo}) de {peca}. O termômetro aparece quando houver {r.minimo} vendas confirmadas pelas duas partes.
         </p>
       )}
+    </section>
+  );
+}
+
+/**
+ * Só o vendedor vê: o indício que a IA apontou nas fotos dele. Ele confere e decide se mostra aos compradores (F7: a IA só
+ * sugere ao vendedor). Sem a escolha dele, o indício não aparece para ninguém.
+ */
+function IndicioDoVendedor({ anuncioId, aoMudar }: { anuncioId: string; aoMudar: () => void }) {
+  const [dados, setDados] = useState<IndicioDono | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => {
+    const ctl = new AbortController();
+    void carregarApi().then(async (api) => {
+      const r = await api.chamar<IndicioDono>('GET /meus-anuncios/:id/indicio', { params: { id: anuncioId }, sinal: ctl.signal });
+      if (r.ok) setDados(r.dados);
+    });
+    return () => ctl.abort();
+  }, [anuncioId]);
+  if (!dados?.indicio) return null;
+  async function decidir(mostrar: boolean) {
+    setEnviando(true);
+    setFalhou(false);
+    const api = await carregarApi();
+    const r = await api.chamar<IndicioDono>('PUT /meus-anuncios/:id/indicio', { params: { id: anuncioId }, corpo: { mostrar } });
+    setEnviando(false);
+    if (!r.ok) return setFalhou(true);
+    setDados(r.dados);
+    aoMudar();
+  }
+  return (
+    <section className="detalhe__secao garimpo-detalhe garimpo-dono" aria-labelledby="indicio-dono-titulo">
+      <h2 id="indicio-dono-titulo">
+        <Icone nome="garimpo" tamanho={20} />
+        Indício da IA nas suas fotos
+      </h2>
+      <p>
+        A IA viu um possível indício na foto {dados.indicio.ordem + 1}: <strong>{dados.indicio.texto}</strong>.
+      </p>
+      <p className="detalhe__nota">
+        {dados.mostrar
+          ? 'Os compradores veem este indício (ponto dourado na foto e no Garimpo), sempre como “indício, confira”.'
+          : 'Só você vê. Confira na peça: se fizer sentido, mostre aos compradores com um ponto dourado na foto e no Garimpo.'}
+      </p>
+      {falhou && <Aviso tom="erro">Não deu para salvar. Tente de novo.</Aviso>}
+      <div className="acoes-linha">
+        <button type="button" className={`botao ${dados.mostrar ? 'botao--secundario' : 'botao--primario'}`} disabled={enviando} onClick={() => void decidir(!dados.mostrar)}>
+          {dados.mostrar ? 'Não mostrar mais' : 'Mostrar no anúncio'}
+        </button>
+      </div>
     </section>
   );
 }
@@ -346,6 +399,7 @@ export default function Detalhe() {
             <span>O Balcão não recebe pagamento nem garante a negociação.</span>
           </p>
           <Medidas anuncio={a} tipos={tipos.estado.fase === 'ok' ? tipos.estado.dados : null} />
+          {visao.fase === 'conta' && visao.id === a.vendedor.id && <IndicioDoVendedor anuncioId={a.id} aoMudar={garimpo.recarregar} />}
           {garimpo.estado.fase === 'ok' && <SinaisGarimpo g={garimpo.estado.dados} />}
           <ReferenciaPreco anuncio={a} />
           {a.descricao && (
