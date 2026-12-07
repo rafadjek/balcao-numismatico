@@ -18,7 +18,7 @@ import { conferirLink, montarLink } from './midia.ts';
 import type { ArmazenamentoPort, Banco, FuncaoRpc, ProcessadorPort, RespostaRpc } from './portas.ts';
 import { COOKIE_SESSAO, lerCookie } from './rotas-contas.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
-import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
+import type { Contexto, CorpoFluxo, IpConfiavel, Variaveis } from './tipos.ts';
 import { corpoValidado } from './validar.ts';
 
 type App = Hono<{ Bindings: Env; Variables: Variaveis }>;
@@ -66,6 +66,75 @@ function canonico(v: unknown): string {
   return JSON.stringify(v);
 }
 
+/** Tipos de peça e campos (GET /api/tipos-peca). O robô do WhatsApp usa os mesmos campos obrigatórios. */
+export const TIPOS_PECA = TiposPeca.parse({
+  tipos: [
+    { tipo: 'moeda', rotulo: 'Moeda', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'periodo', rotulo: 'Período', tipo: 'lista', obrigatorio: false, opcoes: ['Brasil Colônia', 'Império', 'República', 'Plano Real', 'Mundial'] }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }, { chave: 'peso_g', rotulo: 'Peso', tipo: 'numero', obrigatorio: false, unidade: 'g' }, { chave: 'diametro_mm', rotulo: 'Diâmetro', tipo: 'numero', obrigatorio: false, unidade: 'mm' }] },
+    { tipo: 'cedula', rotulo: 'Cédula', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'serie', rotulo: 'Série', tipo: 'texto', obrigatorio: false }] },
+    { tipo: 'selo', rotulo: 'Selo', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Valor facial', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }] },
+    { tipo: 'medalha', rotulo: 'Medalha', fotos_minimas: 2, campos: [{ chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }] },
+    { tipo: 'outro', rotulo: 'Outros', fotos_minimas: 2, campos: [] }
+  ]
+});
+
+/** Resposta de erro do banco no envelope da API (mesmas mensagens em todas as rotas de anúncio e foto). */
+export const erroDe = (r: RespostaRpc): ErroApi => {
+  const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
+  const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
+  if (r.status === 429) return new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, espera);
+  if (cod === 'FOTO_REPETIDA') return erroFotoRepetida(r.corpo);
+  if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.', camposDoBanco(c, r.corpo.campos)); }
+  return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+};
+
+/** O que o caminho da foto precisa (rota do site e robô do WhatsApp). */
+export interface DepsFoto {
+  banco: Banco;
+  log: (e: Record<string, unknown>) => void;
+  processador?: ProcessadorPort | undefined;
+  armazenamento?: ArmazenamentoPort | undefined;
+}
+
+/**
+ * Caminho único de uma foto nova (POST /api/fotos e o robô do WhatsApp): reserva no banco (limites da conta), processador
+ * (assinatura, tamanho real e conteúdo; grava os dois WebP), conclusão. Falhas liberam a vaga como na rota do site e viram ErroApi.
+ * `hash` = sessão da conta (cookie no site; sessão curta do robô, 0430). `tipo` declarado é só informativo.
+ */
+export async function receberFoto(d: DepsFoto, hash: string, ctx: Record<string, unknown>, f: CorpoFluxo, tipo: string): Promise<{ id: string; largura: number; altura: number }> {
+  let res: RespostaRpc;
+  try { res = await d.banco.chamar('foto_reservar', hash, ctx, {}); } catch { d.log({ evento: 'banco_indisponivel', fn: 'foto_reservar' }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
+  if (res.status !== 201) throw erroDe(res);
+  const fotoId = String(res.corpo.foto_id);
+  const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
+  if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
+  // Erro lançado pelo processador (fluxo cortado etc.) vale como indisponível: libera a vaga na hora, sem esperar vencer.
+  const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId, tipo).catch(() => ({ tipo: 'indisponivel' as const }));
+  const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
+  // Indisponível pode ter deixado um dos arquivos (a função grava os dois): apaga e só então libera a vaga.
+  const apagarArquivos = async (): Promise<boolean> => (await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k)))).every(Boolean);
+  const errado = f.falha();
+  if (errado) {
+    if (p.tipo === 'invalida' || (await apagarArquivos())) await liberar();
+    if (errado === 'grande') throw new ErroApi('CORPO_GRANDE', 'Corpo acima do limite permitido.');
+    throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
+  }
+  if (p.tipo === 'invalida') {
+    // a vaga de processamento sai na hora; a linha fica e conta no limite diário (0200)
+    try { await d.banco.chamar('foto_recusar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ }
+    throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
+  }
+  if (p.tipo === 'indisponivel') {
+    if (await apagarArquivos()) await liberar();
+    throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string);
+  }
+  let fim: RespostaRpc;
+  try {
+    fim = await d.banco.chamar('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.bytes, largura: p.largura, altura: p.altura, sha256: p.shaPixels, assinatura: p.assinatura });
+  } catch { d.log({ evento: 'banco_indisponivel', fn: 'foto_concluir' }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
+  if (fim.status !== 201) { await apagarArquivos(); throw erroDe(fim); }
+  return { id: fotoId, largura: p.largura, altura: p.altura };
+}
+
 export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
   const cache = new Map<string, { bytes: Uint8Array<ArrayBuffer>; ate: number }>();
   const janelas = new Map<string, { inicio: number; n: number }>();
@@ -73,14 +142,6 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
 
   const rpc = async (fn: FuncaoRpc, hash: string | null, ctx: Record<string, unknown>, dados: Record<string, unknown> = {}): Promise<RespostaRpc> => {
     try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
-  };
-  const erroDe = (r: RespostaRpc): ErroApi => {
-    const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
-    const espera = { ...(typeof r.corpo.tentar_em === 'string' ? { tentarEm: r.corpo.tentar_em } : {}), ...(typeof r.corpo.retry_after === 'number' ? { retryAfter: r.corpo.retry_after } : {}) };
-    if (r.status === 429) return new ErroApi('LIMITE_ATINGIDO', MSG.LIMITE_ATINGIDO as string, undefined, espera);
-    if (cod === 'FOTO_REPETIDA') return erroFotoRepetida(r.corpo);
-    if (Object.prototype.hasOwnProperty.call(CODIGOS_ERRO, cod)) { const c = cod as CodigoErro; return new ErroApi(c, MSG[c] ?? 'Não foi possível concluir a ação.', camposDoBanco(c, r.corpo.campos)); }
-    return new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
   };
   const ok = (r: RespostaRpc, ...s: number[]): Obj => { if (!s.includes(r.status)) throw erroDe(r); return r.corpo; };
   const ctxDe = async (c: Contexto): Promise<Record<string, unknown>> => ({ req_id: c.get('reqId'), ip_hmac: await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave) });
@@ -109,16 +170,7 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
   }
 
   // ---------------------------------------------------------------- GET /api/tipos-peca
-  const TIPOS = TiposPeca.parse({
-    tipos: [
-      { tipo: 'moeda', rotulo: 'Moeda', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'periodo', rotulo: 'Período', tipo: 'lista', obrigatorio: false, opcoes: ['Brasil Colônia', 'Império', 'República', 'Plano Real', 'Mundial'] }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }, { chave: 'peso_g', rotulo: 'Peso', tipo: 'numero', obrigatorio: false, unidade: 'g' }, { chave: 'diametro_mm', rotulo: 'Diâmetro', tipo: 'numero', obrigatorio: false, unidade: 'mm' }] },
-      { tipo: 'cedula', rotulo: 'Cédula', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Denominação', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }, { chave: 'serie', rotulo: 'Série', tipo: 'texto', obrigatorio: false }] },
-      { tipo: 'selo', rotulo: 'Selo', fotos_minimas: 2, campos: [{ chave: 'pais', rotulo: 'País', tipo: 'texto', obrigatorio: true }, { chave: 'denominacao', rotulo: 'Valor facial', tipo: 'texto', obrigatorio: true }, { chave: 'ano', rotulo: 'Ano', tipo: 'numero', obrigatorio: false }] },
-      { tipo: 'medalha', rotulo: 'Medalha', fotos_minimas: 2, campos: [{ chave: 'material', rotulo: 'Material', tipo: 'texto', obrigatorio: false }] },
-      { tipo: 'outro', rotulo: 'Outros', fotos_minimas: 2, campos: [] }
-    ]
-  });
-  app.get('/api/tipos-peca', (c) => c.json(TIPOS));
+  app.get('/api/tipos-peca', (c) => c.json(TIPOS_PECA));
 
   // ---------------------------------------------------------------- busca e detalhe públicos
   app.get('/api/anuncios', async (c) => {
@@ -233,33 +285,9 @@ export function registrarRotasAnuncios(app: App, d: DepsAnuncios): void {
     // o corpo em fluxo, sem ler. A assinatura (magic bytes), o tamanho real e o conteúdo são conferidos pelo processador.
     const f = c.get('corpoFluxo');
     if (!f || f.tamanho === 0) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
-    const res = ok(await rpc('foto_reservar', hash, ctx), 201);
-    const fotoId = String(res.foto_id);
-    const liberar = async (): Promise<void> => { try { await d.banco.chamar('foto_apagar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ } };
-    if (!d.processador || !d.armazenamento) { await liberar(); throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string); }
-    // Erro lançado pelo processador (fluxo cortado etc.) vale como indisponível: libera a vaga na hora, sem esperar vencer.
-    const p = await d.processador.processar(f.fluxo, f.tamanho, fotoId, c.req.header('content-type') ?? '').catch(() => ({ tipo: 'indisponivel' as const }));
-    const chaves = [`${fotoId}/1600.webp`, `${fotoId}/480.webp`];
-    // Indisponível pode ter deixado um dos arquivos (a função grava os dois): apaga e só então libera a vaga.
-    const apagarArquivos = async (): Promise<boolean> => (await Promise.all(chaves.map((k) => d.armazenamento?.apagar(k)))).every(Boolean);
-    const errado = f.falha();
-    if (errado) {
-      if (p.tipo === 'invalida' || (await apagarArquivos())) await liberar();
-      if (errado === 'grande') throw new ErroApi('CORPO_GRANDE', 'Corpo acima do limite permitido.');
-      throw new ErroApi('VALIDACAO', 'O tamanho do corpo difere do Content-Length.');
-    }
-    if (p.tipo === 'invalida') {
-      // a vaga de processamento sai na hora; a linha fica e conta no limite diário (0200)
-      try { await d.banco.chamar('foto_recusar', hash, ctx, { id: fotoId }); } catch { /* a reserva vence sozinha */ }
-      throw new ErroApi('IMAGEM_INVALIDA', MSG.IMAGEM_INVALIDA as string);
-    }
-    if (p.tipo === 'indisponivel') {
-      if (await apagarArquivos()) await liberar();
-      throw new ErroApi('PROCESSADOR_INDISPONIVEL', MSG.PROCESSADOR_INDISPONIVEL as string);
-    }
-    const fim = await rpc('foto_concluir', hash, ctx, { foto_id: fotoId, bytes: p.bytes, largura: p.largura, altura: p.altura, sha256: p.shaPixels, assinatura: p.assinatura });
-    if (fim.status !== 201) { await apagarArquivos(); throw erroDe(fim); }
-    return c.json(FotoUpload.parse({ id: fotoId, largura: p.largura, altura: p.altura, url_privada: (await montarLink(chave(c), fotoId, '1600', 'd', d.agora(), hash)).url }), 201);
+    const r = await receberFoto(d, hash, ctx, f, c.req.header('content-type') ?? '');
+    const fotoId = r.id;
+    return c.json(FotoUpload.parse({ id: fotoId, largura: r.largura, altura: r.altura, url_privada: (await montarLink(chave(c), fotoId, '1600', 'd', d.agora(), hash)).url }), 201);
   });
 
   /** Apaga os arquivos e só então a linha (a linha só sai depois do Storage). Falha do Storage deixa a foto em 'apagar' para a limpeza. */

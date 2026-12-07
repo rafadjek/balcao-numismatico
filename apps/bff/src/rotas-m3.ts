@@ -6,18 +6,25 @@
  * Nunca vai para log, erro, sino ou tela.
  */
 import type { Hono } from 'hono';
-import { Aceito, CODIGOS_ERRO, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
+import { Aceito, CODIGOS_ERRO, ROTAS_M1, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
+import { IA_CONSENTIMENTO_VERSAO, type SugestaoIa } from '@balcao/shared/dominio';
 import type { z } from 'zod';
 import type { Config, Env } from './config.ts';
 import { bytes, cifrarAes, decifrarAes, hmacHex, sha256Hex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { verificarAssinatura } from './interno.ts';
 import { ipHmac } from './ip.ts';
-import type { Banco, FuncaoRpc, RespostaRpc } from './portas.ts';
+import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, ProcessadorPort, RespostaRpc } from './portas.ts';
+import {
+  FOTOS_MAX, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FALHOU, TEXTO_FOTO_FORA, TEXTO_FOTO_GRANDE, TEXTO_FOTO_RECEBIDA, TEXTO_FOTOS_MAXIMO,
+  TEXTO_MIDIA_FORA, TEXTO_SO_FOTO, aposIdentificar, corpoAnuncio, faltando, lerCtx, passoAnunciar, type CtxAnunciar, type Passo
+} from './robo-anunciar.ts';
+import { receberFoto } from './rotas-anuncios.ts';
+import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
 import {
   TEXTO_ALERTA_CRIADO, TEXTO_ALERTA_LIMITE, TEXTO_CATALOGO_DESLIGADO, TEXTO_CATALOGO_LIGADO, TEXTO_VERSAO_CATALOGO, TEXTO_BUSCAR, TEXTO_CODIGO_INVALIDO, TEXTO_CODIGO_LIMITE, TEXTO_MENU, TEXTO_NAO_ENTENDI, TEXTO_NAO_VINCULADO,
-  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehSair, interpretar, textoAlertas, textoBusca, textoMeus,
-  type Comando, type ItemBusca
+  TEXTO_VENDIDO, TEXTO_VENDIDO_NAO, TEXTO_VERSAO_ALERTAS, TEXTO_VINCULADO, TEXTO_VINCULAR, ehCancelar, ehSair, emAnuncio, interpretar, linkAnuncio, textoAlertas, textoBusca,
+  textoMeus, type Comando, type ItemBusca
 } from './robo-menu.ts';
 import { formatarPreco } from './rotas-negociacao.ts';
 import { lerCookie } from './rotas-contas.ts';
@@ -33,6 +40,10 @@ export interface DepsM3 {
   log: (e: Record<string, unknown>) => void;
   agora: () => number;
   nonces: ArmazemNonces | undefined;
+  /** Anunciar pelo WhatsApp (opção 6): o mesmo processador, Storage e IA das rotas do site. */
+  processador?: ProcessadorPort | undefined;
+  armazenamento?: ArmazenamentoPort | undefined;
+  ia?: IaPort | undefined;
 }
 
 const MSG: Partial<Record<CodigoErro, string>> = {
@@ -49,6 +60,33 @@ const rotaDe = (id: string) => {
   return r;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CorpoAnuncioSite = ROTAS_M1.find((x) => x.id === 'PUT /meus-anuncios/:id')?.entrada.corpo as z.ZodType;
+const FOTO_MAX_BYTES = 8 * 1024 * 1024;
+/** base64 → bytes (nativo quando o runtime tem Uint8Array.fromBase64; senão atob). null = inválido. */
+function deBase64(s: string): Uint8Array<ArrayBuffer> | null {
+  try {
+    const nativo = (Uint8Array as unknown as { fromBase64?: (x: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+    if (nativo) return nativo(s);
+    const bin = atob(s);
+    const o = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+    return o;
+  } catch {
+    return null;
+  }
+}
+/** Motivo curto (para a pessoa) de uma recusa do banco ao criar, editar ou enviar o anúncio. */
+function motivoAnuncio(r: RespostaRpc | null): string {
+  if (!r) return 'algum dado não passou na conferência do site';
+  if (r.status === 429) return 'houve muitas tentativas agora';
+  const cod = typeof r.corpo.codigo === 'string' ? r.corpo.codigo : '';
+  const m: Record<string, string> = {
+    FOTO_REPETIDA: 'uma das fotos já está em outro anúncio seu que continua aberto', LIMITE_ANUNCIOS: 'você chegou ao limite de anúncios ativos',
+    VALIDACAO_INCOMPLETA: 'faltam dados ou fotos', CONTA_SUSPENSA: 'a sua conta não pode publicar agora', CONTA_BANIDA: 'a sua conta não pode publicar',
+    CONTA_EM_EXCLUSAO: 'a sua conta está em exclusão', VALIDACAO: 'algum dado não passou na conferência do site'
+  };
+  return m[cod] ?? 'não consegui publicar agora';
+}
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 const int = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
 const iso = (v: unknown): string | null => (typeof v === 'string' && ISO.test(v) ? v : null);
@@ -176,10 +214,121 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
   const rpcI = (fn: FuncaoRpc, ctx: Record<string, unknown>, dados: Record<string, unknown>) => rpc(fn, null, ctx, dados);
   const aceito = (c: Contexto) => c.json(Aceito.parse({ aceito: true }));
 
+  // ------------------------------------------------------------------ anunciar pelo WhatsApp (opção 6)
+  const portaIa = criarPortaIa(d.ia);
+  type Resp = { textos: string[]; estado: string; contexto: Obj };
+  const menuCom = (pre?: string): Resp => ({ textos: [pre ? `${pre}\n\n${TEXTO_MENU}` : TEXTO_MENU], estado: 'menu', contexto: {} });
+  /**
+   * Sessão curta da conta vinculada ao número (0430): o token nasce aqui, só o hash vai ao banco, e ela é fechada no fim desta
+   * requisição (vence sozinha em 15 min). O banco só a aceita nas funções de foto, anúncio e IA do anúncio.
+   */
+  async function comSessao(num: string, ctx: Record<string, unknown>, fn: (hash: string, marcar: (id: string) => void) => Promise<Resp>, site: string): Promise<Resp> {
+    const token = new Uint8Array(32);
+    crypto.getRandomValues(token);
+    const hash = await sha256Hex(token);
+    const r = await rpcI('robo_sessao_abrir', ctx, { numero_hmac: num, token_hash: hash });
+    if (r.status === 403 && r.corpo.codigo === 'NAO_VINCULADO') return { textos: [TEXTO_NAO_VINCULADO(site)], estado: 'vincular', contexto: {} };
+    if (r.status === 403) return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
+    if (r.status !== 201) return menuCom('Não consegui falar com o site agora. Tente de novo em alguns minutos.');
+    let anuncio: string | undefined;
+    try {
+      return await fn(hash, (id) => { anuncio = id; });
+    } finally {
+      try { await d.banco.chamar('robo_sessao_fechar', null, ctx, { token_hash: hash, ...(anuncio ? { anuncio_id: anuncio } : {}) }); } catch { /* vence em 15 min */ }
+    }
+  }
+  const rpcS = (fn: FuncaoRpc, hash: string, ctx: Record<string, unknown>, dados: Record<string, unknown>) => rpc(fn, hash, ctx, dados);
+  const doPasso = (p: Extract<Passo, { acao: 'responder' }>): Resp => ({ textos: p.textos, estado: p.estado, contexto: p.contexto });
+
+  /** PRONTO: IA pela 1ª foto quando a conta aceitou o aviso e o canal está ligado; senão (ou se falhar) pergunta à mão. */
+  async function identificar(x: CtxAnunciar, num: string, cfg: Config, ctx: Record<string, unknown>): Promise<Resp> {
+    return comSessao(num, ctx, async (hash) => {
+      let s: SugestaoIa | null = null;
+      let rodou = false;
+      try {
+        const r = await identificarComIa({ banco: d.banco, log: d.log, armazenamento: d.armazenamento, portaIa }, cfg, hash, ctx, 'anuncio', x.f[0] as string, IA_CONSENTIMENTO_VERSAO);
+        if (r.tipo === 'ok') { s = r.valor as SugestaoIa; rodou = true; }
+      } catch { /* banco fora na IA: segue à mão */ }
+      return doPasso(aposIdentificar(x, s, rodou) as Extract<Passo, { acao: 'responder' }>);
+    }, cfg.siteOrigin);
+  }
+
+  /** CANCELAR: as fotos da conversa vão para a limpeza (o tick apaga os arquivos e as linhas). */
+  async function cancelar(x: CtxAnunciar, num: string, site: string, ctx: Record<string, unknown>): Promise<Resp> {
+    if (x.f.length === 0) return menuCom(TEXTO_ANUNCIAR_CANCELADO);
+    const r = await comSessao(num, ctx, async (hash) => {
+      for (const id of x.f) { try { await d.banco.chamar('foto_apagar', hash, ctx, { id }); } catch { /* fica órfã: a limpeza apaga em 24 h */ } }
+      return menuCom(TEXTO_ANUNCIAR_CANCELADO);
+    }, site);
+    return r.estado === 'vincular' ? r : menuCom(TEXTO_ANUNCIAR_CANCELADO);
+  }
+
+  /**
+   * PUBLICAR: cria o rascunho, grava fotos, campos e a declaração (corpo conferido pelo mesmo contrato do site), registra a conferência
+   * da IA quando ela sugeriu (A55) e envia (0420: vai direto para 'ativo'). Faltou algo ou o envio foi recusado: fica como rascunho, com o link.
+   */
+  async function publicar(x: CtxAnunciar, num: string, site: string, ctx: Record<string, unknown>): Promise<Resp> {
+    return comSessao(num, ctx, async (hash, marcar) => {
+      const cr = await rpcS('anuncio_criar', hash, ctx, { tipo: x.t ?? 'outro', categoria: 'peca_avulsa' });
+      if (cr.status === 429) return { textos: ['Você chegou ao limite de anúncios novos por agora. Tente de novo mais tarde respondendo *PUBLICAR*.'], estado: 'anunciar_confirmar', contexto: x as unknown as Obj };
+      if (cr.status !== 201) return menuCom(`Não consegui criar o anúncio: ${motivoAnuncio(cr)}.`);
+      const id = String(cr.corpo.id);
+      marcar(id);
+      let versao = int(cr.corpo.versao);
+      const rascunho = (motivo: string): Resp => ({
+        textos: [`Guardei o anúncio como *rascunho* porque ${motivo}.\n\nPara completar e publicar, entre no site:\n${site}/anunciar/${id}`], estado: 'menu', contexto: {}
+      });
+      const editar = async (comFotos: boolean): Promise<RespostaRpc | null> => {
+        const corpo = corpoAnuncio(x, versao, comFotos);
+        if (!CorpoAnuncioSite.safeParse(corpo).success) return null;
+        return rpcS('anuncio_editar', hash, ctx, { ...corpo, id });
+      };
+      const ed = await editar(true);
+      if (!ed || ed.status !== 200) {
+        const motivo = motivoAnuncio(ed);
+        await editar(false).catch(() => null);   // guarda pelo menos os textos; as fotos a pessoa põe no site
+        return rascunho(motivo);
+      }
+      versao = int(ed.corpo.versao);
+      const falta = faltando(x);
+      if (falta.length) return rascunho('faltam dados obrigatórios da peça');
+      if (x.g) {
+        const cf = await rpcS('ia_conferir', hash, ctx, { id, campos: x.ia ?? [], conferido: true, versao });
+        if (cf.status !== 200) return rascunho('não consegui registrar a conferência dos dados sugeridos pela IA');
+        const at = await rpcS('anuncio_dono', hash, ctx, { id });
+        if (at.status === 200) versao = int(at.corpo.versao);
+      }
+      const en = await rpcS('anuncio_acao', hash, ctx, { id, acao: 'enviar', versao });
+      if (en.status !== 200) return rascunho(motivoAnuncio(en));
+      if (en.corpo.estado === 'ativo') {
+        return { textos: [`Pronto! O seu anúncio está no ar:\n${linkAnuncio(site, String(cr.corpo.codigo))}\n\nPara mudar ou marcar como vendido, entre em ${site}/meus-anuncios`], estado: 'menu', contexto: {} };
+      }
+      return { textos: [`Recebi o seu anúncio. Ele aparece no site depois da conferência da moderação. Acompanhe em ${site}/meus-anuncios`], estado: 'menu', contexto: {} };
+    }, site);
+  }
+
   /** Executa o pedido da pessoa e devolve as respostas (até 3) e o novo ponto da conversa. */
-  async function executar(cmd: Comando, num: string, site: string, ctx: Record<string, unknown>): Promise<{ textos: string[]; estado: string; contexto: Obj }> {
-    const menu = (pre?: string) => ({ textos: [pre ? `${pre}\n\n${TEXTO_MENU}` : TEXTO_MENU], estado: 'menu', contexto: {} });
+  async function executar(cmd: Comando, num: string, cfg: Config, ctx: Record<string, unknown>, conv: { estado: string; contexto: Obj; vinculado: boolean }): Promise<Resp> {
+    const site = cfg.siteOrigin;
+    const menu = menuCom;
     switch (cmd.tipo) {
+      case 'anunciar':
+        if (!conv.vinculado) return { textos: [TEXTO_NAO_VINCULADO(site)], estado: 'vincular', contexto: {} };
+        return { textos: [TEXTO_ANUNCIAR_INICIO], estado: 'anunciar_fotos', contexto: { f: [] } };
+      case 'anunciar_cancelar': return cancelar(lerCtx(conv.contexto), num, site, ctx);
+      case 'anunciar_passo': {
+        const p = passoAnunciar(conv.estado, lerCtx(conv.contexto), cmd.texto);
+        if (p.acao === 'responder') return doPasso(p);
+        if (p.acao === 'identificar') return identificar(p.contexto, num, cfg, ctx);
+        if (p.acao === 'publicar') return publicar(p.contexto, num, site, ctx);
+        return cancelar(p.contexto, num, site, ctx);
+      }
+      case 'midia': {
+        if (!emAnuncio(conv.estado)) return menu(cmd.midia.startsWith('imagem') ? TEXTO_FOTO_FORA : TEXTO_MIDIA_FORA);
+        const t = conv.estado !== 'anunciar_fotos' ? 'Já recebi as fotos. Responda a pergunta anterior ou escreva *CANCELAR* para desistir.'
+          : cmd.midia === 'imagem_grande' ? TEXTO_FOTO_GRANDE : cmd.midia === 'imagem_falhou' ? TEXTO_FOTO_FALHOU : TEXTO_SO_FOTO;
+        return { textos: [t], estado: conv.estado, contexto: conv.contexto };
+      }
       case 'menu': return menu(cmd.naoEntendi ? TEXTO_NAO_ENTENDI : undefined);
       case 'nao': return menu('Tudo bem.');
       case 'buscar_pedir': return { textos: [TEXTO_BUSCAR], estado: 'buscar', contexto: {} };
@@ -228,18 +377,72 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     }
   }
 
+  const responder = async (ctx: Record<string, unknown>, num: string, resp: Resp): Promise<void> => {
+    const textos = resp.textos.map((t) => t.slice(0, 2000));
+    const f = await rpcI('robo_responder', ctx, { numero_hmac: num, estado: resp.estado, contexto: resp.contexto, textos });
+    if (f.status !== 200) d.log({ evento: 'robo_responder_falhou', status: f.status });
+  };
+
   app.post('/api/interno/robo/mensagem', async (c) => {
     const { cfg, k, corpo, ctx } = await robo(c, 'POST /interno/robo/mensagem');
     const prot = await protegerNumero(k, corpo.de);
-    const sair = ehSair(corpo.texto);
+    // CANCELAR é palavra de SAIR (A70); dentro do anúncio (opção 6) só desiste do anúncio.
+    let sair = ehSair(corpo.texto);
+    if (sair && ehCancelar(corpo.texto)) {
+      const e = await rpcI('robo_conversa', ctx, { numero_hmac: prot.numero_hmac });
+      if (e.status === 200 && emAnuncio(String(e.corpo.estado ?? ''))) sair = false;
+    }
     const r = await rpcI('robo_receber', ctx, { mensagem_id: corpo.mensagem_id, ...prot, sair });
     if (r.status >= 400) throw erroDe(r);
     if (r.corpo.situacao !== 'nova') return aceito(c);   // repetida, descartada pelo ritmo ou SAIR (a confirmação já está na fila)
-    const cmd = interpretar(corpo.texto, String(r.corpo.estado ?? 'inicio'), (r.corpo.contexto ?? {}) as Obj, r.corpo.primeira === true);
-    const resp = await executar(cmd, prot.numero_hmac, cfg.siteOrigin, ctx);
-    const textos = resp.textos.map((t) => t.slice(0, 2000));
-    const f = await rpcI('robo_responder', ctx, { numero_hmac: prot.numero_hmac, estado: resp.estado, contexto: resp.contexto, textos });
-    if (f.status !== 200) d.log({ evento: 'robo_responder_falhou', status: f.status });
+    const conv = { estado: String(r.corpo.estado ?? 'inicio'), contexto: (r.corpo.contexto ?? {}) as Obj, vinculado: r.corpo.conta !== null && r.corpo.conta !== undefined };
+    const cmd = interpretar(corpo.texto, conv.estado, conv.contexto, r.corpo.primeira === true, corpo.midia);
+    await responder(ctx, prot.numero_hmac, await executar(cmd, prot.numero_hmac, cfg, ctx, conv));
+    return aceito(c);
+  });
+
+  /**
+   * Foto do anúncio (opção 6). Mesmo filtro de entrada da mensagem (repetida, ritmo, SAIR); fora da etapa das fotos, só responde.
+   * A foto segue o caminho do POST /api/fotos (reserva, processador, conclusão; limites da conta) com a sessão curta do robô.
+   * Nada da imagem vai para o log.
+   */
+  app.post('/api/interno/robo/foto', async (c) => {
+    const { cfg, k, corpo, ctx } = await robo(c, 'POST /interno/robo/foto');
+    const prot = await protegerNumero(k, corpo.de);
+    const r = await rpcI('robo_receber', ctx, { mensagem_id: corpo.mensagem_id, ...prot, sair: false });
+    if (r.status >= 400) throw erroDe(r);
+    if (r.corpo.situacao !== 'nova') return aceito(c);
+    const estado = String(r.corpo.estado ?? 'inicio');
+    const contexto = (r.corpo.contexto ?? {}) as Obj;
+    let resp: Resp;
+    if (estado !== 'anunciar_fotos') {
+      resp = emAnuncio(estado) ? { textos: ['Já recebi as fotos. Responda a pergunta anterior ou escreva *CANCELAR* para desistir.'], estado, contexto } : menuCom(TEXTO_FOTO_FORA);
+    } else {
+      const x = lerCtx(contexto);
+      const img = x.f.length >= FOTOS_MAX ? null : deBase64(corpo.imagem_b64);
+      if (x.f.length >= FOTOS_MAX) resp = { textos: [TEXTO_FOTOS_MAXIMO], estado, contexto: x as unknown as Obj };
+      else if (!img || img.length === 0) resp = { textos: [TEXTO_FOTO_FALHOU], estado, contexto: x as unknown as Obj };
+      else if (img.length > FOTO_MAX_BYTES) resp = { textos: [TEXTO_FOTO_GRANDE], estado, contexto: x as unknown as Obj };
+      else {
+        resp = await comSessao(prot.numero_hmac, ctx, async (hash) => {
+          const fluxo = new Response(img).body as ReadableStream<Uint8Array<ArrayBuffer>>;
+          try {
+            const f = await receberFoto({ banco: d.banco, log: d.log, processador: d.processador, armazenamento: d.armazenamento }, hash, ctx, { fluxo, tamanho: img.length, falha: () => null }, corpo.tipo);
+            const y: CtxAnunciar = { ...x, f: [...x.f, f.id] };
+            return { textos: [TEXTO_FOTO_RECEBIDA(y.f.length)], estado, contexto: y as unknown as Obj };
+          } catch (e) {
+            if (!(e instanceof ErroApi)) throw e;
+            const t = e.codigo === 'IMAGEM_INVALIDA' ? 'Não consegui usar essa imagem. Mande uma foto da peça (JPEG ou PNG).'
+              : e.codigo === 'LIMITE_ATINGIDO' ? 'Você chegou ao limite de fotos por agora. Tente mais tarde (ou escreva *PRONTO* se já mandou 2 fotos).'
+                : e.codigo === 'CONTA_SUSPENSA' || e.codigo === 'CONTA_BANIDA' ? null
+                  : 'Não consegui processar a foto agora. Mande de novo em alguns minutos.';
+            if (!t) return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
+            return { textos: [t], estado, contexto: x as unknown as Obj };
+          }
+        }, cfg.siteOrigin);
+      }
+    }
+    await responder(ctx, prot.numero_hmac, resp);
     return aceito(c);
   });
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assinar, digitosDoJid, esperaS, numeroDe, textoDe } from './lib.mjs';
+import { FOTO_MAX_BYTES, assinar, digitosDoJid, esperaS, filaUnica, midiaDe, numeroDe, textoDe } from './lib.mjs';
 
 test('assinatura no formato do site (versão 1, base64url, valor único)', () => {
   const c = assinar({ chave: 'k'.repeat(40), caminho: '/api/interno/robo/estado', corpo: '{}', agora: 0, nonce: 'n'.repeat(22) });
@@ -32,4 +32,31 @@ test('espera fica entre 1 s e 5 min', () => {
   assert.equal(esperaS(0), 1);
   assert.equal(esperaS(9999), 300);
   assert.equal(esperaS(undefined, 7), 7);
+});
+
+test('mídia: foto aceita (temporária e visualização única também); grande, figurinha, vídeo, áudio e documento viram categoria', () => {
+  const img = (mimetype, fileLength) => ({ imageMessage: { mimetype, fileLength } });
+  assert.deepEqual(midiaDe({ message: img('image/jpeg', 120000) }), { tipo: 'imagem', mime: 'image/jpeg', bytes: 120000 });
+  assert.deepEqual(midiaDe({ message: { ephemeralMessage: { message: img('image/png; x=1', 10) } } }), { tipo: 'imagem', mime: 'image/png', bytes: 10 });
+  assert.deepEqual(midiaDe({ message: { viewOnceMessageV2: { message: img('image/webp', 10) } } }), { tipo: 'imagem', mime: 'image/webp', bytes: 10 });
+  assert.deepEqual(midiaDe({ message: img('image/jpeg', FOTO_MAX_BYTES + 1) }), { tipo: 'imagem_grande' });
+  assert.deepEqual(midiaDe({ message: img('image/gif', 10) }), { tipo: 'outro' });
+  assert.deepEqual(midiaDe({ message: { stickerMessage: {} } }), { tipo: 'outro' });
+  assert.deepEqual(midiaDe({ message: { videoMessage: {} } }), { tipo: 'video' });
+  assert.deepEqual(midiaDe({ message: { audioMessage: {} } }), { tipo: 'audio' });
+  assert.deepEqual(midiaDe({ message: { documentMessage: {} } }), { tipo: 'documento' });
+  assert.equal(midiaDe({ message: { conversation: 'oi' } }), null);
+  assert.equal(midiaDe({ message: { extendedTextMessage: { text: 'PRONTO' } } }), null);
+});
+
+test('fila de uma pista: tarefas em ordem, uma falha não trava as próximas', async () => {
+  const ordem = [];
+  const falhas = [];
+  const fila = filaUnica((e) => falhas.push(e.message));
+  const a = fila(async () => { await new Promise((r) => setTimeout(r, 20)); ordem.push(1); });
+  const b = fila(async () => { ordem.push(2); throw new Error('x'); });
+  const c = fila(async () => { ordem.push(3); });
+  await a; await assert.rejects(b); await c;
+  assert.deepEqual(ordem, [1, 2, 3]);
+  assert.deepEqual(falhas, ['x']);
 });

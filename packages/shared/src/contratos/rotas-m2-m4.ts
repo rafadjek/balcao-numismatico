@@ -6,6 +6,12 @@ import { z } from 'zod';
 import { Id, Instante, VersaoTexto } from './base';
 import { Aceito, CampoIa, FiltrosAlertaBase, SugestaoIaS, TipoPeca } from './esquemas';
 import { rota, type Rota } from './rota';
+import { FOTO_MAX_BYTES, TIPOS_FOTO } from './rotas-m1';
+
+/** O que a VM manda no lugar de texto (o BFF responde com educação; nada disso é guardado). */
+export const MIDIAS_ROBO = ['video', 'audio', 'documento', 'outro', 'imagem_grande', 'imagem_falhou'] as const;
+/** Foto do robô em base64: 8 MiB decodificados (o mesmo teto do POST /fotos) = 4 * ceil(8 MiB / 3) caracteres. */
+export const FOTO_ROBO_B64_MAX = 4 * Math.ceil(FOTO_MAX_BYTES / 3);
 
 const IdParam = z.strictObject({ id: Id });
 const Indisponivel = z.strictObject({ disponivel: z.literal(false), motivo: z.string().max(200) });
@@ -75,8 +81,19 @@ export const ROTAS_M2_M4: Rota[] = [
   rota({ marco: 'M3', m: 'POST', p: '/admin/whatsapp/chip', papel: 'A', reauth: true, corpo: z.strictObject({ confirmacao: z.literal(true) }), saidas: { 200: AdminWhatsapp } }),
   rota({
     marco: 'M3', m: 'POST', p: '/interno/robo/mensagem', papel: 'I', cab: Assinado,
-    corpo: z.strictObject({ mensagem_id: z.string().min(1).max(128), de: z.string().regex(/^\d{10,15}$/), texto: z.string().max(2000) }),
-    saidas: { 200: Aceito }, nota: 'A VM manda cada mensagem recebida; o BFF cifra o número, decide a resposta (menu) e põe na fila.'
+    corpo: z.strictObject({
+      mensagem_id: z.string().min(1).max(128), de: z.string().regex(/^\d{10,15}$/), texto: z.string().max(2000),
+      midia: z.enum(MIDIAS_ROBO).optional()
+    }),
+    saidas: { 200: Aceito }, nota: 'A VM manda cada mensagem recebida; o BFF cifra o número, decide a resposta (menu) e põe na fila. `midia`: o que veio no lugar de texto (vídeo, áudio, documento, imagem grande demais ou que não baixou).'
+  }),
+  rota({
+    marco: 'M3', m: 'POST', p: '/interno/robo/foto', papel: 'I', cab: Assinado,
+    corpo: z.strictObject({
+      mensagem_id: z.string().min(1).max(128), de: z.string().regex(/^\d{10,15}$/), tipo: z.enum(TIPOS_FOTO),
+      imagem_b64: z.string().min(4).max(FOTO_ROBO_B64_MAX).regex(/^[A-Za-z0-9+/]+={0,2}$/)
+    }),
+    saidas: { 200: Aceito }, nota: 'Foto do "anunciar pelo WhatsApp" (opção 6). Até 8 MiB depois de decodificada; segue o mesmo caminho do POST /fotos com uma sessão curta da conta vinculada (0430).'
   }),
   rota({
     marco: 'M3', m: 'POST', p: '/interno/robo/reservar', papel: 'I', cab: Assinado, corpo: z.strictObject({ executor: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/) }),

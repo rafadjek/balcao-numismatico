@@ -48,15 +48,85 @@ const rotaDe = (id: string) => {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function registrarRotasIa(app: App, d: DepsIa): void {
+/**
+ * Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS.
+ * `enviado` = alguma tentativa chegou a sair para a IA (0241: só isso conta no teto global e no limite de falhas da conta).
+ */
+async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
+  const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
+  let enviado = false;
+  for (let i = 0; i < IA_TENTATIVAS; i++) {
+    if (sinal.aborted) return { tecnica: true, enviado };
+    const x = await ia.identificar(imagem, tipo, sinal).catch((): { tipo: 'indisponivel'; tecnica: boolean } => ({ tipo: 'indisponivel', tecnica: true }));
+    if (x.tipo === 'nao_enviado') return { tecnica: false, enviado };
+    enviado = true;
+    if (x.tipo === 'indisponivel') return { tecnica: x.tecnica, enviado };
+    if (x.tipo === 'ok') {
+      const v = tipo === 'anuncio' ? filtrarSugestaoIa(x.dados) : filtrarTermosIa(x.dados);
+      if (v) return { valor: v };
+    }
+  }
+  return { tecnica: false, enviado };
+}
+
+/** Porta da IA: a dos testes, ou a do Gemini montada uma vez por chave. null = sem chave (indisponível). */
+export function criarPortaIa(fixa?: IaPort): (cfg: Config) => IaPort | null {
   let real: { chave: string; porta: IaPort } | null = null;
-  /** Porta da IA: a dos testes, ou a do Gemini montada uma vez por chave. null = sem chave (indisponível). */
-  const portaIa = (cfg: Config): IaPort | null => {
-    if (d.ia) return d.ia;
+  return (cfg) => {
+    if (fixa) return fixa;
     if (!cfg.ia) return null;
     if (real?.chave !== cfg.ia.chave) real = { chave: cfg.ia.chave, porta: criarIaGemini(cfg.ia) };
     return real.porta;
   };
+}
+
+export type ResultadoIdentificar =
+  | { tipo: 'erro'; resposta: RespostaRpc }
+  | { tipo: 'indisponivel' }
+  | { tipo: 'ok'; valor: unknown; restantes: number };
+
+/**
+ * Identificação por foto (rota do site e robô do WhatsApp): reserva no banco (consentimento, foto própria, canal, limites) → foto 480
+ * do bucket (sem metadados, A53) → IA (10 s no total) → lista branca → conclusão. 'erro' = o banco recusou a reserva (consentimento,
+ * limite, foto alheia): quem chama decide. Qualquer falha da IA = 'indisponivel' (A51), nunca exceção.
+ */
+export async function identificarComIa(
+  d: { banco: Banco; log: (e: Record<string, unknown>) => void; armazenamento?: ArmazenamentoPort | undefined; portaIa: (cfg: Config) => IaPort | null },
+  cfg: Config, hash: string, ctx: Record<string, unknown>, tipo: 'anuncio' | 'busca', fotoId: string, consentimentoVersao: string
+): Promise<ResultadoIdentificar> {
+  let r: RespostaRpc;
+  try { r = await d.banco.chamar('ia_reservar', hash, ctx, { tipo, foto_id: fotoId, consentimento_versao: consentimentoVersao }); } catch {
+    d.log({ evento: 'banco_indisponivel', fn: 'ia_reservar' });
+    throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string);
+  }
+  if (r.status !== 200) return { tipo: 'erro', resposta: r };
+  if (r.corpo.disponivel !== true || typeof r.corpo.reserva_id !== 'string') return { tipo: 'indisponivel' };
+  const reserva = r.corpo.reserva_id;
+  // 0241: 'nao_enviado' (nada saiu para a IA) não conta em limite nenhum; 'falhou' (chegou à IA) conta no teto global e nas falhas da conta.
+  const falhou = async (tecnica: boolean, motivo: string, enviado = true): Promise<ResultadoIdentificar> => {
+    d.log({ evento: 'ia_indisponivel', tipo, motivo });
+    const fim = enviado ? { resultado: 'falhou', falha_tecnica: tecnica } : { resultado: 'nao_enviado' };
+    try { await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, ...fim }); } catch { /* a reserva aberta segue contando no teto global */ }
+    return { tipo: 'indisponivel' };
+  };
+  try {
+    const ia = d.portaIa(cfg);
+    if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave', false);
+    const img = await d.armazenamento.ler(`${fotoId}/480.webp`);
+    // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia.
+    if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem', false);
+    const p = await perguntar(ia, img, tipo);
+    if (!('valor' in p)) return await falhou(p.tecnica, !p.enviado ? 'imagem' : p.tecnica ? 'tecnica' : 'resposta_invalida', p.enviado);
+    const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });
+    if (fim.status !== 200) return { tipo: 'indisponivel' };
+    return { tipo: 'ok', valor: p.valor, restantes: typeof fim.corpo.usos_restantes === 'number' ? fim.corpo.usos_restantes : 0 };
+  } catch {
+    return await falhou(true, 'erro');   // A51: qualquer falha da IA vira "indisponível", nunca 500
+  }
+}
+
+export function registrarRotasIa(app: App, d: DepsIa): void {
+  const portaIa = criarPortaIa(d.ia);
   const rpc = async (fn: FuncaoRpc, hash: string, ctx: Record<string, unknown>, dados: Record<string, unknown>): Promise<RespostaRpc> => {
     try { return await d.banco.chamar(fn, hash, ctx, dados); } catch { d.log({ evento: 'banco_indisponivel', fn }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
   };
@@ -76,27 +146,6 @@ export function registrarRotasIa(app: App, d: DepsIa): void {
     return { hash: await sha256Hex(bytes(token)), ctx: { req_id: c.get('reqId'), ip_hmac: await ipHmac(d.ipConfiavel(c) ?? 'desconhecido', c.get('config').limiteHmacChave) } };
   }
 
-  /**
-   * Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS.
-   * `enviado` = alguma tentativa chegou a sair para a IA (0241: só isso conta no teto global e no limite de falhas da conta).
-   */
-  async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
-    const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
-    let enviado = false;
-    for (let i = 0; i < IA_TENTATIVAS; i++) {
-      if (sinal.aborted) return { tecnica: true, enviado };
-      const x = await ia.identificar(imagem, tipo, sinal).catch((): { tipo: 'indisponivel'; tecnica: boolean } => ({ tipo: 'indisponivel', tecnica: true }));
-      if (x.tipo === 'nao_enviado') return { tecnica: false, enviado };
-      enviado = true;
-      if (x.tipo === 'indisponivel') return { tecnica: x.tecnica, enviado };
-      if (x.tipo === 'ok') {
-        const v = tipo === 'anuncio' ? filtrarSugestaoIa(x.dados) : filtrarTermosIa(x.dados);
-        if (v) return { valor: v };
-      }
-    }
-    return { tecnica: false, enviado };
-  }
-
   for (const tipo of ['anuncio', 'busca'] as const) {
     const rota = rotaDe(`POST /ia/${tipo}`);
     const Saida = rota.saidas[200] as z.ZodType;
@@ -106,36 +155,14 @@ export function registrarRotasIa(app: App, d: DepsIa): void {
       // A52/A59: só a versão vigente do aviso vale; o banco confere se ela é a última aceita (revogou = pede de novo).
       if (b.consentimento_versao !== IA_CONSENTIMENTO_VERSAO) throw new ErroApi('CONSENTIMENTO_NECESSARIO', MSG.CONSENTIMENTO_NECESSARIO as string);
       const indisponivel = () => c.json(Saida.parse({ disponivel: false, motivo: IA_MSG_INDISPONIVEL }));
-      const r = await rpc('ia_reservar', hash, ctx, { tipo, foto_id: b.foto_id.toLowerCase(), consentimento_versao: b.consentimento_versao });
-      if (r.status !== 200) throw erroDe(r);
-      if (r.corpo.disponivel !== true || typeof r.corpo.reserva_id !== 'string') return indisponivel();
-      const reserva = r.corpo.reserva_id;
-      // 0241: 'nao_enviado' (nada saiu para a IA) não conta em limite nenhum; 'falhou' (chegou à IA) conta no teto global e nas falhas da conta.
-      const falhou = async (tecnica: boolean, motivo: string, enviado = true): Promise<Response> => {
-        d.log({ evento: 'ia_indisponivel', tipo, motivo });
-        const fim = enviado ? { resultado: 'falhou', falha_tecnica: tecnica } : { resultado: 'nao_enviado' };
-        try { await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, ...fim }); } catch { /* a reserva aberta segue contando no teto global */ }
-        return indisponivel();
-      };
-      try {
-        const ia = portaIa(c.get('config'));
-        if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave', false);
-        const img = await d.armazenamento.ler(`${b.foto_id.toLowerCase()}/480.webp`);
-        // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia.
-        if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem', false);
-        const p = await perguntar(ia, img, tipo);
-        if (!('valor' in p)) return await falhou(p.tecnica, !p.enviado ? 'imagem' : p.tecnica ? 'tecnica' : 'resposta_invalida', p.enviado);
-        const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });
-        if (fim.status !== 200) return indisponivel();
-        const restantes = typeof fim.corpo.usos_restantes === 'number' ? fim.corpo.usos_restantes : 0;
-        const saida = tipo === 'anuncio'
-          ? { disponivel: true, sugestao: p.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: restantes }
-          : { disponivel: true, termos: p.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: restantes };
-        const ok = Saida.safeParse(saida);
-        return ok.success ? c.json(ok.data as Obj) : indisponivel();
-      } catch {
-        return await falhou(true, 'erro');   // A51: qualquer falha da IA vira "indisponível", nunca 500
-      }
+      const x = await identificarComIa({ ...d, portaIa }, c.get('config'), hash, ctx, tipo, b.foto_id.toLowerCase(), b.consentimento_versao);
+      if (x.tipo === 'erro') throw erroDe(x.resposta);
+      if (x.tipo === 'indisponivel') return indisponivel();
+      const saida = tipo === 'anuncio'
+        ? { disponivel: true, sugestao: x.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: x.restantes }
+        : { disponivel: true, termos: x.valor, rotulo: IA_ROTULO, nao_sabe: [...IA_NAO_SABE], usos_restantes: x.restantes };
+      const ok = Saida.safeParse(saida);
+      return ok.success ? c.json(ok.data as Obj) : indisponivel();
     });
   }
 

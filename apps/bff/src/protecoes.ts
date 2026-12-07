@@ -5,6 +5,8 @@ import { ErroApi } from './erros.ts';
 export const MIB = 1024 * 1024;
 export const LIMITE_PADRAO = 1 * MIB;
 export const LIMITE_FOTO = 8 * MIB;
+/** Foto do robô do WhatsApp: JSON assinado com a imagem em base64 (até 8 MiB decodificados) e alguns campos curtos. */
+export const LIMITE_FOTO_ROBO = 4 * Math.ceil(LIMITE_FOTO / 3) + 4096;
 const METODOS_SEGUROS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const METODOS_COM_CORPO = new Set(['POST', 'PUT', 'PATCH']);
 const JSON_OK = /^application\/json(\s*;\s*charset=utf-8)?$/i;
@@ -14,7 +16,9 @@ export const ehInterna = (caminho: string): boolean => caminho.startsWith('/api/
 const ehFoto = (caminho: string): boolean => caminho === '/api/fotos';
 
 export const politicaDe = (caminho: string) =>
-  ehFoto(caminho) ? { limite: LIMITE_FOTO, tipo: IMAGEM_OK, json: false } : { limite: LIMITE_PADRAO, tipo: JSON_OK, json: true };
+  ehFoto(caminho) ? { limite: LIMITE_FOTO, tipo: IMAGEM_OK, json: false }
+    : caminho === '/api/interno/robo/foto' ? { limite: LIMITE_FOTO_ROBO, tipo: JSON_OK, json: true }
+      : { limite: LIMITE_PADRAO, tipo: JSON_OK, json: true };
 
 /** Ordem: Origin exata, Content-Length (411), tamanho (413), tipo (415), leitura limitada (413), JSON (400). */
 export async function protecoesDeEscrita(c: Contexto, limitar: LimitadorFluxo = limitarFluxo): Promise<void> {

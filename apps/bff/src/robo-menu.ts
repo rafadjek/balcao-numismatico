@@ -39,11 +39,28 @@ export type Comando =
   | { tipo: 'vendido'; numero: number }
   | { tipo: 'sim'; q: string }
   | { tipo: 'catalogo'; ligar: boolean }
-  | { tipo: 'nao' };
+  | { tipo: 'nao' }
+  | { tipo: 'anunciar' }
+  | { tipo: 'anunciar_cancelar' }
+  | { tipo: 'anunciar_passo'; texto: string }
+  | { tipo: 'midia'; midia: string };
+
+/** CANCELAR, MENU, VOLTAR ou 0 dentro do anúncio: desiste e apaga as fotos. */
+const SAIR_DO_ANUNCIO = new Set(['CANCELAR', 'MENU', 'VOLTAR', 'INICIO', '0']);
+export const emAnuncio = (estado: string): boolean => estado.startsWith('anunciar_');
+/** CANCELAR é palavra de SAIR (A70), mas dentro do anúncio só desiste do anúncio. */
+export const ehCancelar = (texto: string): boolean => normalizar(texto) === 'CANCELAR';
 
 /** O que a pessoa pediu, a partir do texto e do ponto da conversa (estado guardado no banco por 2 h). */
-export function interpretar(texto: string, estado: string, contexto: Record<string, unknown>, primeira = false): Comando {
+export function interpretar(texto: string, estado: string, contexto: Record<string, unknown>, primeira = false, midia?: string): Comando {
   const n = normalizar(texto);
+  if (emAnuncio(estado)) {
+    // Dentro do anúncio (opção 6) cada resposta é um passo; só CANCELAR/MENU saem. Vídeo, áudio e documento: resposta educada.
+    if (SAIR_DO_ANUNCIO.has(n)) return { tipo: 'anunciar_cancelar' };
+    if (midia) return { tipo: 'midia', midia };
+    return { tipo: 'anunciar_passo', texto };
+  }
+  if (midia) return { tipo: 'midia', midia };
   const vinc = /^VINCULAR\s*(\d{6})$/.exec(n) ?? (estado === 'vincular' ? /^(\d{6})$/.exec(n) : null);
   if (vinc) return { tipo: 'vincular', codigo: vinc[1] as string };
   const vend = /^VENDIDO\s*#?\s*(?:NUM\s*-?\s*)?(\d{1,9})$/.exec(n);
@@ -59,6 +76,7 @@ export function interpretar(texto: string, estado: string, contexto: Record<stri
   if (n === '4' || n === 'VINCULAR') return { tipo: 'vincular_ajuda' };
   if (n === 'CATALOGO PARAR' || n === 'PARAR CATALOGO' || n === 'SAIR CATALOGO' || n === 'SAIR DO CATALOGO') return { tipo: 'catalogo', ligar: false };
   if (n === '5' || n === 'CATALOGO' || n === 'CATALOGO DO DIA') return { tipo: 'catalogo', ligar: true };
+  if (n === '6' || n === 'ANUNCIAR' || n === 'ANUNCIAR UMA PECA' || n === 'VENDER') return { tipo: 'anunciar' };
   const q = texto.replace(/\s+/g, ' ').trim();
   if ((estado === 'buscar' || estado === 'alerta_oferta') && q.length >= 2 && q.length <= 100) return { tipo: 'buscar', q };
   return { tipo: 'menu', naoEntendi: true };
@@ -73,6 +91,7 @@ export const TEXTO_MENU = [
   '*3* Meus alertas',
   '*4* Ligar este WhatsApp à sua conta do site',
   '*5* Receber o catálogo do dia (peças novas, uma mensagem por dia)',
+  '*6* Anunciar uma peça (mande as fotos por aqui)',
   '',
   'Para não receber mais mensagens, responda *SAIR*.'
 ].join('\n');
@@ -93,7 +112,7 @@ export interface ItemBusca {
   titulo: string;
   preco_formatado: string;
 }
-const linkAnuncio = (site: string, codigo: string) => `${site}/anuncio/${codigo.replace(/^#/, '')}`;
+export const linkAnuncio = (site: string, codigo: string) => `${site}/anuncio/${codigo.replace(/^#/, '')}`;
 
 /** Resultado da busca: até 5 peças com link do site (nunca telefone) e a oferta do alerta. */
 export function textoBusca(site: string, q: string, itens: ItemBusca[], mais: boolean): string {

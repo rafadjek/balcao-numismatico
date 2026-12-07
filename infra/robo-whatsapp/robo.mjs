@@ -3,8 +3,8 @@
 // Quem decide o que responder, quando enviar e se pode enviar é o site e o banco. Nada de número ou texto vai para o log.
 import { mkdirSync } from 'node:fs';
 import { hostname } from 'node:os';
-import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState } from 'baileys';
-import { assinar, esperaS, numeroDe, textoDe } from './lib.mjs';
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, useMultiFileAuthState } from 'baileys';
+import { FOTO_MAX_BYTES, assinar, esperaS, filaUnica, midiaDe, numeroDe, textoDe } from './lib.mjs';
 
 const SITE = (process.env.SITE_URL ?? '').replace(/\/+$/, '');
 const CHAVE = process.env.ROBO_HMAC ?? '';
@@ -20,14 +20,14 @@ const log = (evento, extra = {}) => console.log(JSON.stringify({ em: new Date().
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** POST assinado para o site. Devolve {status, json}; falha de rede = status 0. */
-async function chamar(caminho, corpo) {
+async function chamar(caminho, corpo, prazoMs = 20_000) {
   const txt = JSON.stringify(corpo);
   try {
     const r = await fetch(`${SITE}${caminho}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...assinar({ chave: CHAVE, caminho, corpo: txt }) },
       body: txt,
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(prazoMs),
     });
     let json = {};
     try {
@@ -96,23 +96,52 @@ async function conectar() {
       conectar().catch((e) => log('erro_reconectar', { erro: String(e?.message ?? e).slice(0, 120) }));
     }
   });
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+  sock.ev.on('messages.upsert', ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
       if (m.key?.fromMe || !m.message) continue;
-      const de = await numeroDe(m.key, (lid) => sock.signalRepository?.lidMapping?.getPNForLID?.(lid));
-      if (!de) continue;
-      const r = await chamar('/api/interno/robo/mensagem', { mensagem_id: String(m.key.id).slice(0, 128), de, texto: textoDe(m) });
-      if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
-      try {
-        await sock.readMessages([m.key]);
-      } catch {
-        /* marcar como lida é só cortesia */
-      }
-      ultimaMensagem = Date.now();
-      acordar?.();
+      // Uma por vez, na ordem de chegada: as fotos de um anúncio não disputam o mesmo rascunho.
+      emOrdem(() => tratar(m, sock));
     }
   });
+}
+
+const emOrdem = filaUnica((e) => log('erro_mensagem', { erro: String(e?.message ?? e).slice(0, 120) }));
+
+/** Uma mensagem recebida: foto vai para a rota da foto; texto e outras mídias para a rota da mensagem. Nada dela vai para o log. */
+async function tratar(m, s) {
+  const de = await numeroDe(m.key, (lid) => s.signalRepository?.lidMapping?.getPNForLID?.(lid));
+  if (!de) return;
+  const id = String(m.key.id).slice(0, 120);
+  const midia = midiaDe(m);
+  let r;
+  if (midia?.tipo === 'imagem') {
+    let img;
+    try {
+      img = await downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage });
+    } catch {
+      img = null;
+    }
+    if (img && img.length > 0 && img.length <= FOTO_MAX_BYTES) {
+      r = await chamar('/api/interno/robo/foto', { mensagem_id: id, de, tipo: midia.mime, imagem_b64: Buffer.from(img).toString('base64') }, 60_000);
+      if (r.status !== 200) log('foto_nao_aceita', { status: r.status });
+    }
+    // Não baixou, grande demais ou o site não respondeu: avisa a pessoa pela rota da mensagem (id próprio, para não ser "repetida").
+    if (!r || r.status === 0 || r.status >= 500) {
+      const tipo = img && img.length > FOTO_MAX_BYTES ? 'imagem_grande' : 'imagem_falhou';
+      r = await chamar('/api/interno/robo/mensagem', { mensagem_id: `${id}-f`, de, texto: '', midia: tipo });
+    }
+  } else {
+    r = await chamar('/api/interno/robo/mensagem', { mensagem_id: id, de, texto: textoDe(m), ...(midia ? { midia: midia.tipo } : {}) });
+  }
+  if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
+  try {
+    await s.readMessages([m.key]);
+  } catch {
+    /* marcar como lida é só cortesia */
+  }
+  ultimaMensagem = Date.now();
+  acordar?.();
 }
 
 /** Fila: pede o próximo envio ao site; o banco confere tudo (tetos, espaço entre envios, SAIR, anúncio ainda ativo). */

@@ -147,7 +147,10 @@ export function criarApp(op: OpcoesApp) {
     registrarRotasModeracao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasNegociacao(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora });
     registrarRotasBackup(app, { banco: op.banco, agora, nonces, log: op.log ?? (() => undefined) });
-    registrarRotasM3(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora, nonces });
+    registrarRotasM3(app, {
+      banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), agora, nonces, processador: op.processador, armazenamento: op.armazenamento,
+      ...(op.ia ? { ia: op.ia } : {})
+    });
     registrarRotasM4(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), armazenamento: op.armazenamento, fabricaFacebook });
     registrarRotasIa(app, { banco: op.banco, ipConfiavel: op.ipConfiavel, log: op.log ?? (() => undefined), armazenamento: op.armazenamento, ...(op.ia ? { ia: op.ia } : {}) });
   }

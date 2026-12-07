@@ -57,3 +57,40 @@ export function textoDe(m) {
 
 /** Espera com teto: nunca menos de 1 s nem mais de 5 min. */
 export const esperaS = (s, padrao = 30) => Math.min(300, Math.max(1, Number.isFinite(s) ? s : padrao));
+
+/** Teto da foto do anúncio (o mesmo do site: 8 MiB) e os formatos que o site aceita. */
+export const FOTO_MAX_BYTES = 8 * 1024 * 1024;
+const TIPOS_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/**
+ * Que mídia veio na mensagem (abrindo mensagem temporária e de visualização única). Texto puro: null.
+ * Imagem: { tipo: 'imagem', mime, bytes } se o formato e o tamanho servem; senão a categoria que o site responde com educação
+ * ('imagem_grande' ou 'outro'). Figurinha conta como 'outro' (não é foto da peça).
+ */
+export function midiaDe(m) {
+  const x = m?.message ?? {};
+  const msg = x.ephemeralMessage?.message ?? x.viewOnceMessage?.message ?? x.viewOnceMessageV2?.message ?? x;
+  if (msg.imageMessage) {
+    const mime = String(msg.imageMessage.mimetype ?? '').split(';')[0].trim().toLowerCase();
+    const bytes = Number(msg.imageMessage.fileLength ?? 0);
+    if (!TIPOS_FOTO.has(mime)) return { tipo: 'outro' };
+    if (bytes > FOTO_MAX_BYTES) return { tipo: 'imagem_grande' };
+    return { tipo: 'imagem', mime, bytes };
+  }
+  if (msg.videoMessage || msg.ptvMessage) return { tipo: 'video' };
+  if (msg.audioMessage) return { tipo: 'audio' };
+  if (msg.documentMessage || msg.documentWithCaptionMessage) return { tipo: 'documento' };
+  if (typeof msg.conversation === 'string' || msg.extendedTextMessage || msg.buttonsResponseMessage || msg.listResponseMessage) return null;
+  if (msg.stickerMessage || msg.locationMessage || msg.contactMessage || msg.contactsArrayMessage || msg.liveLocationMessage) return { tipo: 'outro' };
+  return null;
+}
+
+/** Fila de uma pista só: cada mensagem é tratada depois da anterior (fotos em sequência não disputam o mesmo anúncio). */
+export function filaUnica(aoFalhar = () => {}) {
+  let cauda = Promise.resolve();
+  return (tarefa) => {
+    const p = cauda.then(tarefa);
+    cauda = p.catch(aoFalhar);
+    return p;
+  };
+}
