@@ -47,5 +47,7 @@ Marketplace aberto de numismática: qualquer pessoa cadastrada anuncia e procura
 - `apps/web`: tela (Vite + React + Tailwind). `apps/robo`: lógica antiga do robô (sem uso). `infra/robo-whatsapp`: robô do WhatsApp (M3) que roda na VM do Google Cloud.
 - `infra/db`: migrações novas e testes do banco. `scripts`: banco local, migração, inventário e verificações.
 
+Armadilhas técnicas (banco, fotos, robô, Facebook): `docs/armadilhas.md`.
+
 ## Supabase
 **Não aplique as migrações antigas 001 e 002** (`infra/supabase/migrations`). Elas criam tabelas com telefones sem RLS. O assistente antigo foi desativado em 01/12/2026, e não se sabe se ele já tinha sido usado. O primeiro passo no banco remoto é um inventário **somente de leitura** (prova R0), sem apagar nem alterar dados.
