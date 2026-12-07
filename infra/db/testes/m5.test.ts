@@ -269,6 +269,15 @@ describe('termômetro e Radar de Garimpo', () => {
     expect((await rpcS('garimpo_publicos', null, {})).corpo.itens.map((i: { codigo: string }) => i.codigo)).not.toContain(`#NUM-${barato.numero}`);
     expect((await rpcS('garimpo_publicos', null, { limite: 61 })).status).toBe(400);
     expect((await rpcS('garimpo_publicos', null, { outro: 1 })).status).toBe(400);
+    // a IA aponta outro indício (outra foto): ele não vai a público sem o vendedor conferir; o aprovado continua
+    await adm.query(`INSERT INTO balcao.sugestao_ia (conta_id, foto_id, sugestao) VALUES ($1, $2, $3::jsonb)`,
+      [c.id, variante.fotos[0], JSON.stringify({ campos: {}, pecas: [], variante: { texto: 'Possível cunho trincado na borda' } })]);
+    expect((await rpcS('anuncio_indicio_ler', c.hash, { anuncio_id: variante.id })).corpo)
+      .toMatchObject({ mostrar: false, indicio: { texto: expect.stringContaining('trincado'), ordem: 0 } });
+    expect((await rpcS('anuncio_garimpo', null, { numero: variante.numero })).corpo.indicio).toMatchObject({ texto: expect.stringContaining('repintada') });
+    expect(JSON.stringify((await rpcS('garimpo_publicos', null, {})).corpo)).not.toContain('trincado');
+    expect((await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: variante.id, mostrar: true })).corpo).toMatchObject({ mostrar: true });
+    expect((await rpcS('anuncio_garimpo', null, { numero: variante.numero })).corpo.indicio).toMatchObject({ texto: expect.stringContaining('trincado'), ordem: 0 });
     // o vendedor desiste de mostrar: some de novo
     await rpcS('anuncio_indicio_mostrar', c.hash, { anuncio_id: variante.id, mostrar: false });
     expect((await rpcS('anuncio_garimpo', null, { numero: variante.numero })).corpo.indicio).toBeNull();

@@ -193,8 +193,9 @@ export async function executarComentarios(d: { banco: Banco; log: DepsTick['log'
     if (!alvo || c.deId === fb.cfg.paginaId || !comentarioGatilho(c.texto)) continue;
     const em = Date.parse(c.em);
     if (Number.isFinite(em) && em < limite) continue;
-    // uma resposta por pessoa e por post a cada 24 h: o banco recebe só um HMAC do id de quem comentou
-    const autor_hash = await hmacHex(d.midiaHmac, `fb-autor:${c.deId}`);
+    // uma resposta por pessoa e por post a cada 24 h: o banco recebe só um HMAC do id de quem comentou.
+    // Sem o autor (a Meta às vezes omite), cada comentário conta por si; o teto de 30 por hora continua valendo.
+    const autor_hash = await hmacHex(d.midiaHmac, c.deId ? `fb-autor:${c.deId}` : `fb-comentario:${c.id}`);
     const m = await d.banco.chamar('fb_comentario_marcar', null, ctx, { comentario_id: c.id, post_id: c.postId, autor_hash });
     if (m.status !== 200 || m.corpo.novo !== true) continue;
     cota--;

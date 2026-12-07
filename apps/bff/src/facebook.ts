@@ -88,6 +88,10 @@ export function textoVitrine(itens: Array<{ codigo: string; titulo: string; prec
  */
 export function comentarioGatilho(texto: string): boolean {
   const t = ` ${texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9?]+/g, ' ')} `;
+  // "não quero", "nao tenho interesse": recusa não recebe link
+  if (/ (nao|n|nem) (eu )?(quero|tenho interesse|estou interessad|to interessad)/.test(t)) return false;
+  // a palavra sozinha: "quanto?", "preço", "valor"
+  if (/^ (quanto|qto|preco|valor) ?\?* $/.test(t)) return true;
   return / (eu )?quero[ ?]/.test(t) || / tenho interesse /.test(t) || / interessad[oa] /.test(t)
     || / (qual|quais) (o |e o |seria o )?(valor|preco)/.test(t) || / (quanto|qto) (custa|e|esta|sai|fica)/.test(t) || / (valor|preco) ?\?/.test(t)
     || / ainda (tem|esta disponivel|disponivel)/.test(t) || / (esta |ta )?disponivel ?\?/.test(t) || / como (compro|faco para comprar|faco pra comprar)/.test(t);

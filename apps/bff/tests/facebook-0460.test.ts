@@ -147,6 +147,8 @@ describe('comentário-gatilho (0460)', () => {
   it('reconhece quem pede informação', () => {
     for (const t of ['Quero!', 'tenho interesse', 'Valor?', 'qual o preço', 'Ainda tem?', 'Está disponível?', 'Interessado']) expect(comentarioGatilho(t), t).toBe(true);
     for (const t of ['Quanto custa?', 'eu quero essa', 'Como compro?', 'Qual o valor']) expect(comentarioGatilho(t), t).toBe(true);
+    for (const t of ['Quanto?', 'preço', 'Valor??']) expect(comentarioGatilho(t), t).toBe(true);
+    for (const t of ['Não quero', 'nao tenho interesse', 'Eu não quero essa', 'Quanto tempo leva o correio para MG']) expect(comentarioGatilho(t), t).toBe(false);
     // elogio e conversa não recebem resposta (antes "vende", "info" e "link" disparavam)
     for (const t of ['Linda peça', 'Parabéns', '👏👏', 'Ótimo vendedor, recomendo', 'vi o link ontem', 'mais info sobre a casa da moeda', 'Querosene']) expect(comentarioGatilho(t), t).toBe(false);
   });
@@ -176,6 +178,9 @@ describe('comentário-gatilho (0460)', () => {
     const marcas = chamadas.filter((c) => c.fn === 'fb_comentario_marcar').map((c) => c.dados);
     expect(marcas[0]!.autor_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(marcas)).not.toContain('"555"');
+    // sem autor (9_2), o código vem do próprio comentário: comentários anônimos não se bloqueiam uns aos outros
+    expect(marcas[1]!.autor_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(marcas[1]!.autor_hash).not.toBe(marcas[0]!.autor_hash);
     expect(respondidos.map((r) => `${r.modo}:${r.id}`)).toEqual(['privada:9_1', 'comentario:9_2']);
     expect(respondidos[0]!.texto).toContain(`${SITE}/anuncio/NUM-1001`);
     expect(respondidos[1]!.texto).toContain(SITE);

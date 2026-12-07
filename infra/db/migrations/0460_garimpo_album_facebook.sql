@@ -77,9 +77,12 @@ CREATE TABLE IF NOT EXISTS balcao.album_item (
 CREATE UNIQUE INDEX IF NOT EXISTS album_item_unico ON balcao.album_item (conta_id, pg_catalog.lower(texto));
 
 -- Indício da IA (variante) que o VENDEDOR escolheu mostrar no anúncio. Sem linha ou mostrar = false: não aparece para ninguém.
+-- foto_id e texto guardam O indício que ele aprovou: um indício novo (outra foto, outro texto) volta a esperar a decisão dele.
 CREATE TABLE IF NOT EXISTS balcao.anuncio_indicio (
   anuncio_id uuid PRIMARY KEY REFERENCES balcao.anuncio (id) ON DELETE CASCADE,
   mostrar boolean NOT NULL,
+  foto_id uuid,
+  texto text CHECK (texto IS NULL OR pg_catalog.char_length(texto) <= 160),
   decidido_em timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
 );
 
@@ -492,7 +495,7 @@ END $f$;
 -- 6. Radar de Garimpo
 -- ---------------------------------------------------------------------------
 -- Indício de variante que a IA apontou numa foto do anúncio (sugestão guardada; some em 30 dias, com a foto ou com a conta).
--- p_publico: só quando o vendedor escolheu mostrar (a tela do dono pede com false, para ele decidir).
+-- p_publico: só o indício que o vendedor aprovou, mesma foto e mesmo texto (a tela do dono pede com false, para ele decidir).
 CREATE OR REPLACE FUNCTION interno.garimpo_indicio(p_anuncio uuid, p_publico boolean DEFAULT true)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS
 $f$
@@ -500,7 +503,8 @@ $f$
            'caixa', CASE WHEN pg_catalog.jsonb_typeof(s.sugestao #> '{variante,caixa}') = 'array' THEN s.sugestao #> '{variante,caixa}' ELSE NULL END)
     FROM balcao.foto f JOIN balcao.sugestao_ia s ON s.foto_id = f.id AND s.conta_id = f.dono_id
    WHERE f.anuncio_id = p_anuncio AND f.estado = 'vinculada'
-     AND (NOT p_publico OR EXISTS (SELECT 1 FROM balcao.anuncio_indicio z WHERE z.anuncio_id = p_anuncio AND z.mostrar))
+     AND (NOT p_publico OR EXISTS (SELECT 1 FROM balcao.anuncio_indicio z WHERE z.anuncio_id = p_anuncio AND z.mostrar
+                                    AND z.foto_id = f.id AND z.texto = s.sugestao #>> '{variante,texto}'))
      AND pg_catalog.jsonb_typeof(s.sugestao #> '{variante,texto}') = 'string'
      AND pg_catalog.char_length(s.sugestao #>> '{variante,texto}') BETWEEN 3 AND 160
    ORDER BY f.ordem, s.criado_em DESC
@@ -597,21 +601,24 @@ END $f$;
 CREATE OR REPLACE FUNCTION api.anuncio_indicio_ler(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_conta uuid; v_e jsonb; v_id uuid;
+DECLARE v_conta uuid; v_e jsonb; v_id uuid; v_ind jsonb;
 BEGIN
   SELECT * INTO v_conta, v_e FROM interno.porta_dono(p_sessao_hash, p_ctx, p_dados, 'ler');
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
   v_id := interno.uuid_ou_nulo(p_dados ->> 'anuncio_id');
   IF NOT interno.chaves_ok(p_dados, ARRAY['anuncio_id']) OR v_id IS NULL THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
   IF NOT EXISTS (SELECT 1 FROM balcao.anuncio WHERE id = v_id AND dono_id = v_conta) THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
-  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', interno.garimpo_indicio(v_id, false),
-    'mostrar', COALESCE((SELECT z.mostrar FROM balcao.anuncio_indicio z WHERE z.anuncio_id = v_id), false)));
+  v_ind := interno.garimpo_indicio(v_id, false);
+  -- "mostrando" só se o indício de agora é o mesmo que ele aprovou
+  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', v_ind,
+    'mostrar', EXISTS (SELECT 1 FROM balcao.anuncio_indicio z WHERE z.anuncio_id = v_id AND z.mostrar
+                         AND z.foto_id = (v_ind ->> 'foto_id')::uuid AND z.texto = v_ind ->> 'texto')));
 END $f$;
 
 CREATE OR REPLACE FUNCTION api.anuncio_indicio_mostrar(p_sessao_hash text, p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
-DECLARE v_conta uuid; v_e jsonb; v_id uuid;
+DECLARE v_conta uuid; v_e jsonb; v_id uuid; v_ind jsonb; v_mostrar boolean;
 BEGIN
   SELECT * INTO v_conta, v_e FROM interno.porta_dono(p_sessao_hash, p_ctx, p_dados, 'ler');
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
@@ -619,10 +626,15 @@ BEGIN
   IF NOT interno.chaves_ok(p_dados, ARRAY['anuncio_id','mostrar']) OR v_id IS NULL
      OR pg_catalog.jsonb_typeof(p_dados -> 'mostrar') IS DISTINCT FROM 'boolean' THEN RETURN interno.erro(400, 'VALIDACAO'); END IF;
   IF NOT EXISTS (SELECT 1 FROM balcao.anuncio WHERE id = v_id AND dono_id = v_conta) THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
-  IF (p_dados ->> 'mostrar')::boolean AND interno.garimpo_indicio(v_id, false) IS NULL THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
-  INSERT INTO balcao.anuncio_indicio (anuncio_id, mostrar) VALUES (v_id, (p_dados ->> 'mostrar')::boolean)
-  ON CONFLICT (anuncio_id) DO UPDATE SET mostrar = EXCLUDED.mostrar, decidido_em = pg_catalog.clock_timestamp();
-  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', interno.garimpo_indicio(v_id, false), 'mostrar', (p_dados ->> 'mostrar')::boolean));
+  v_mostrar := (p_dados ->> 'mostrar')::boolean;
+  v_ind := interno.garimpo_indicio(v_id, false);
+  IF v_mostrar AND v_ind IS NULL THEN RETURN interno.erro(404, 'NAO_ENCONTRADO'); END IF;
+  -- guarda exatamente o indício que ele viu na tela agora (foto e texto)
+  INSERT INTO balcao.anuncio_indicio (anuncio_id, mostrar, foto_id, texto)
+  VALUES (v_id, v_mostrar, CASE WHEN v_mostrar THEN (v_ind ->> 'foto_id')::uuid END, CASE WHEN v_mostrar THEN v_ind ->> 'texto' END)
+  ON CONFLICT (anuncio_id) DO UPDATE SET mostrar = EXCLUDED.mostrar, foto_id = EXCLUDED.foto_id, texto = EXCLUDED.texto,
+    decidido_em = pg_catalog.clock_timestamp();
+  RETURN interno.resp(200, pg_catalog.jsonb_build_object('indicio', v_ind, 'mostrar', v_mostrar));
 END $f$;
 
 -- ---------------------------------------------------------------------------
