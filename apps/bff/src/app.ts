@@ -113,8 +113,12 @@ export function criarApp(op: OpcoesApp) {
     op.log?.({ req_id: c.get('reqId'), rota: c.req.path.replace(/^(\/api\/conta\/exportacoes\/)[^/]+/, '$1:token'), metodo: c.req.method, status: c.res.status });
   });
 
-  const tratarErro = (c: Contexto, e: unknown): Response =>
-    e instanceof ErroApi ? respostaErro(c, e.codigo, e.message, e.campos, e.espera) : respostaErro(c, 'ERRO_INTERNO', 'Erro interno.');
+  const tratarErro = (c: Contexto, e: unknown): Response => {
+    if (e instanceof ErroApi) return respostaErro(c, e.codigo, e.message, e.campos, e.espera);
+    // Só o tipo do erro e a 1ª linha (sem corpo do pedido): o suficiente para achar a causa no log.
+    op.log?.({ req_id: c.get('reqId'), evento: 'erro_interno', tipo: e instanceof Error ? e.name : typeof e, msg: (e instanceof Error ? e.message : String(e)).split('\n')[0]?.slice(0, 160) });
+    return respostaErro(c, 'ERRO_INTERNO', 'Erro interno.');
+  };
   app.onError((e, c) => tratarErro(c as Contexto, e));
   app.notFound((c) => respostaErro(c as Contexto, 'NAO_ENCONTRADO', 'Não encontramos o que você procura.'));
 

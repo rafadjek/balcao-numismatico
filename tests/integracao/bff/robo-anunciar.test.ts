@@ -57,7 +57,7 @@ async function diz(de: string, texto: string, midia?: string): Promise<string> {
 }
 async function mandaFoto(de: string, img?: Buffer, tipo?: string): Promise<string> {
   const r = await foto(de, img, tipo);
-  expect(r.status, r.texto).toBe(200);
+  expect(r.status, `${r.texto} ${JSON.stringify(A.log.filter((x) => x.evento === 'erro_interno').slice(-3))}`).toBe(200);
   return (await saida(de)).join('\n---\n');
 }
 async function canalPronto(): Promise<void> {
