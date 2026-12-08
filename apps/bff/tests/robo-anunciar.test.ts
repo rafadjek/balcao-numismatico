@@ -98,17 +98,31 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(passoAnunciar(r.estado, r.contexto, 'Refazer as fotos').acao).toBe('refazer');
     r = resp(passoAnunciar(r.estado, r.contexto, 'Cédula 1 Cruzeiro 1944\nBrasil   Estado:  MBC'));
     expect([r.estado, r.contexto.t, r.contexto.m, r.contexto.d, ops(r)]).toEqual(['anunciar_texto', 'cedula', 1, 'Cédula 1 Cruzeiro 1944\nBrasil Estado: MBC', [OP.combinar, OP.refazer, OP.cancelar]]);
-    expect(r.textos.at(-1)).toContain('Mande o *preço*');
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'caro')).textos[0]).toContain('Não entendi o preço');
+    expect(r.textos.at(-1)).toContain('Mande o *valor*');
+    // não entendeu: só o motivo e o que é aceito, sem repetir o anúncio (pedido do Rafael, 08/12/2026)
+    const caro = resp(passoAnunciar(r.estado, r.contexto, 'caro'));
+    expect([caro.estado, caro.textos.length, caro.contexto.d, ops(caro)]).toEqual(['anunciar_texto', 1, r.contexto.d, [OP.combinar, OP.refazer, OP.cancelar]]);
+    expect(caro.textos[0]).toContain('Não entendi o valor');
+    expect(caro.textos[0]).toContain('Aqui eu aceito');
+    expect(caro.textos[0]).not.toContain('Cédula 1 Cruzeiro');
+    const fone = resp(passoAnunciar(r.estado, r.contexto, 'Cédula 1 Cruzeiro 1944, me liga 61 99999 0000'));
+    expect([fone.textos.length, fone.contexto.d]).toEqual([1, r.contexto.d]);
+    expect(fone.textos[0]).toContain('não pode ter telefone');
     r = resp(passoAnunciar(r.estado, r.contexto, 'A combinar'));
     expect([r.estado, r.contexto.p]).toEqual(['anunciar_confirmar', null]);
     expect(ops(r)).toEqual([OP.publicar, OP.mudar, OP.cancelar]);
-    expect(r.textos.at(-1)).toContain('Cédula 1 Cruzeiro 1944');
+    // resumo curto: valor e fotos, sem repetir o texto
+    expect(r.textos.at(-1)).toContain('*Valor:* A combinar');
+    expect(r.textos.at(-1)).not.toContain('Cédula 1 Cruzeiro 1944');
+    const errado = resp(passoAnunciar(r.estado, r.contexto, 'hein?'));
+    expect([errado.estado, errado.textos.length, ops(errado)]).toEqual(['anunciar_confirmar', 1, [OP.publicar, OP.mudar, OP.cancelar]]);
+    expect(errado.textos[0]).toContain('Não entendi');
+    expect(errado.textos[0]).not.toContain('*Valor:*');
     expect(faltando(r.contexto)).toEqual([]);
     // Sem pergunta de réplica nem "frente/verso" no resumo (pedido do Rafael, 07/12/2026)
     expect(r.textos.at(-1)).not.toMatch(/Réplica|capa|verso/);
     const volta = resp(passoAnunciar(r.estado, r.contexto, 'Mudar texto ou preço'));
-    expect([volta.estado, volta.textos.at(-1)]).toEqual(['anunciar_texto', expect.stringContaining('Preço agora: *A combinar*')]);
+    expect([volta.estado, volta.textos.at(-1)]).toEqual(['anunciar_texto', expect.stringContaining('Valor agora: *A combinar*')]);
     // texto novo com o preço já dado: volta direto ao resumo
     const outro = resp(passoAnunciar(volta.estado, volta.contexto, 'Cédula 2 Cruzeiros 1944 com dobra'));
     expect([outro.estado, outro.contexto.d, outro.contexto.p]).toEqual(['anunciar_confirmar', 'Cédula 2 Cruzeiros 1944 com dobra', null]);
@@ -123,13 +137,15 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(r.contexto).toMatchObject({ t: 'moeda', c: { pais: 'Brasil', ano: 1868 }, g: 1, ia: ['tipo', 'pais', 'ano'], d: sug.texto });
     expect(r.contexto.c).not.toHaveProperty('periodo');   // fora da lista de opções
     expect(r.contexto.m).toBeUndefined();
-    expect([r.estado, ops(r), r.textos.length]).toEqual(['anunciar_texto', [OP.combinar, OP.refazer, OP.cancelar], 1]);
-    expect(r.textos[0]).toContain('confira, principalmente o estado');
-    expect(r.textos[0]).toContain('Moeda 960 Réis 1868\nBrasil, Império');
+    // o texto vai sozinho (para copiar e editar) e a pergunta do valor vem na mensagem seguinte, sem explicação do que a IA viu
+    expect([r.estado, ops(r), r.textos.length, r.textos[0]]).toEqual(['anunciar_texto', [OP.combinar, OP.refazer, OP.cancelar], 2, sug.texto]);
+    expect(r.textos[1]).toMatch(/^Está certo\? Mande o \*valor\*/);
+    expect(r.textos[1]).toContain('copie, edite e mande de volta');
+    expect(separarOpcoes(r.textos[1] ?? '').texto).not.toMatch(/confira|fotos|lote|\bIA\b/i);
     r = resp(passoAnunciar(r.estado, r.contexto, 'R$ 350,00'));
     expect([r.estado, r.contexto.p]).toEqual(['anunciar_confirmar', 35000]);
-    expect(r.textos.at(-1)).toContain('também preenchi por baixo');
-    expect(ops(r)).toEqual([OP.publicar, OP.mudar, OP.apagarIa, OP.cancelar]);
+    expect(r.textos.at(-1)).not.toMatch(/por baixo|Pelas fotos/);
+    expect(ops(r)).toEqual([OP.publicar, OP.mudar, OP.cancelar]);
     expect(corpoAnuncio(r.contexto, 1, false)).toMatchObject({ titulo: 'Moeda 960 Réis 1868', descricao: sug.texto, campos_dominio: { pais: 'Brasil', ano: 1868 } });
     const sem = resp(passoAnunciar(r.estado, r.contexto, 'Apagar os dados da IA'));
     expect([sem.contexto.c, sem.contexto.ia, sem.contexto.t, sem.contexto.g, sem.contexto.d]).toEqual([{}, [], 'moeda', 1, sug.texto]);
@@ -160,10 +176,10 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     ] };
     let r = resp(aposIdentificar({ f: F }, s as never, true));
     expect(r.contexto.q).toBe(3);   // a peça com telefone não conta
-    expect(r.textos.join('\n')).toContain('Vi *3 peças*: vai como *lote*');
+    expect(r.textos).toEqual([s.texto, expect.not.stringMatching(/lote|peças|avulsa/i)]);
     r = resp(passoAnunciar(r.estado, r.contexto, '120'));
-    expect(r.textos.at(-1)).toContain('*Peças:* 3 (lote de coleção)');
-    expect(ops(r)).toContain(OP.umaPeca);
+    expect(r.textos.at(-1)).not.toMatch(/Peças|lote|avulsa/);
+    expect(ops(r)).not.toContain(OP.umaPeca);   // não aparece, mas escrito ainda vale
     const corpo = corpoAnuncio(r.contexto, 1, true);
     expect(corpo).toMatchObject({ categoria: 'lote_colecao', quantidade: 3, titulo: 'Lote com 3 moedas do Império' });
     expect(ROTAS_M1.find((x) => x.id === 'PUT /meus-anuncios/:id')?.entrada.corpo?.safeParse(corpo).success).toBe(true);
@@ -208,7 +224,9 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect((corpo.fotos as Array<{ papel: string }>).map((f) => f.papel)).toEqual(['anverso', 'reverso', 'detalhe']);
     expect(corpo).toMatchObject({ tipo: 'moeda', titulo: 'Moeda 960 Reis 1868', declaracao_itens_proibidos: true, preco_centavos: null, replica: false, campos_dominio: {} });
     expect((corpoAnuncio({ f: [F[0]!], d: x.d }, 1, true).fotos as Array<{ papel: string }>).map((f) => f.papel)).toEqual(['anverso']);
-    expect(textoResumo(x)).toContain('*Preço:* A combinar');
+    expect(textoResumo(x)).toContain('*Valor:* A combinar');
+    // texto com a marca da enquete não vira enquete quando vai sozinho
+    expect(separarOpcoes(resp(aposIdentificar({ f: F, d: 'Moeda 1 Real 1994 ⟦A|B⟧', m: 1 }, null, false)).textos.find((t) => t.startsWith('Moeda')) ?? '')).toEqual({ texto: 'Moeda 1 Real 1994 A|B' });
   });
 
   it('o contexto lido do banco é limpo e o contexto gravado cabe nos 2000 bytes da conversa', () => {

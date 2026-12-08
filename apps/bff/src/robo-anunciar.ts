@@ -12,7 +12,7 @@ import { textoPublico } from '@balcao/shared/contratos';
 import { tipoPeloTitulo, type SugestaoIa } from '@balcao/shared/dominio';
 import { formatarPreco } from './rotas-negociacao.ts';
 import { TIPOS_PECA } from './rotas-anuncios.ts';
-import { comOpcoes } from './robo-menu.ts';
+import { comOpcoes, semMarca } from './robo-menu.ts';
 
 export type TipoPeca = 'moeda' | 'cedula' | 'selo' | 'medalha' | 'outro';
 type Campos = Record<string, string | number>;
@@ -88,7 +88,6 @@ const CAMPOS_IA_ITEM = ['pais', 'denominacao', 'periodo', 'ano', 'material'] as 
 
 type DefCampo = { chave: string; rotulo: string; tipo: string; obrigatorio: boolean; opcoes?: string[] };
 const camposDo = (t: TipoPeca): DefCampo[] => (TIPOS_PECA.tipos.find((x) => x.tipo === t)?.campos ?? []) as DefCampo[];
-const rotuloDo = (t: TipoPeca | undefined, chave: string): string => (t ? camposDo(t).find((c) => c.chave === chave)?.rotulo : undefined) ?? chave;
 /** O que ainda falta para publicar: só o texto (o preço sempre tem resposta antes do resumo). */
 export const faltando = (x: CtxAnunciar): string[] => (x.d ? [] : ['texto']);
 
@@ -192,28 +191,32 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
 }
 
 /* ------------------------------------------------------------------ perguntas de cada etapa */
-const PERGUNTA_PRECO = 'Está certo? Mande o *preço* em reais (exemplo: *35* ou *35,90*) ou toque em *A combinar*.\nPara mudar o texto, é só escrever o texto novo.';
-/** Texto do anúncio + pergunta do preço numa mensagem só (menos idas e vindas). Sem texto, pede o texto. */
+const PERGUNTA_PRECO = 'Está certo? Mande o *valor* em reais (exemplo: *35* ou *35,90*) ou toque em *A combinar*.\nPara mudar o texto, copie, edite e mande de volta.';
+/** O que a etapa do texto aceita (quando a pessoa escreve algo que não dá para usar: só isso, sem repetir o anúncio). */
+const ACEITO_TEXTO = 'Aqui eu aceito o *valor* em reais (exemplo: *35* ou *35,90*), *A combinar* ou o texto do anúncio inteiro, já editado (pelo menos 10 letras).';
+const OPS_TEXTO = [OP.combinar, OP.refazer, OP.cancelar];
+/**
+ * Com o texto pronto: o texto sozinho numa mensagem (para copiar e editar) e, na seguinte, só a pergunta do valor (pedido do Rafael,
+ * 08/12/2026: sem explicar lote/peça avulsa nem o que a IA viu). Os avisos de antes vão juntos numa mensagem. Sem texto, pede o texto.
+ */
 export function perguntaTexto(x: CtxAnunciar, pre: string[] = []): Passo {
   if (!x.d) {
     return responder([...pre, comOpcoes(`Escreva o *texto do anúncio*: o que é a peça, ano, país, detalhes e estado. Por exemplo:\n\n${EXEMPLO_TEXTO}`, [OP.refazer, OP.cancelar])], 'anunciar_texto', x);
   }
-  const de = x.m ? '*Texto do anúncio:*' : '*Texto do anúncio* (escrito pelas fotos: confira, principalmente o estado):';
-  const lote = x.q ? `\n\nVi *${x.q} peças*: vai como *lote* (no resumo dá para mudar para peça avulsa).` : '';
-  const agora = x.p !== undefined ? `\nPreço agora: *${formatarPreco(x.p)}*.` : '';
-  return responder([...pre, comOpcoes(`${de}\n\n${x.d}${lote}\n\n${PERGUNTA_PRECO}${agora}`, [OP.combinar, OP.refazer, OP.cancelar])], 'anunciar_texto', x);
+  const agora = x.p !== undefined ? `\nValor agora: *${formatarPreco(x.p)}*.` : '';
+  return responder([...(pre.length ? [pre.join('\n')] : []), semMarca(x.d), comOpcoes(`${PERGUNTA_PRECO}${agora}`, OPS_TEXTO)], 'anunciar_texto', x);
 }
+/** Resposta que não deu para usar na etapa do texto: o motivo e o que é aceito, sem mostrar o anúncio de novo. */
+const naoEntendiTexto = (x: CtxAnunciar, motivo: string): Passo => responder([comOpcoes(`${motivo}\n${ACEITO_TEXTO}`, OPS_TEXTO)], 'anunciar_texto', x);
 const perguntaResumo = (x: CtxAnunciar, pre: string[] = []): Passo => responder([...pre, textoResumo(x)], 'anunciar_confirmar', x);
 
-/** Resumo antes de publicar. */
+const OPS_RESUMO = [OP.publicar, OP.mudar, OP.cancelar];
+/**
+ * Resumo antes de publicar: valor e fotos, sem repetir o texto (a pessoa acabou de vê-lo) nem explicar lote ou o que a IA preencheu por
+ * baixo (pedido do Rafael, 08/12/2026). "É uma peça só" e "Apagar os dados da IA" seguem valendo se forem escritos.
+ */
 export function textoResumo(x: CtxAnunciar): string {
-  const linhas = [`*Preço:* ${formatarPreco(x.p ?? null)}`, `*Fotos:* ${x.f.length}`, ...(x.q ? [`*Peças:* ${x.q} (lote de coleção)`] : [])];
-  const daIa = x.g && x.t && x.ia?.includes('tipo')
-    ? `\n\nPelas fotos, também preenchi por baixo (ajuda na busca): ${[ROTULO_TIPO[x.t], ...Object.entries(x.c ?? {}).map(([k, v]) => `${rotuloDo(x.t, k)} ${v}`)].join(' · ')}.`
-    : '';
-  const fim = '\n\nTocando em *Publicar*, você confirma que a peça é sua e não é item proibido.';
-  const ops = [OP.publicar, ...(x.q ? [OP.umaPeca] : []), OP.mudar, ...(daIa ? [OP.apagarIa] : []), OP.cancelar];
-  return comOpcoes(`Confira o anúncio:\n\n${x.d ?? DESCRICAO_PADRAO}\n\n${linhas.join('\n')}${daIa}${fim}`, ops);
+  return comOpcoes(`Tudo pronto para publicar:\n*Valor:* ${formatarPreco(x.p ?? null)}\n*Fotos:* ${x.f.length}\n\nTocando em *Publicar*, você confirma que a peça é sua e não é item proibido.`, OPS_RESUMO);
 }
 
 /** Um passo da conversa de anúncio (estado "anunciar_*"). CANCELAR e MENU são tratados antes, no interpretar. */
@@ -240,8 +243,11 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
         return perguntaResumo({ ...x, p });
       }
       const v = textoAnuncioOk(texto);
-      // Com o texto pronto, resposta curta que não é preço = preço mal escrito; texto longo = texto novo (com o motivo da recusa).
-      if (!v.ok) return perguntaTexto(x, [x.d && texto.replace(/\s/g, '').length < 10 ? 'Não entendi o preço (mínimo R$ 1,00).' : v.msg]);
+      // Com o texto pronto, o que não deu para usar recebe só o motivo e o que é aceito (sem repetir o anúncio); sem texto, pede o texto.
+      if (!v.ok) {
+        if (!x.d) return perguntaTexto(x, [v.msg]);
+        return naoEntendiTexto(x, texto.replace(/\s/g, '').length < 10 ? 'Não entendi o valor (mínimo R$ 1,00).' : v.msg);
+      }
       // Texto novo da pessoa: com preço já dado (voltou do resumo), vai direto ao resumo.
       const y: CtxAnunciar = { ...x, d: v.v, m: 1 };
       if (!x.ia?.includes('tipo')) y.t = tipoPeloTitulo(tituloDe(v.v));
@@ -259,7 +265,8 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
         const y: CtxAnunciar = { ...x, t: tipoPeloTitulo(tituloDe(x.d)), c: {}, ia: [] };
         return perguntaResumo(y, ['Pronto, apaguei os dados que a IA tinha preenchido por baixo. O texto fica como está.']);
       }
-      return perguntaResumo(x, ['Toque numa opção abaixo.']);
+      // Não entendeu: só o que é aceito, sem repetir o resumo.
+      return responder([comOpcoes('Não entendi. Toque em *Publicar* para pôr o anúncio no ar, em *Mudar texto ou preço* para mudar, ou em *Cancelar anúncio*.', OPS_RESUMO)], estado, x);
     }
     default:
       return responder([textoFotos(x)], 'anunciar_fotos', x);
