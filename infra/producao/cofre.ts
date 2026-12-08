@@ -5,6 +5,7 @@
  * A frase vem da variável COFRE_SENHA (nunca pela linha de comando).
  *   node infra/producao/cofre.ts fechar <arquivo.age>
  *   node infra/producao/cofre.ts abrir <arquivo.age>
+ *   node infra/producao/cofre.ts incluir <arquivo.age> <segredo> [...]  (junta só esses arquivos ao cofre existente; o resto fica como está)
  * O arquivo cifrado NUNCA vai para este repositório (público): fica no repositório privado projetos-claude.
  */
 import fs from 'node:fs';
@@ -19,9 +20,9 @@ const ORIGENS: Array<{ pasta: string; so?: string[] }> = [
   { pasta: 'D:/Temp/balcao-provas/l3b2', so: ['segredo.txt'] },
 ];
 
-const [modo, arq] = process.argv.slice(2);
+const [modo, arq, ...extras] = process.argv.slice(2);
 const frase = process.env.COFRE_SENHA ?? '';
-if (!['fechar', 'abrir'].includes(modo ?? '') || !arq) throw new Error('uso: node infra/producao/cofre.ts fechar|abrir <arquivo.age> (frase em COFRE_SENHA)');
+if (!['fechar', 'abrir', 'incluir'].includes(modo ?? '') || !arq) throw new Error('uso: node infra/producao/cofre.ts fechar|abrir|incluir <arquivo.age> [segredos...] (frase em COFRE_SENHA)');
 if (frase.length < 20) throw new Error('COFRE_SENHA ausente ou curta (mínimo 20 caracteres)');
 
 if (modo === 'fechar') {
@@ -45,6 +46,33 @@ if (modo === 'fechar') {
   const ok = Object.keys(arquivos).every((k) => volta.arquivos[k] === arquivos[k]);
   console.log(`${Object.keys(arquivos).length} arquivos cifrados em ${arq}; conferência ${ok ? 'ok' : 'FALHOU'}`);
   if (!ok) process.exit(1);
+} else if (modo === 'incluir') {
+  // Junta ao cofre existente só os arquivos pedidos (precisam estar numa das ORIGENS); os outros segredos do cofre não mudam.
+  if (extras.length === 0) throw new Error('incluir: diga quais arquivos juntar');
+  const d = new Decrypter();
+  d.addPassphrase(frase);
+  const pacote = JSON.parse(await d.decrypt(fs.readFileSync(arq), 'text')) as { versao: number; criado: string; arquivos: Record<string, string> };
+  for (const x of extras) {
+    const p = path.resolve(x).replace(/\\/g, '/');
+    const origem = ORIGENS.find((o) => path.dirname(p).toLowerCase() === o.pasta.toLowerCase() && (!o.so || o.so.includes(path.basename(p))));
+    if (!origem) throw new Error(`incluir: ${x} não está numa pasta de segredos do cofre`);
+    if (!fs.existsSync(p) || !fs.statSync(p).isFile()) throw new Error(`incluir: ${x} não existe`);
+    const chave = `${origem.pasta}/${path.basename(p)}`;
+    console.log(`${chave}: ${pacote.arquivos[chave] ? 'atualizado' : 'novo'}`);
+    pacote.arquivos[chave] = fs.readFileSync(p).toString('base64');
+  }
+  const e = new Encrypter();
+  e.setPassphrase(frase);
+  const cifrado = await e.encrypt(JSON.stringify({ ...pacote, criado: new Date().toISOString() }));
+  const tmp = `${arq}.novo`;
+  fs.writeFileSync(tmp, cifrado);
+  const d2 = new Decrypter();
+  d2.addPassphrase(frase);
+  const volta = JSON.parse(await d2.decrypt(fs.readFileSync(tmp), 'text')) as { arquivos: Record<string, string> };
+  const ok = Object.keys(pacote.arquivos).every((k) => volta.arquivos[k] === pacote.arquivos[k]);
+  if (!ok) { fs.rmSync(tmp); console.log('conferência FALHOU; cofre não mudou'); process.exit(1); }
+  fs.renameSync(tmp, arq);
+  console.log(`${Object.keys(pacote.arquivos).length} arquivos no cofre; conferência ok`);
 } else {
   const d = new Decrypter();
   d.addPassphrase(frase);
