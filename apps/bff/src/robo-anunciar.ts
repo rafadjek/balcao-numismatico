@@ -239,7 +239,7 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
       if (voltar) return perguntaTexto(x);
       const p = lerPreco(texto);
       if (p !== 'invalido') {
-        if (!x.d) return perguntaTexto(x, ['Primeiro o texto do anúncio; o preço vem depois.']);
+        if (!x.d) return perguntaTexto(x, ['Primeiro o texto do anúncio; o valor vem depois.']);
         return perguntaResumo({ ...x, p });
       }
       const v = textoAnuncioOk(texto);

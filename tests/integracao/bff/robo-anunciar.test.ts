@@ -115,19 +115,19 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(opcoesDe.get(de)).toEqual(['Refazer as fotos', 'Cancelar anúncio']);
     expect(await diz(de, '35')).toContain('Primeiro o texto');
     expect(await diz(de, 'Moeda antiga, fale comigo 61 99999-0000')).toContain('não pode ter telefone');
-    expect(await diz(de, 'Moeda 960 Reis 1868 Imperio\nBom estado geral, prata')).toContain('Mande o *preço*');
+    expect(await diz(de, 'Moeda 960 Reis 1868 Imperio\nBom estado geral, prata')).toContain('Mande o *valor*');
     expect(opcoesDe.get(de)).toEqual(['A combinar', 'Refazer as fotos', 'Cancelar anúncio']);
-    expect(await diz(de, 'caro')).toContain('Não entendi o preço');
+    expect(await diz(de, 'caro')).toContain('Não entendi o valor');
     let resumo = await diz(de, '35,90');
-    expect(resumo).toContain('Confira o anúncio');
-    expect(resumo).toContain('Moeda 960 Reis 1868 Imperio\nBom estado geral, prata');
-    expect(resumo).toContain('*Preço:* R$ 35,90');
+    expect(resumo).toContain('Tudo pronto para publicar');
+    expect(resumo).not.toContain('Moeda 960 Reis 1868');   // o resumo não repete o texto
+    expect(resumo).toContain('*Valor:* R$ 35,90');
     expect(resumo).toContain('*Fotos:* 2');
     expect(resumo).not.toMatch(/⟦|título/i);
     expect(opcoesDe.get(de)).toEqual(['Publicar', 'Mudar texto ou preço', 'Cancelar anúncio']);
-    expect(await diz(de, 'Mudar texto ou preço')).toContain('Preço agora: *R$ 35,90*');
+    expect(await diz(de, 'Mudar texto ou preço')).toContain('Valor agora: *R$ 35,90*');
     resumo = await diz(de, '40');
-    expect(resumo).toContain('*Preço:* R$ 40,00');
+    expect(resumo).toContain('*Valor:* R$ 40,00');
     const pronto = await diz(de, 'Publicar');
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);
@@ -184,9 +184,9 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await mandaFoto(de)).toContain('Aguarde');
     await diz(de, '', 'fotos_fim');
     expect(await diz(de, 'curta')).toContain('de 10 a 1000 letras');
-    expect(await diz(de, 'Cedula 1 Cruzeiro 1944\nNota guardada em album desde 1980, bom estado')).toContain('Mande o *preço*');
+    expect(await diz(de, 'Cedula 1 Cruzeiro 1944\nNota guardada em album desde 1980, bom estado')).toContain('Mande o *valor*');
     const resumo = await diz(de, 'A combinar');
-    expect(resumo).toContain('*Preço:* A combinar');
+    expect(resumo).toContain('*Valor:* A combinar');
     expect(resumo).toContain('*Fotos:* 1');
     expect(resumo).not.toContain('Réplica');   // sem pergunta de réplica (pedido do Rafael, 07/12/2026)
     await diz(de, 'Mudar texto ou preço');
@@ -211,8 +211,9 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     for (let i = 0; i < 3; i++) expect((await foto(de, undefined, undefined, B)).status).toBe(200);
     const fim = await diz(de, '', 'fotos_fim', B);
     expect(fim).toContain('Aguarde um instante');
-    expect(fim).toContain('escrito pelas fotos: confira, principalmente o estado');
-    expect(fim).toContain('Moeda 1 Real 1994\nBrasil, Plano Real\nAço inoxidável\nEstado: MBC');
+    // texto sozinho numa mensagem (para copiar e editar) e a pergunta do valor na seguinte, sem explicar o que a IA viu
+    expect(fim).toContain('\n---\nMoeda 1 Real 1994\nBrasil, Plano Real\nAço inoxidável\nEstado: MBC\n---\nEstá certo? Mande o *valor*');
+    expect(fim).not.toMatch(/confira|lote|por baixo/i);
     expect(sim.detalhe().requisicoes).toBe(1);
     const partes = ((sim.detalhe().ultimo as iaSim.PedidoIa).corpo as { contents: Array<{ parts: Array<{ text?: string; inline_data?: unknown }> }> }).contents[0]!.parts;
     expect(partes.filter((x) => x.inline_data)).toHaveLength(3);
@@ -232,7 +233,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
       expect(junta).toContain('Juntei as fotos: agora são 5.');
       expect(junta).toContain('Moeda 1 Real 1994\nBrasil, Plano Real');
     } finally { sim.cenario('sucesso'); }
-    expect(await diz(de, '50', undefined, B)).toContain('também preenchi por baixo');
+    expect(await diz(de, '50', undefined, B)).toContain('Tudo pronto para publicar');
     await diz(de, 'Publicar', undefined, B);
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);
