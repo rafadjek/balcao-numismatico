@@ -124,8 +124,9 @@ export async function identificarComIa(
     // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia. No robô, foto que não leu fica de fora.
     const img = imgs[0];
     if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem', false);
-    const limpas: Uint8Array[] = [];
-    for (const b of imgs) if (b instanceof Uint8Array && webpSemMetadados(b)) limpas.push(b);
+    // A conferência de metadados das outras fotos fica no adaptador (uma vez só por foto: CPU do Worker).
+    const limpas: Uint8Array[] = [img];
+    for (const b of imgs.slice(1)) if (b instanceof Uint8Array) limpas.push(b);
     const p = await perguntar(ia, robo ? limpas : img, robo ? 'anuncio_texto' : tipo);
     if (!('valor' in p)) return await falhou(p.tecnica, !p.enviado ? 'imagem' : p.tecnica ? 'tecnica' : 'resposta_invalida', p.enviado);
     const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });

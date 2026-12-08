@@ -5,6 +5,7 @@ import {
   DESCRICAO_MAX, FOTOS_MAX, OP, aposIdentificar, caber, corpoAnuncio, faltando, lerCtx, lerPreco, passoAnunciar, textoAnuncioOk, textoDosCampos, textoFotos,
   textoResumo, tituloDe, type CtxAnunciar, type Passo
 } from '../src/robo-anunciar.ts';
+import { base64 } from '../src/ia-gemini.ts';
 import { OPCOES_MENU, TEXTO_MENU, comOpcoes, ehCancelar, ehSair, emAnuncio, interpretar, semMarca, separarOpcoes } from '../src/robo-menu.ts';
 
 const F = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
@@ -141,6 +142,15 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect([nada.estado, nada.contexto.g, nada.contexto.d, nada.textos[0]]).toEqual(['anunciar_texto', 1, undefined, expect.stringContaining('Não consegui reconhecer')]);
     // o preço dado antes (fotos novas depois do texto) fica
     expect(resp(aposIdentificar({ f: F, p: 900 }, sug as never, true)).contexto.p).toBe(900);
+    // fotos a mais e a IA falhou desta vez: texto, dados e a marca da 1ª rodada ficam (senão a conferência travaria o Publicar)
+    const antes: CtxAnunciar = { f: [...F, '33333333-3333-4333-8333-333333333333'], d: sug.texto, t: 'moeda', c: { pais: 'Brasil' }, ia: ['tipo', 'pais'], g: 1, p: 900, q: 2, b: 1 };
+    const falhou = resp(aposIdentificar(antes, null, false));
+    expect(falhou.contexto).toEqual({ f: antes.f, d: sug.texto, t: 'moeda', c: { pais: 'Brasil' }, ia: ['tipo', 'pais'], g: 1, p: 900, q: 2 });
+    expect(falhou.textos[0]).toContain('Juntei as fotos: agora são 3.');
+    // a IA respondeu sem reconhecer nada desta vez: o texto anterior fica
+    expect(resp(aposIdentificar(antes, { campos: {}, pecas: [] } as never, true)).contexto.d).toBe(sug.texto);
+    // a IA rodou antes e agora volta sem tipo: a marca g continua
+    expect(resp(aposIdentificar({ f: F, g: 1 }, { campos: {}, pecas: [] } as never, false)).contexto.g).toBe(1);
   });
 
   it('várias peças nas fotos (IA): vira lote de coleção com a quantidade; "É uma peça só" desfaz', () => {
@@ -167,11 +177,18 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(filtrarSugestaoIa(bruto, { texto: true })?.texto).toBe('Moeda 1 Real 1994\nBrasil\n\nEstado: SOB');
     expect(filtrarSugestaoIa(bruto)?.texto).toBeUndefined();   // pedido do site: sem texto (contrato fechado)
     expect(filtrarTextoIa('Raro')).toBeUndefined();
+    expect(filtrarTextoIa('Moeda 1 Real 1994\nPeça raríssima\nEstado: SOB')).toBe('Moeda 1 Real 1994\nEstado: SOB');
     expect(filtrarTextoIa('x'.repeat(2000))).toBeUndefined();   // linha longa demais cai
     expect((filtrarTextoIa(Array.from({ length: 80 }, (_, i) => `Linha número ${i} da lista`).join('\n')) ?? '').length).toBeLessThanOrEqual(900);
     expect(textoAnuncioOk('  abc  \n\n\n\n def ghi jkl ')).toEqual({ ok: true, v: 'abc\n\ndef ghi jkl' });
     expect(textoAnuncioOk('x'.repeat(DESCRICAO_MAX + 1)).ok).toBe(false);
     expect(textoDosCampos(null)).toBeNull();
+  });
+
+  it('base64 das fotos (Worker): igual ao do Node, também acima de um pedaço (32 KB)', () => {
+    const b = new Uint8Array(100_000).map((_, i) => (i * 31 + 7) % 256);
+    expect(base64(b)).toBe(Buffer.from(b).toString('base64'));
+    expect(base64(new Uint8Array(0))).toBe('');
   });
 
   it('título do site: 1ª linha do texto, sem marcador, até 120 letras cortadas numa palavra', () => {

@@ -67,7 +67,7 @@ export const IA_TEXTO_MAX = 900;
 
 /** Palavras que denunciam valor, raridade, oportunidade ou autenticidade (A56): texto com elas é descartado. */
 const PROIBIDO =
-  /(r\$|\bus\$|\$\s?\d|\bpre[çc]o|\bvalor|\bvale\b|\bvalios|\bcar[ao]s?\b|\bbarat|\braro|\brara|\braridade|\bescass|\boportunidade|\binvest|\blucro|\baut[eê]ntic|\boriginal\b|\bverdadeir|\bfals[ao]|\bfalsifica|\bgarant|\bcertificad|\bmercado|\bcota[çc][ãa]o|\bavalia[çc])/i;
+  /(r\$|\bus\$|\$\s?\d|\bpre[çc]o|\bvalor|\bvale\b|\bvalios|\bcar[ao]s?\b|\bbarat|\braro|\brara|\brar[íi]ssim|\braridade|\bescass|\boportunidade|\binvest|\blucro|\baut[eê]ntic|\boriginal\b|\bverdadeir|\bfals[ao]|\bfalsifica|\bgarant|\bcertificad|\bmercado|\bcota[çc][ãa]o|\bavalia[çc])/i;
 // eslint-disable-next-line no-control-regex -- recusar caracteres de controle é o objetivo
 const CONTROLE = /[\u0000-\u001f\u007f-\u009f<>]/;
 

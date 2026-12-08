@@ -23,15 +23,19 @@ const TAMANHO_MAX = 512 * 1024;
 /** Base64 sem Buffer (o Worker não tem módulos do Node). */
 export function base64(b: Uint8Array): string {
   let s = '';
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  // apply em pedaços (o espalhamento "..." custava ~5x mais CPU: 8 fotos passavam dos 10 ms do plano grátis, revisão de 08/12/2026)
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[]);
   return btoa(s);
 }
 
+/** Procura o trecho pulando direto para cada ocorrência do 1º byte (indexOf nativo): a volta byte a byte pesava na CPU do Worker. */
 const temTrecho = (b: Uint8Array, txt: string): boolean => {
   const alvo = [...txt].map((ch) => ch.charCodeAt(0));
-  outer: for (let i = 0; i + alvo.length <= b.length; i++) {
-    for (let j = 0; j < alvo.length; j++) if (b[i + j] !== alvo[j]) continue outer;
-    return true;
+  const primeiro = alvo[0] as number;
+  for (let i = b.indexOf(primeiro); i !== -1 && i + alvo.length <= b.length; i = b.indexOf(primeiro, i + 1)) {
+    let ok = true;
+    for (let j = 1; j < alvo.length; j++) if (b[i + j] !== alvo[j]) { ok = false; break; }
+    if (ok) return true;
   }
   return false;
 };
@@ -66,9 +70,9 @@ export function criarIaGemini(op: OpcoesGemini): IaPort {
   const base = (op.base ?? BASE_GEMINI).replace(/\/+$/, '');
   return {
     async identificar(imagem, pedido, sinal): Promise<ResultadoIa> {
-      const imagens = (Array.isArray(imagem) ? imagem : [imagem]).slice(0, IMAGENS_MAX);
-      // A53: sem garantia de imagem limpa, nada sai (basta uma das fotos estar fora).
-      if (imagens.length === 0 || !imagens.every(webpSemMetadados)) return { tipo: 'nao_enviado' };
+      // A53: só sai foto com garantia de imagem limpa; a que não tiver fica de fora (nenhuma limpa = nada sai).
+      const imagens = (Array.isArray(imagem) ? imagem : [imagem]).slice(0, IMAGENS_MAX).filter(webpSemMetadados);
+      if (imagens.length === 0) return { tipo: 'nao_enviado' };
       // Várias fotos: cada uma vai numerada ("Foto 2 de 5:"); sem o número, o modelo pulava fotos (prova de 08/12/2026).
       const img = (b: Uint8Array) => ({ inline_data: { mime_type: 'image/webp', data: base64(b) } });
       const partes = [...(imagens.length > 1 ? imagens.flatMap((b, k) => [{ text: `Foto ${k + 1} de ${imagens.length}:` }, img(b)]) : [img(imagens[0] as Uint8Array)]), { text: INSTRUCAO[pedido] }];

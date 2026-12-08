@@ -221,6 +221,17 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const sug = (await a.adm.query(`SELECT sugestao FROM balcao.sugestao_ia WHERE conta_id = $1`, [p.id])).rows;
     expect(sug).toHaveLength(1);
     expect(sug[0].sugestao).toMatchObject({ texto: expect.stringContaining('Moeda 1 Real 1994'), variante: { texto: 'Possível cunho descentralizado' } });
+    // Foto a mais depois do texto: a IA lê de novo as 4; se ela falhar na rodada seguinte, o texto e a conferência ficam.
+    expect((await foto(de, undefined, undefined, B)).status).toBe(200);
+    expect(await diz(de, '', 'fotos_fim', B)).toContain('Moeda 1 Real 1994');
+    expect(sim.detalhe().requisicoes).toBe(2);
+    sim.cenario('429');
+    try {
+      expect((await foto(de, undefined, undefined, B)).status).toBe(200);
+      const junta = await diz(de, '', 'fotos_fim', B);
+      expect(junta).toContain('Juntei as fotos: agora são 5.');
+      expect(junta).toContain('Moeda 1 Real 1994\nBrasil, Plano Real');
+    } finally { sim.cenario('sucesso'); }
     expect(await diz(de, '50', undefined, B)).toContain('também preenchi por baixo');
     await diz(de, 'Publicar', undefined, B);
     const lista = await anunciosDa(p.id);

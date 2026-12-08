@@ -272,7 +272,13 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
  * Fotos novas depois do texto: a IA escreve de novo, a menos que a pessoa já tenha escrito o texto dela (m) — aí só soma as fotos.
  */
 export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: boolean, pre: string[] = []): Passo {
-  const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(x.p !== undefined ? { p: x.p } : {}), ...(iaRodou ? { g: 1 as const } : {}) };
+  // Fotos a mais depois do texto e a IA não respondeu desta vez (limite, tempo, resposta inválida): fica tudo como estava (texto, dados
+  // e a marca de que a IA já rodou, senão a conferência obrigatória da 1ª rodada travaria o Publicar); só as fotos novas entram.
+  if ((!iaRodou || !s || (!s.tipo && !s.texto)) && x.d) {
+    const y: CtxAnunciar = { ...x }; delete y.b; delete y.e;
+    return perguntaTexto(y, [...pre, `Juntei as fotos: agora são ${x.f.length}.`]);
+  }
+  const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(x.p !== undefined ? { p: x.p } : {}), ...(iaRodou || x.g ? { g: 1 as const } : {}) };
   const q = contarPecas(s);
   if (q) base.q = q;
   const texto = s?.texto ? textoAnuncioOk(s.texto) : null;
