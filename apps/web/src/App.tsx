@@ -41,6 +41,7 @@ const Moderacao = lazy(() => import('./moderacao/Moderacao'));
 const Termos = lazy(() => import('./paginas/TextoLegal').then((m) => ({ default: m.Termos })));
 const PoliticaPrivacidade = lazy(() => import('./paginas/TextoLegal').then((m) => ({ default: m.PoliticaPrivacidade })));
 const Regras = lazy(() => import('./paginas/Informativas').then((m) => ({ default: m.Regras })));
+const Planos = lazy(() => import('./paginas/Planos'));
 const ComoFunciona = lazy(() => import('./paginas/Informativas').then((m) => ({ default: m.ComoFunciona })));
 const LEITURAS: Record<string, typeof Termos> = { '/termos': Termos, '/politica-de-privacidade': PoliticaPrivacidade, '/regras': Regras, '/como-funciona': ComoFunciona };
 
@@ -157,6 +158,13 @@ export function App() {
     corpo = (
       <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
         <Tela />
+      </Suspense>
+    );
+  }
+  else if (caminho === '/planos') {
+    corpo = (
+      <Suspense fallback={<p className="carregando__texto" role="status">Carregando…</p>}>
+        <Planos />
       </Suspense>
     );
   }

@@ -391,6 +391,9 @@ export function Rodape() {
           <li>
             <Link href="/como-funciona">Como funciona</Link>
           </li>
+          <li>
+            <Link href="/planos">Planos</Link>
+          </li>
         </ul>
         <p>O Balcão não recebe pagamento nem garante a negociação.</p>
       </div>

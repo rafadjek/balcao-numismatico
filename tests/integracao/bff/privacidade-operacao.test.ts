@@ -216,6 +216,7 @@ describe('saúde e canais do admin (A46/A47)', () => {
     await a.adm.query(`DELETE FROM balcao.canal`);   // o ambiente apaga os canais a cada e-mail; aqui montamos os do M1
     await a.adm.query(`INSERT INTO balcao.canal (nome, ligado, estado, erro_codigo) VALUES ('whatsapp', false, 'desligado', 'AGUARDANDO_CREDENCIAL'), ('ia', false, 'desligado', NULL), ('canal_extra', false, 'desligado', NULL)`);
     await a.adm.query(`UPDATE balcao.cota SET usado = 85, reservado = 0, teto = 100, medido_em = now(), fonte = 'teste' WHERE recurso = 'banco'`);
+    await a.adm.query(`UPDATE balcao.cota SET medido_em = NULL WHERE recurso = 'arquivos'`);   // 0490: o tick mede as fotos; aqui o caso "sem dado"
     expect((await h(A, 'GET', '/api/admin/saude', outro)).json.erro?.codigo).toBe('PAPEL_NAO_PERMITIDO');
     expect((await h(A, 'GET', '/api/admin/saude', null)).status).toBe(401);
     let s = await h(B, 'GET', '/api/admin/saude', admin);

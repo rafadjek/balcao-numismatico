@@ -1,7 +1,8 @@
 -- 0490 (07/12/2026): pedido do Rafael ("criar uma tarefa para ir me avisando" e a página de planos com lista de espera).
 -- 1. Medição de uso, de hora em hora, pelo tick: banco (tamanho real), fotos (bytes registrados das fotos), IA por foto (teto do dia),
 --    mensagens do robô (teto de 24 h do chip) e contas ativas (gatilho de 500 para começar a cobrar). Banco e fotos passam a encher
---    os medidores do /admin (balcao.cota, que até aqui ficava "sem dado") e, com isso, também a trava de 95% da 0160.
+--    os medidores do /admin (balcao.cota, que até aqui ficava "sem dado"). A trava de 95% da 0160 (cota_verificar) ainda não é
+--    chamada pelo BFF: a medição só informa.
 -- 2. Aviso pelo WhatsApp do robô ao número ligado à conta admin quando um recurso SOBE de faixa: 50%, 70% e 90% para banco, fotos e
 --    contas; só 90% para IA e robô (eles zeram todo dia). No máximo 1 mensagem a cada 20 h, juntando tudo o que subiu. Sem número de
 --    admin ligado: nada sai e a faixa não anda (o aviso vai quando o número for ligado). Descer de faixa é silencioso.
@@ -176,6 +177,8 @@ BEGIN
                                       THEN 'Algo passou de 90%: hora de decidir a mudança de plano ou ligar a cobrança.'
                                       ELSE 'Nada para fazer agora; é só para acompanhar.' END
           || pg_catalog.chr(10) || 'Painel: {site}/admin';
+    -- Aviso antigo que não saiu (robô desligado) é trocado pelo novo: nunca chegam vários atrasados de uma vez.
+    UPDATE balcao.wa_envio SET estado = 'cancelado', erro_codigo = 'SUBSTITUIDO' WHERE tipo = 'aviso' AND estado = 'pendente';
     INSERT INTO balcao.wa_envio (numero_hmac, tipo, texto) SELECT n, 'aviso', pg_catalog.left(v_txt, 2000) FROM interno.uso_numeros_admin() AS n;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     UPDATE balcao.uso_aviso u SET faixa = (v_novas ->> u.recurso)::smallint, avisado_em = v_agora WHERE v_novas ? u.recurso;

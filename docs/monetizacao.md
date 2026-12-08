@@ -1,6 +1,17 @@
 # Como o Balcão pode se pagar (estudo, 07/12/2026)
 
-Estudo para o Rafael decidir. Nada aqui está ligado no site. Valores são **propostas**; preços de terceiros marcados [RESUMO] vieram de busca, não de tabela oficial.
+Estudo para o Rafael decidir. **Decisões dele na seção 0.** Nada é cobrado; só a página /planos (lista de espera) e o aviso de uso estão no código (migração 0490). Valores são **propostas**; preços de terceiros marcados [RESUMO] vieram de busca, não de tabela oficial.
+
+## 0. Decidido pelo Rafael (entrevista de 07/12/2026)
+- **Formas de cobrar:** só **plano para vendedor** e **Radar na hora** (comprador). Destaque avulso, patrocínio e apoio ficaram de fora.
+- **Grátis:** até **10 anúncios no ar** ao mesmo tempo.
+- **Plano do vendedor:** **um plano só**, simples ("o pessoal do ramo é mais velho"). Preço posto na página: **R$ 19,90/mês** (até 100 peças, prioridade no Facebook e na vitrine de domingo, IA para 30 anúncios/dia). Ele não escolheu valor; R$ 19,90 veio da skill `pricing` (preço muito baixo atrai quem nunca pagaria) e cabe na frase "menos de uma moeda de R$ 1 por dia". Trocar: `apps/web/src/paginas/Planos.tsx`.
+- **Radar na hora:** **R$ 4,90/mês**, separado.
+- **Quando:** grátis até o gatilho (500 contas ou espaço grátis perto do fim), **sem "membro fundador"**; aviso 30 dias antes.
+- **Receber:** **Mercado Pago automático** (Pix e cartão, renovação mensal). Ainda não integrado.
+- **Aviso de uso:** pelo **WhatsApp do robô**, para o número ligado à conta admin (50/70/90%).
+- **Página:** no ar já, **com lista de espera** (/planos, link no rodapé).
+- **Promessas feitas na página (manter ao ligar a cobrança):** nada é apagado (acima de 10, os anúncios ficam pausados e a pessoa escolhe quais ficam no ar); 7 dias de arrependimento com devolução total; cancela quando quiser, vale até o fim do mês pago; o Balcão continua sem receber o pagamento das peças.
 
 ## 1. Quanto precisa entrar
 
@@ -47,7 +58,7 @@ Com 200 vendedores ativos: 20 no Colecionador (R$ 198) + 5 Lojas (R$ 150) + 30 d
 ## 5. Quando começar a cobrar
 
 - **Lançamento grátis** até um gatilho: 500 contas **ou** fotos/banco passando de 70% do gratuito (o aviso automático conta isso).
-- **Membro fundador:** quem se cadastrar antes da cobrança ganha o Colecionador grátis por 6 meses e depois 50% de desconto vitalício. Gera pressa para entrar agora.
+- ~~Membro fundador~~ (descartado pelo Rafael em 07/12/2026).
 - Avisar com 30 dias de antecedência (Termos novos e aceite, como já existe).
 
 ## 6. Como receber

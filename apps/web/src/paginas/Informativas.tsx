@@ -61,7 +61,7 @@ export const COMO_FUNCIONA = `O Balcão é um site gratuito onde colecionadores 
 - Não faz entrega nem calcula frete.
 - Não garante a autenticidade nem a conservação de nenhuma peça.
 - Não garante que a negociação dê certo.
-- Não cobra nada e não mostra propaganda.
+- Não mostra propaganda. Hoje não cobra nada; os planos previstos para quem usa mais estão na página Planos.
 
 ## Para negociar com segurança
 - Peça mais fotos e, se puder, veja a peça pessoalmente.

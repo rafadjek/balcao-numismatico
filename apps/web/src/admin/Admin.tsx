@@ -13,6 +13,7 @@ import { AvisoFalha, CartelaCarregando, CartelaConta, ErroCarga, PedeEntrar, dat
 import { ModalReautenticar } from '../conta/Reautenticar';
 import { AdminWhatsapp } from './AdminWhatsapp';
 import { AdminCatalogo, AdminFacebook } from './AdminFacebook';
+import { AdminPlanos } from './AdminPlanos';
 
 type Saude = z.infer<typeof SaudeAdmin>;
 type NomeCanal = Saude['canais'][number]['nome'];
@@ -501,6 +502,9 @@ function Painel() {
           <p className="adm-nota">Credenciais: aviso aos 30, 14, 7 e 1 dia do vencimento. Renove, teste o disparo, troque a data e só então revogue a antiga.</p>
         </CartelaConta>
       </div>
+      <CartelaConta icone="termometro" titulo="Planos e avisos de uso" nivel={2} id="planos">
+        <AdminPlanos />
+      </CartelaConta>
       <CartelaConta icone="chave" titulo="Papéis" nivel={2} id="papeis">
         <Papeis />
       </CartelaConta>

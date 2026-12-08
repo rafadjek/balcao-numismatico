@@ -126,7 +126,7 @@ beforeAll(async () => {
   const banco = await novoBanco();
   adm = await conectarAdmin(banco);
   m = await conectarMigrador(banco);
-  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242', '0250', '0300', '0400', '0410', '0420', '0430', '0440', '0450', '0451', '0460', '0470', '0480']);
+  expect((await executar(m)).aplicadas.map((x) => x.slice(0, 4))).toEqual(['0100', '0110', '0111', '0112', '0120', '0121', '0130', '0131', '0140', '0141', '0150', '0160', '0161', '0170', '0180', '0190', '0200', '0210', '0220', '0230', '0240', '0241', '0242', '0250', '0300', '0400', '0410', '0420', '0430', '0440', '0450', '0451', '0460', '0470', '0480', '0490']);
   const l = await abrirLogins(adm, banco, 'service_role', 6);
   bff = l.clientes;
   fecharBff = l.fechar;
@@ -157,7 +157,8 @@ describe('exportação (A35)', () => {
     const lido = await R('exportacao_ler', A.hash, { token });
     expect(lido.status).toBe(200);
     const d = lido.corpo.dados;
-    expect(Object.keys(d).sort()).toEqual(['album', 'alertas', 'anuncios', 'avaliacoes', 'consentimentos', 'facebook', 'ia', 'interesses', 'perfil', 'whatsapp']);
+    expect(Object.keys(d).sort()).toEqual(['album', 'alertas', 'anuncios', 'avaliacoes', 'consentimentos', 'facebook', 'ia', 'interesses', 'lista_espera', 'perfil', 'whatsapp']);
+    expect(d.lista_espera).toBeNull();   // 0490: fora da lista de espera (o caso com dados está no m8)
     expect(d.album).toEqual([]);   // 0460: Meu Álbum vazio (o caso com dados está no m5)
     expect(d.ia).toEqual({ usos: [], sugestoes: [] });   // 0242: sem uso da IA, blocos vazios (o caso com dados está na integração)
     expect(d.perfil.id).toBe(A.id);
