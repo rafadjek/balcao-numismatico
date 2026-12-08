@@ -4,8 +4,10 @@
  * de resposta (responseJsonSchema). A chave vai no cabeçalho x-goog-api-key, nunca na URL. Nada aqui registra imagem, resposta ou chave.
  * Modelos em ordem: 404, 429 ou 5xx passam ao seguinte; outro erro para (A51: a rota responde "indisponível").
  */
-import { ESQUEMA_GEMINI_ANUNCIO, ESQUEMA_GEMINI_BUSCA, INSTRUCAO_IA_ANUNCIO, INSTRUCAO_IA_BUSCA } from '@balcao/shared/dominio';
-import type { IaPort, ResultadoIa } from './portas.ts';
+import {
+  ESQUEMA_GEMINI_ANUNCIO, ESQUEMA_GEMINI_ANUNCIO_TEXTO, ESQUEMA_GEMINI_BUSCA, INSTRUCAO_IA_ANUNCIO, INSTRUCAO_IA_ANUNCIO_TEXTO, INSTRUCAO_IA_BUSCA
+} from '@balcao/shared/dominio';
+import type { IaPort, PedidoIa, ResultadoIa } from './portas.ts';
 
 export interface OpcoesGemini {
   chave: string;
@@ -54,18 +56,27 @@ function textoDe(j: unknown): string | null {
   return t.length > 0 && t.length <= 20_000 ? t : null;
 }
 
+const INSTRUCAO: Record<PedidoIa, string> = { anuncio: INSTRUCAO_IA_ANUNCIO, busca: INSTRUCAO_IA_BUSCA, anuncio_texto: INSTRUCAO_IA_ANUNCIO_TEXTO };
+const ESQUEMA: Record<PedidoIa, unknown> = { anuncio: ESQUEMA_GEMINI_ANUNCIO, busca: ESQUEMA_GEMINI_BUSCA, anuncio_texto: ESQUEMA_GEMINI_ANUNCIO_TEXTO };
+/** Até 8 fotos num pedido (o anúncio tem no máximo 8). */
+const IMAGENS_MAX = 8;
+
 export function criarIaGemini(op: OpcoesGemini): IaPort {
   const f = op.fetch ?? fetch;
   const base = (op.base ?? BASE_GEMINI).replace(/\/+$/, '');
   return {
     async identificar(imagem, pedido, sinal): Promise<ResultadoIa> {
-      if (!webpSemMetadados(imagem)) return { tipo: 'nao_enviado' };   // A53: sem garantia de imagem limpa, nada sai
+      const imagens = (Array.isArray(imagem) ? imagem : [imagem]).slice(0, IMAGENS_MAX);
+      // A53: sem garantia de imagem limpa, nada sai (basta uma das fotos estar fora).
+      if (imagens.length === 0 || !imagens.every(webpSemMetadados)) return { tipo: 'nao_enviado' };
+      const partes = [...imagens.map((b) => ({ inline_data: { mime_type: 'image/webp', data: base64(b) } })), { text: INSTRUCAO[pedido] }];
       // maxOutputTokens corta resposta que desanda (vira inválida e é tentada de novo dentro dos 10 s); raciocínio mínimo só nos
       // modelos "lite" (o flash comum recusa 'minimal' com 400).
       const corpoDe = (modelo: string) => JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/webp', data: base64(imagem) } }, { text: pedido === 'busca' ? INSTRUCAO_IA_BUSCA : INSTRUCAO_IA_ANUNCIO }] }],
+        contents: [{ role: 'user', parts: partes }],
         generationConfig: {
-          responseMimeType: 'application/json', responseJsonSchema: pedido === 'busca' ? ESQUEMA_GEMINI_BUSCA : ESQUEMA_GEMINI_ANUNCIO, temperature: 0, maxOutputTokens: 800,
+          // O texto do anúncio (até 900 letras + lista de peças) precisa de mais espaço que os campos soltos.
+          responseMimeType: 'application/json', responseJsonSchema: ESQUEMA[pedido], temperature: 0, maxOutputTokens: pedido === 'anuncio_texto' ? 1600 : 800,
           ...(modelo.includes('lite') ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {})
         }
       });

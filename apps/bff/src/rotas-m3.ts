@@ -16,8 +16,8 @@ import { verificarAssinatura } from './interno.ts';
 import { ipHmac } from './ip.ts';
 import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, ProcessadorPort, RespostaRpc } from './portas.ts';
 import {
-  FOTOS_MAX, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FORA, TEXTO_FOTOS_DEPOIS,
-  TEXTO_MIDIA_FORA, aposIdentificar, categoriaDe, corpoAnuncio, faltando, lerCtx, passoAnunciar, textoFotos, type CtxAnunciar, type Passo
+  FOTOS_MAX, TEXTO_AGUARDE, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FORA, TEXTO_FOTOS_DEPOIS,
+  TEXTO_MIDIA_FORA, aposIdentificar, avisoFotos, categoriaDe, corpoAnuncio, faltando, lerCtx, passoAnunciar, perguntaTexto, textoFotos, type CtxAnunciar, type Passo
 } from './robo-anunciar.ts';
 import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
@@ -218,8 +218,11 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
   const aceito = (c: Contexto) => c.json(Aceito.parse({ aceito: true }));
 
   // ------------------------------------------------------------------ anunciar pelo WhatsApp (opção 6)
+  /** Etapas que aceitam fotos: a das fotos e a do texto (fotos a mais depois do anúncio escrito; a IA escreve de novo). */
+  const recebeFotos = (estado: string): boolean => estado === 'anunciar_fotos' || estado === 'anunciar_texto';
   const portaIa = criarPortaIa(d.ia);
-  type Resp = { textos: string[]; estado: string; contexto: Obj };
+  /** manter: não cancela a resposta que ainda está na fila (o "aguarde" das fotos, 0500). */
+  type Resp = { textos: string[]; estado: string; contexto: Obj; manter?: boolean };
   /** Menu de vendedor (número ligado a uma conta) ou de comprador (sem conta ligada). */
   const menuCom = (pre?: string, vendedor = true): Resp => {
     const m = vendedor ? TEXTO_MENU : TEXTO_MENU_COMPRADOR;
@@ -247,17 +250,21 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
   const rpcS = (fn: FuncaoRpc, hash: string, ctx: Record<string, unknown>, dados: Record<string, unknown>) => rpc(fn, hash, ctx, dados);
   const doPasso = (p: Extract<Passo, { acao: 'responder' }>): Resp => ({ textos: p.textos, estado: p.estado, contexto: p.contexto });
 
-  /** PRONTO: IA pela 1ª foto quando a conta aceitou o aviso e o canal está ligado; senão (ou se falhar) pergunta à mão. */
-  async function identificar(x: CtxAnunciar, num: string, cfg: Config, ctx: Record<string, unknown>): Promise<Resp> {
-    return comSessao(num, ctx, async (hash) => {
+  /**
+   * Fim do lote de fotos (ou Continuar): a IA olha TODAS as fotos num pedido só e escreve o texto do anúncio, quando a conta aceitou o
+   * aviso e o canal está ligado; senão (ou se falhar) a pessoa escreve. A resposta não cancela o "aguarde" que ainda não saiu.
+   */
+  async function identificar(x: CtxAnunciar, num: string, cfg: Config, ctx: Record<string, unknown>, pre: string[] = []): Promise<Resp> {
+    const r = await comSessao(num, ctx, async (hash) => {
       let s: SugestaoIa | null = null;
       let rodou = false;
       try {
-        const r = await identificarComIa({ banco: d.banco, log: d.log, armazenamento: d.armazenamento, portaIa }, cfg, hash, ctx, 'anuncio', x.f[0] as string, IA_CONSENTIMENTO_VERSAO);
+        const r = await identificarComIa({ banco: d.banco, log: d.log, armazenamento: d.armazenamento, portaIa }, cfg, hash, ctx, 'anuncio', x.f[0] as string, IA_CONSENTIMENTO_VERSAO, x.f.slice(1));
         if (r.tipo === 'ok') { s = r.valor as SugestaoIa; rodou = true; }
       } catch { /* banco fora na IA: segue à mão */ }
-      return doPasso(aposIdentificar(x, s, rodou) as Extract<Passo, { acao: 'responder' }>);
+      return doPasso(aposIdentificar(x, s, rodou, pre) as Extract<Passo, { acao: 'responder' }>);
     }, cfg.siteOrigin);
+    return { ...r, manter: true };
   }
 
   /** CANCELAR: as fotos da conversa vão para a limpeza (o tick apaga os arquivos e as linhas). */
@@ -352,17 +359,25 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         return cancelar(p.contexto, num, site, ctx);
       }
       case 'midia': {
-        // Fim de um lote de fotos (a VM avisa quando as fotos param de chegar): um resumo só, com Continuar.
+        // Fim de um lote de fotos (a VM avisa quando as fotos param de chegar): a IA escreve o anúncio na hora (sem Continuar).
         if (cmd.midia === 'fotos_fim') {
-          if (conv.estado !== 'anunciar_fotos') return { textos: [], estado: conv.estado, contexto: conv.contexto };
+          if (!recebeFotos(conv.estado)) return { textos: [], estado: conv.estado, contexto: conv.contexto };
           const x = lerCtx(conv.contexto);
-          const y = { ...x }; delete y.e;
-          return { textos: [textoFotos(x)], estado: conv.estado, contexto: y as unknown as Obj };
+          const y = { ...x }; delete y.e; delete y.b;
+          const aviso = avisoFotos(x);
+          // Nenhuma foto chegou: pede de novo, sem gastar a IA.
+          if (y.f.length === 0) return { textos: [textoFotos(x)], estado: 'anunciar_fotos', contexto: y as unknown as Obj, manter: true };
+          // Fotos a mais depois que a pessoa escreveu o texto dela: só junta (a IA não troca o texto escrito à mão).
+          if (y.m) return { ...doPasso(perguntaTexto(y, [`Juntei as fotos: agora são ${y.f.length}.${aviso ? ` ${aviso}` : ''}`]) as Extract<Passo, { acao: 'responder' }>), manter: true };
+          return identificar(y, num, cfg, ctx, aviso ? [aviso] : []);
         }
         if (!emAnuncio(conv.estado)) return menu(cmd.midia.startsWith('imagem') ? TEXTO_FOTO_FORA : TEXTO_MIDIA_FORA);
-        if (conv.estado !== 'anunciar_fotos') return { textos: [TEXTO_FOTOS_DEPOIS], estado: conv.estado, contexto: conv.contexto };
+        if (!recebeFotos(conv.estado)) return { textos: [TEXTO_FOTOS_DEPOIS], estado: conv.estado, contexto: conv.contexto };
         // Foto que não chegou ou grande demais: marca e avisa no resumo do lote (fotos_fim), sem uma mensagem por foto.
-        if (cmd.midia === 'imagem_falhou' || cmd.midia === 'imagem_grande') return { textos: [], estado: conv.estado, contexto: (({ e, ...x }) => ({ ...x, e: e === 2 ? 2 : 1 }))(lerCtx(conv.contexto)) as unknown as Obj };
+        if (cmd.midia === 'imagem_falhou' || cmd.midia === 'imagem_grande') {
+          const x = lerCtx(conv.contexto);
+          return { textos: x.b ? [] : [TEXTO_AGUARDE], estado: conv.estado, contexto: { ...x, b: 1, e: x.e === 2 ? 2 : 1 } as unknown as Obj, manter: true };
+        }
         return { textos: [textoFotos(lerCtx(conv.contexto))], estado: conv.estado, contexto: conv.contexto };
       }
       case 'menu': return menu(cmd.naoEntendi ? TEXTO_NAO_ENTENDI : undefined);
@@ -419,7 +434,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
 
   const responder = async (ctx: Record<string, unknown>, num: string, resp: Resp): Promise<void> => {
     const textos = resp.textos.map((t) => t.slice(0, 2000));
-    const f = await rpcI('robo_responder', ctx, { numero_hmac: num, estado: resp.estado, contexto: resp.contexto, textos });
+    const f = await rpcI('robo_responder', ctx, { numero_hmac: num, estado: resp.estado, contexto: resp.contexto, textos, ...(resp.manter ? { manter: true } : {}) });
     if (f.status !== 200) d.log({ evento: 'robo_responder_falhou', status: f.status });
   };
 
@@ -458,26 +473,28 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
     const estado = String(r.corpo.estado ?? 'inicio');
     const contexto = (r.corpo.contexto ?? {}) as Obj;
     let resp: Resp;
-    if (estado !== 'anunciar_fotos') {
+    if (!recebeFotos(estado)) {
       resp = emAnuncio(estado) ? { textos: [TEXTO_FOTOS_DEPOIS], estado, contexto } : menuCom(TEXTO_FOTO_FORA, r.corpo.conta !== null && r.corpo.conta !== undefined);
     } else {
-      // Fotos chegam em lote (várias de uma vez): cada uma é guardada em silêncio e o resumo sai no fim do lote (midia 'fotos_fim').
+      // Fotos chegam em lote (várias de uma vez): a 1ª do lote leva o "aguarde" (pedido do Rafael, 08/12/2026), as outras são guardadas
+      // em silêncio e o anúncio sai no fim do lote (midia 'fotos_fim'). Nada aqui cancela o "aguarde" que ainda não saiu (manter).
       const x = lerCtx(contexto);
+      const aguarde = x.b ? [] : [TEXTO_AGUARDE];
       const img = x.f.length >= FOTOS_MAX ? null : deBase64(corpo.imagem_b64);
-      const marcar = (e: 1 | 2 = 1): Resp => ({ textos: [], estado, contexto: { ...x, e: x.e === 2 ? 2 : e } as unknown as Obj });
-      if (x.f.length >= FOTOS_MAX) resp = { textos: [], estado, contexto: x as unknown as Obj };
+      const marcar = (e: 1 | 2 = 1): Resp => ({ textos: aguarde, estado, contexto: { ...x, b: 1, e: x.e === 2 ? 2 : e } as unknown as Obj, manter: true });
+      if (x.f.length >= FOTOS_MAX) resp = { textos: aguarde, estado, contexto: { ...x, b: 1 } as unknown as Obj, manter: true };
       else if (!img || img.length === 0 || img.length > FOTO_MAX_BYTES) resp = marcar();
       else {
         resp = await comSessao(prot.numero_hmac, ctx, async (hash) => {
           const fluxo = new Response(img).body as ReadableStream<Uint8Array<ArrayBuffer>>;
           try {
             const f = await receberFoto({ banco: d.banco, log: d.log, processador: d.processador, armazenamento: d.armazenamento }, hash, ctx, { fluxo, tamanho: img.length, falha: () => null }, corpo.tipo);
-            const y: CtxAnunciar = { ...x, f: [...x.f, f.id] };
-            return { textos: [], estado, contexto: y as unknown as Obj };
+            const y: CtxAnunciar = { ...x, f: [...x.f, f.id], b: 1 };
+            return { textos: aguarde, estado, contexto: y as unknown as Obj, manter: true };
           } catch (e) {
             if (!(e instanceof ErroApi)) throw e;
             if (e.codigo === 'CONTA_SUSPENSA' || e.codigo === 'CONTA_BANIDA') return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
-            if (e.codigo === 'LIMITE_ATINGIDO') return { textos: ['Você chegou ao limite de fotos por agora. Tente mais tarde.'], estado, contexto: x as unknown as Obj };
+            if (e.codigo === 'LIMITE_ATINGIDO') return { textos: ['Você chegou ao limite de fotos por agora. Tente mais tarde.'], estado, contexto: { ...x, b: 1 } as unknown as Obj, manter: true };
             return marcar(e.codigo === 'COTA_ARMAZENAMENTO' ? 2 : 1);
           }
         }, cfg.siteOrigin);

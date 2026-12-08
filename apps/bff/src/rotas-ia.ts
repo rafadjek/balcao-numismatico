@@ -16,7 +16,7 @@ import { bytes, sha256Hex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { criarIaGemini, webpSemMetadados } from './ia-gemini.ts';
 import { ipHmac } from './ip.ts';
-import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, RespostaRpc } from './portas.ts';
+import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, PedidoIa, RespostaRpc } from './portas.ts';
 import { lerCookie } from './rotas-contas.ts';
 import { csrfDe, igualConstante } from './sessao.ts';
 import type { Contexto, IpConfiavel, Variaveis } from './tipos.ts';
@@ -52,7 +52,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Chama a IA dentro do tempo total; resposta inválida (ou que não sobra nada na lista branca) tenta de novo, até IA_TENTATIVAS.
  * `enviado` = alguma tentativa chegou a sair para a IA (0241: só isso conta no teto global e no limite de falhas da conta).
  */
-async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busca'): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
+async function perguntar(ia: IaPort, imagem: Uint8Array | Uint8Array[], tipo: PedidoIa): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
   const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
   let enviado = false;
   for (let i = 0; i < IA_TENTATIVAS; i++) {
@@ -62,7 +62,7 @@ async function perguntar(ia: IaPort, imagem: Uint8Array, tipo: 'anuncio' | 'busc
     enviado = true;
     if (x.tipo === 'indisponivel') return { tecnica: x.tecnica, enviado };
     if (x.tipo === 'ok') {
-      const v = tipo === 'anuncio' ? filtrarSugestaoIa(x.dados) : filtrarTermosIa(x.dados);
+      const v = tipo === 'busca' ? filtrarTermosIa(x.dados) : filtrarSugestaoIa(x.dados, { texto: tipo === 'anuncio_texto' });
       if (v) return { valor: v };
     }
   }
@@ -92,7 +92,12 @@ export type ResultadoIdentificar =
  */
 export async function identificarComIa(
   d: { banco: Banco; log: (e: Record<string, unknown>) => void; armazenamento?: ArmazenamentoPort | undefined; portaIa: (cfg: Config) => IaPort | null },
-  cfg: Config, hash: string, ctx: Record<string, unknown>, tipo: 'anuncio' | 'busca', fotoId: string, consentimentoVersao: string
+  cfg: Config, hash: string, ctx: Record<string, unknown>, tipo: 'anuncio' | 'busca', fotoId: string, consentimentoVersao: string,
+  /**
+   * Robô do WhatsApp: as outras fotos do mesmo anúncio (ids que o próprio BFF gravou na conversa da conta; lista vazia = só a 1ª). Com elas, a IA olha todas
+   * num pedido só e escreve o texto do anúncio ('anuncio_texto'). A reserva (consentimento, dono, limites) é pela 1ª foto: um uso só.
+   */
+  outrasFotos?: string[]
 ): Promise<ResultadoIdentificar> {
   let r: RespostaRpc;
   try { r = await d.banco.chamar('ia_reservar', hash, ctx, { tipo, foto_id: fotoId, consentimento_versao: consentimentoVersao }); } catch {
@@ -112,10 +117,16 @@ export async function identificarComIa(
   try {
     const ia = d.portaIa(cfg);
     if (!ia || !d.armazenamento) return await falhou(false, 'sem_chave', false);
-    const img = await d.armazenamento.ler(`${fotoId}/480.webp`);
-    // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia.
+    const arm = d.armazenamento;
+    const robo = tipo === 'anuncio' && outrasFotos !== undefined;
+    // Todas as fotos ao mesmo tempo (ler uma por vez somaria a espera de cada uma).
+    const imgs = await Promise.all([fotoId, ...(outrasFotos ?? []).filter((x) => x !== fotoId)].slice(0, 8).map((id) => arm.ler(`${id}/480.webp`).catch(() => null)));
+    // A53: só a imagem recodificada, sem metadados; se não der para garantir, não envia. No robô, foto que não leu fica de fora.
+    const img = imgs[0];
     if (!(img instanceof Uint8Array) || !webpSemMetadados(img)) return await falhou(false, 'imagem', false);
-    const p = await perguntar(ia, img, tipo);
+    const limpas: Uint8Array[] = [];
+    for (const b of imgs) if (b instanceof Uint8Array && webpSemMetadados(b)) limpas.push(b);
+    const p = await perguntar(ia, robo ? limpas : img, robo ? 'anuncio_texto' : tipo);
     if (!('valor' in p)) return await falhou(p.tecnica, !p.enviado ? 'imagem' : p.tecnica ? 'tecnica' : 'resposta_invalida', p.enviado);
     const fim = await d.banco.chamar('ia_concluir', hash, ctx, { reserva_id: reserva, resultado: 'ok', ...(tipo === 'anuncio' ? { sugestao: p.valor } : {}) });
     if (fim.status !== 200) return { tipo: 'indisponivel' };

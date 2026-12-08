@@ -112,6 +112,8 @@ export interface ArmazenamentoPort {
  * 'nao_enviado' = nada saiu para a IA (imagem com metadados): não conta em limite nenhum (0241).
  */
 export type ResultadoIa = { tipo: 'ok'; dados: unknown } | { tipo: 'invalida' } | { tipo: 'indisponivel'; tecnica: boolean } | { tipo: 'nao_enviado' };
+export type PedidoIa = 'anuncio' | 'busca' | 'anuncio_texto';
 export interface IaPort {
-  identificar(imagem: Uint8Array, pedido: 'anuncio' | 'busca', sinal: AbortSignal): Promise<ResultadoIa>;
+  /** 'anuncio_texto' (robô do WhatsApp): todas as fotos do anúncio num pedido só, com o texto do anúncio na resposta. */
+  identificar(imagem: Uint8Array | Uint8Array[], pedido: PedidoIa, sinal: AbortSignal): Promise<ResultadoIa>;
 }

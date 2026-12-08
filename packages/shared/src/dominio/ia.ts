@@ -55,7 +55,15 @@ export interface SugestaoIa {
    * cunho descentralizado). Sempre "indício, confira": o texto passa pelo mesmo filtro (sem valor, raridade ou autenticidade).
    */
   variante?: { texto: string; caixa: PecaIa['caixa'] };
+  /**
+   * Texto do anúncio escrito pela IA (robô do WhatsApp, 08/12/2026: todas as fotos de uma vez, no jeito dos anúncios de colecionador).
+   * Linha a linha pelo mesmo filtro (linha com preço, raridade ou autenticidade cai). Só no pedido 'anuncio_texto'.
+   */
+  texto?: string;
 }
+
+/** Tamanho máximo do texto do anúncio escrito pela IA (o anúncio aceita 2000; a conversa do robô guarda até 2000 bytes no total). */
+export const IA_TEXTO_MAX = 900;
 
 /** Palavras que denunciam valor, raridade, oportunidade ou autenticidade (A56): texto com elas é descartado. */
 const PROIBIDO =
@@ -83,7 +91,30 @@ function caixa(v: unknown): PecaIa['caixa'] {
  * Converte a resposta crua da IA (já em objeto) na sugestão permitida. Só copia campos da lista branca, com tipo e tamanho
  * conferidos; o resto some (A56). Devolve null se não sobrar nada útil (conta como resposta inválida, A54).
  */
-export function filtrarSugestaoIa(bruto: unknown): SugestaoIa | null {
+/**
+ * Texto do anúncio (várias linhas): cada linha passa pelo filtro; a que tiver palavra proibida (A56) ou caractere estranho some, as outras
+ * ficam. Linhas vazias seguidas viram uma. Menos de 10 letras no fim = sem texto.
+ */
+export function filtrarTextoIa(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const linhas: string[] = [];
+  for (const bruta of v.replace(/\r/g, '').split('\n').slice(0, 60)) {
+    const l = bruta.replace(/[\t ]+/g, ' ').trim();
+    if (!l) { if (linhas.length && linhas[linhas.length - 1] !== '') linhas.push(''); continue; }
+    if (l.length > 200 || CONTROLE.test(l) || PROIBIDO.test(l)) continue;
+    linhas.push(l);
+  }
+  while (linhas.length && linhas[linhas.length - 1] === '') linhas.pop();
+  let t = '';
+  for (const l of linhas) {
+    const mais = t ? `${t}\n${l}` : l;
+    if (mais.length > IA_TEXTO_MAX) break;
+    t = mais;
+  }
+  return t.replace(/\s/g, '').length >= 10 ? t : undefined;
+}
+
+export function filtrarSugestaoIa(bruto: unknown, opcoes: { texto?: boolean } = {}): SugestaoIa | null {
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
   const b = bruto as Record<string, unknown>;
   const s: SugestaoIa = { campos: {}, pecas: [] };
@@ -114,12 +145,16 @@ export function filtrarSugestaoIa(bruto: unknown): SugestaoIa | null {
   const v = b.variante && typeof b.variante === 'object' && !Array.isArray(b.variante) ? (b.variante as Record<string, unknown>) : null;
   const vt = v ? texto(v.texto, 160) : undefined;
   if (v && vt && vt.length >= 3) s.variante = { texto: vt, caixa: caixa(v.caixa) };
+  if (opcoes.texto) {
+    const t = filtrarTextoIa(b.texto);
+    if (t) s.texto = t;
+  }
   // a IA não manda título (ver ESQUEMA_GEMINI_ANUNCIO): monta "1 Real 1994 Brasil" com o que veio
   if (!s.titulo) {
     const t = [s.campos.denominacao, s.campos.ano, s.campos.pais].filter((x) => x !== undefined).join(' ').slice(0, 120).trim();
     if (t) s.titulo = t;
   }
-  const util = s.tipo || s.titulo || Object.keys(s.campos).length > 0 || s.conservacao || s.pecas.length > 0;
+  const util = s.tipo || s.titulo || Object.keys(s.campos).length > 0 || s.conservacao || s.pecas.length > 0 || s.texto;
   return util ? s : null;
 }
 
@@ -149,6 +184,36 @@ export const INSTRUCAO_IA_ANUNCIO = [
   'Se houver várias peças na foto, liste cada uma em pecas com uma descricao curta e a caixa [ymin, xmin, ymax, xmax] de 0 a 1000.',
   'variante: SÓ se você enxergar um indício concreto de variante ou erro de cunhagem (sobredata, data repintada, letra monetária diferente, reverso invertido, cunho descentralizado, cunho trincado). texto: o que se vê, curto e técnico (ex.: "Possível sobredata: 6 sobre 5 no ano"); caixa: a área do indício. Na dúvida, não preencha.',
   'NUNCA fale de preço, valor, raridade, oportunidade, autenticidade ou falsificação.'
+].join('\n');
+
+/**
+ * Robô do WhatsApp (08/12/2026, pedido do Rafael): a IA olha TODAS as fotos do anúncio de uma vez e escreve o texto do anúncio, no jeito
+ * dos vendedores de numismática (1ª linha com a identificação, detalhes em linhas curtas, lote peça por peça, estado em sigla no fim).
+ * Exemplos inventados (sem dado de ninguém). Sem número de catálogo, peso ou medida: a foto não dá certeza (a ficha do Numista completa).
+ */
+export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
+  'Você escreve anúncios de numismática (moedas, cédulas, selos, medalhas, fichas) para um site brasileiro de compra e venda entre colecionadores.',
+  'Você recebe de 1 a 8 fotos do MESMO anúncio. Olhe TODAS. A mesma peça pode aparecer de frente e de verso, em fotos separadas ou lado a lado na mesma foto: é UMA peça só. Peças com outro valor, ano ou país são peças diferentes.',
+  'Responda SÓ com JSON no esquema pedido.',
+  'texto: o anúncio pronto para publicar, em português do Brasil, como os colecionadores anunciam:',
+  '- 1ª linha: tipo e identificação, curta. Ex.: "Moeda 2000 Réis 1939 Floriano Peixoto", "Cédula 5000 Cruzeiros Reais 1993", "Lote com 8 moedas do Cruzeiro".',
+  '- Depois, linhas curtas só com o que se vê: país e período; material; personagem, tema ou evento da comemorativa; letra ou marca visível; detalhes (carimbo, furo, mancha, dobra, oxidação, cartela ou embalagem).',
+  '- Lote (2 ou mais peças diferentes): uma linha por peça começando com "• " (valor, ano e país quando der para ler), na ordem das fotos.',
+  '- Última linha: "Estado: " e a sigla estimada (FDC, FE, SOB, MBC, BC ou UTG); em lote com estados diferentes, "Estado: de BC a MBC".',
+  '- Sem emoji, hashtag, preço, frete, contato, número de catálogo (KM, Amato, Bentes, Pick), peso ou medida. Até 900 letras.',
+  '- Não invente: escreva só o que dá para ler ou reconhecer com segurança. Na dúvida sobre ano, valor ou país, deixe de fora.',
+  'Exemplo de peça única:',
+  'Moeda 1 Cruzeiro 1945\nBrasil, República (Era Vargas)\nBronze-alumínio\nAnverso com o mapa do Brasil\nEstado: MBC',
+  'Exemplo de cédula:',
+  'Cédula 50 Cruzeiros Reais 1993\nBrasil, Plano Cruzeiro Real\nEstampa: baiana com acarajé\nEstado: FE',
+  'Exemplo de lote:',
+  'Lote com 4 moedas comemorativas de 1 Real\n• 1 Real 2012 Bandeira Olímpica\n• 1 Real 2015 Basquete\n• 1 Real 2016 Natação\n• 1 Real 2016 Vinicius\nBrasil, Olimpíadas Rio 2016\nEstado: de MBC a SOB',
+  'tipo: moeda, cedula, selo, medalha ou outro (da peça, ou do que mais aparece no lote).',
+  'campos: da peça (num lote, da 1ª): pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material.',
+  'conservacao: estimativa entre FDC, SOB, MBC, BC e R.',
+  'pecas: num lote, uma descricao curta por peça; peça única = lista vazia.',
+  'variante: SÓ com indício concreto de variante ou erro de cunhagem (sobredata, letra monetária diferente, reverso invertido, cunho descentralizado ou trincado). texto curto e técnico. Na dúvida, não preencha.',
+  'NUNCA fale de preço, valor de mercado, raridade, oportunidade, investimento, autenticidade ou falsificação. Não use as palavras "valor", "raro", "original", "garantia" nem "certificado".'
 ].join('\n');
 
 export const INSTRUCAO_IA_BUSCA = [
@@ -185,6 +250,19 @@ export const ESQUEMA_GEMINI_ANUNCIO = {
     }
   },
   required: ['tipo', 'campos']
+} as const;
+/** Esquema do robô (várias fotos): o mesmo do anúncio + texto, sem caixas (com várias fotos, a caixa não diria de qual foto é). */
+export const ESQUEMA_GEMINI_ANUNCIO_TEXTO = {
+  type: 'object',
+  properties: {
+    texto: { type: 'string', maxLength: IA_TEXTO_MAX },
+    tipo: { type: 'string', enum: [...TIPOS] },
+    campos: ESQUEMA_GEMINI_ANUNCIO.properties.campos,
+    conservacao: { type: 'string', enum: [...CONSERVACOES] },
+    variante: { type: 'object', properties: { texto: { type: 'string', maxLength: 160 } }, required: ['texto'] },
+    pecas: { type: 'array', maxItems: 20, items: { type: 'object', properties: { descricao: { type: 'string', maxLength: 120 } }, required: ['descricao'] } }
+  },
+  required: ['texto', 'tipo', 'campos']
 } as const;
 export const ESQUEMA_GEMINI_BUSCA = {
   type: 'object', properties: { termos: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 60 } } }, required: ['termos']
