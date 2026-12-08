@@ -239,6 +239,29 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     ...(verificacao ? { verificacao } : {})
   });
   // ------------------------------------------------------------------ pessoas cadastradas (0470, só admin)
+  // 0490: lista de espera dos planos (página /planos) e o quadro "Planos e uso" do /admin.
+  app.get('/api/planos/lista', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const r = await rpc('lista_espera_ler', hash, ctx);
+    if (r.status !== 200) throw erroDe(r);
+    c.header('Cache-Control', 'no-store');
+    return c.json(saida('GET /planos/lista', 200, r.corpo));
+  });
+  app.put('/api/planos/lista', async (c) => {
+    const { hash, ctx } = await entrada(c, true);
+    const b = corpoValidado(c, rotaDe('PUT /planos/lista').entrada.corpo as z.ZodType) as Obj;
+    const r = await rpc('lista_espera_marcar', hash, ctx, { vendedor: b.vendedor, radar: b.radar });
+    if (r.status !== 200) throw erroDe(r);
+    c.header('Cache-Control', 'no-store');
+    return c.json(saida('PUT /planos/lista', 200, r.corpo));
+  });
+  app.get('/api/admin/planos', async (c) => {
+    const { hash, ctx } = await entrada(c, false);
+    const r = await rpc('admin_planos', hash, ctx);
+    if (r.status !== 200) throw erroDe(r);
+    c.header('Cache-Control', 'no-store');
+    return c.json(saida('GET /admin/planos', 200, r.corpo));
+  });
   app.get('/api/admin/contas', async (c) => {
     const { hash, ctx } = await entrada(c, false);
     const r0 = (rotaDe('GET /admin/contas').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));

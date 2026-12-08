@@ -79,6 +79,16 @@ export const PessoaAdmin = z.strictObject({
   sancao: z.strictObject({ id: Id, tipo: z.enum(['suspensao', 'banimento']), motivo: z.string().max(200), fim: Instante.nullable() }).nullable(),
   whatsapp: z.boolean(), facebook: z.boolean(), tem_email: z.boolean(), tem_telefone: z.boolean(), ultimo_acesso: Instante.nullable()
 });
+/** 0490 (07/12/2026): lista de espera dos planos (ainda não cobrados) e o uso medido de hora em hora, para o admin. */
+export const ListaEspera = z.strictObject({ vendedor: z.boolean(), radar: z.boolean(), desde: Instante.nullable() });
+export const AdminPlanos = z.strictObject({
+  lista: z.strictObject({ total: z.number().int().min(0), vendedor: z.number().int().min(0), radar: z.number().int().min(0) }),
+  uso: z.array(z.strictObject({
+    recurso: z.enum(['arquivos', 'banco', 'robo', 'ia', 'contas']), percentual: z.number().min(0).nullable(), faixa: z.union([z.literal(0), z.literal(50), z.literal(70), z.literal(90)]),
+    medido_em: Instante.nullable(), avisado_em: Instante.nullable()
+  })).max(5),
+  aviso_whatsapp: z.boolean()
+});
 export const ListaPessoasAdmin = z.strictObject({
   itens: z.array(PessoaAdmin).max(100),
   totais: z.strictObject({ ativa: Contagem, suspensa: Contagem, banida: Contagem, novas_7d: Contagem })
@@ -175,5 +185,9 @@ export const ROTAS_M2_M4: Rota[] = [
     corpo: z.strictObject({ dado: z.enum(['email', 'telefone']), motivo: z.string().trim().min(5).max(500) }),
     saidas: { 200: DadoPessoaAdmin }, erros: ['NAO_ENCONTRADO', 'LIMITE_ATINGIDO', 'REAUTENTICACAO_INCOMPLETA'],
     nota: 'Um dado de uma conta por vez; no-store, auditado e no mesmo limite diário do pedido da moderação'
-  })
+  }),
+  // 0490 (07/12/2026): página /planos (lista de espera) e o quadro "Planos e uso" do /admin.
+  rota({ marco: 'M4', m: 'GET', p: '/planos/lista', papel: 'U', saidas: { 200: ListaEspera } }),
+  rota({ marco: 'M4', m: 'PUT', p: '/planos/lista', papel: 'U', corpo: z.strictObject({ vendedor: z.boolean(), radar: z.boolean() }), saidas: { 200: ListaEspera } }),
+  rota({ marco: 'M4', m: 'GET', p: '/admin/planos', papel: 'A', saidas: { 200: AdminPlanos } })
 ];

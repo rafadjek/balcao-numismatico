@@ -136,6 +136,7 @@ describe('0490: medição de uso e aviso ao admin', () => {
 
 describe('0490: lista de espera dos planos', () => {
   it('marca, desmarca, conta no admin, exporta e some na anonimização', async () => {
+    await adm.query(`DELETE FROM balcao.lista_espera`);   // a do teste anterior
     const c = await mkConta();
     const outro = await mkConta();
     const a = await mkConta(true);

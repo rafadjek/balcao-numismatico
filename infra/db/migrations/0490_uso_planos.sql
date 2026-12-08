@@ -143,7 +143,7 @@ CREATE OR REPLACE FUNCTION api.uso_medir(p_ctx jsonb, p_dados jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS
 $f$
 DECLARE
-  v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_agora timestamptz := pg_catalog.clock_timestamp(); v_m jsonb; u record;
+  v_e jsonb := interno.porta_interna(p_ctx, p_dados); v_agora timestamptz := pg_catalog.clock_timestamp(); v_m jsonb; x record;
   v_novas jsonb := '{}'::jsonb; v_linhas text[] := ARRAY[]::text[]; v_txt text; v_n integer := 0; v_lista bigint; v_f smallint;
 BEGIN
   IF v_e IS NOT NULL THEN RETURN v_e; END IF;
@@ -157,13 +157,13 @@ BEGIN
   END IF;
   v_m := interno.uso_medir_agora(v_agora);
 
-  FOR u IN SELECT recurso, faixa FROM balcao.uso_aviso WHERE v_m ? recurso ORDER BY CASE recurso WHEN 'arquivos' THEN 1 WHEN 'banco' THEN 2 WHEN 'robo' THEN 3 WHEN 'ia' THEN 4 ELSE 5 END LOOP
-    v_f := interno.uso_faixa(u.recurso, (v_m ->> u.recurso)::numeric);
-    IF v_f < u.faixa THEN
-      UPDATE balcao.uso_aviso SET faixa = v_f WHERE recurso = u.recurso;            -- desceu: silencioso (pode avisar de novo depois)
-    ELSIF v_f > u.faixa THEN
-      v_novas := v_novas || pg_catalog.jsonb_build_object(u.recurso, v_f);
-      v_linhas := v_linhas || interno.uso_linha(u.recurso, (v_m ->> u.recurso)::numeric, v_m);
+  FOR x IN SELECT recurso, faixa FROM balcao.uso_aviso WHERE v_m ? recurso ORDER BY CASE recurso WHEN 'arquivos' THEN 1 WHEN 'banco' THEN 2 WHEN 'robo' THEN 3 WHEN 'ia' THEN 4 ELSE 5 END LOOP
+    v_f := interno.uso_faixa(x.recurso, (v_m ->> x.recurso)::numeric);
+    IF v_f < x.faixa THEN
+      UPDATE balcao.uso_aviso SET faixa = v_f WHERE recurso = x.recurso;            -- desceu: silencioso (pode avisar de novo depois)
+    ELSIF v_f > x.faixa THEN
+      v_novas := v_novas || pg_catalog.jsonb_build_object(x.recurso, v_f);
+      v_linhas := v_linhas || interno.uso_linha(x.recurso, (v_m ->> x.recurso)::numeric, v_m);
     END IF;
   END LOOP;
 
@@ -172,7 +172,7 @@ BEGIN
     v_lista := (SELECT pg_catalog.count(*) FROM balcao.lista_espera);
     v_txt := 'Aviso do Balcão: uso do plano gratuito subiu.' || pg_catalog.chr(10) || pg_catalog.array_to_string(v_linhas, pg_catalog.chr(10))
           || pg_catalog.chr(10) || 'Lista de espera dos planos: ' || v_lista || CASE WHEN v_lista = 1 THEN ' pessoa.' ELSE ' pessoas.' END
-          || pg_catalog.chr(10) || CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.jsonb_each_text(v_novas) x WHERE x.value::integer >= 90)
+          || pg_catalog.chr(10) || CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.jsonb_each_text(v_novas) k WHERE k.value::integer >= 90)
                                       THEN 'Algo passou de 90%: hora de decidir a mudança de plano ou ligar a cobrança.'
                                       ELSE 'Nada para fazer agora; é só para acompanhar.' END
           || pg_catalog.chr(10) || 'Painel: {site}/admin';

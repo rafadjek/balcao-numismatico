@@ -262,6 +262,8 @@ export const Exportacao = z.strictObject({
   }).nullable(),
   /** 0460: Meu Álbum (peças que faltam na coleção). */
   album: z.array(z.strictObject({ id: Id, texto: z.string().min(2).max(80), criado_em: Instante })).optional(),
+  /** 0490: lista de espera dos planos (nula se a pessoa não entrou). */
+  lista_espera: z.strictObject({ vendedor: z.boolean(), radar: z.boolean(), desde: Instante }).nullable().optional(),
   /** v12 (M4): anúncios da pessoa que foram para a página do Facebook. */
   facebook: z.strictObject({
     posts: z.array(z.strictObject({

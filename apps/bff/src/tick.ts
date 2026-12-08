@@ -268,6 +268,14 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
   } catch {
     contagens.erros = (contagens.erros ?? 0) + 1;
   }
+  // 0490: uso do plano gratuito (o banco mede de hora em hora e põe o aviso ao admin na fila do robô quando sobe de faixa).
+  try {
+    const u = await d.banco.chamar('uso_medir', null, { req_id: reqId }, {});
+    if (u.status === 200 && typeof u.corpo.avisos === 'number' && u.corpo.avisos > 0) contagens.uso_avisos = u.corpo.avisos;
+  } catch {
+    d.log({ evento: 'uso_medir_falhou' });
+    contagens.erros = (contagens.erros ?? 0) + 1;
+  }
   if (d.facebook && d.site) {
     try {
       const f = await executarFacebook(d, d.facebook, d.site, reqId);
