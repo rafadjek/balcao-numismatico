@@ -483,6 +483,29 @@ describe('A19, A21 e idempotência pelas rotas', () => {
   });
 });
 
+describe('trava de 95% do espaço (A46)', () => {
+  it('banco ou fotos em 95% recusam foto nova com 507 COTA_ARMAZENAMENTO sem reservar nada; sem medida ou abaixo de 95% segue normal', async () => {
+    const v = await pessoa(A, 'Vendedor Espaco');
+    const antes = await a.adm.query(`SELECT recurso, usado, reservado, teto, medido_em, fonte FROM balcao.cota WHERE recurso IN ('banco','arquivos')`);
+    const fotosDe = async (): Promise<number> => Number((await a.adm.query(`SELECT count(*)::int AS n FROM balcao.foto WHERE dono_id = $1`, [v.id])).rows[0].n);
+    try {
+      for (const recurso of ['banco', 'arquivos']) {
+        await a.adm.query(`UPDATE balcao.cota SET usado = 0, reservado = 0, teto = 100, medido_em = now(), fonte = 'teste' WHERE recurso IN ('banco','arquivos')`);
+        await a.adm.query(`UPDATE balcao.cota SET usado = 96 WHERE recurso = $1`, [recurso]);
+        const n = await fotosDe();
+        const r = await subir(A, v, JPEG());
+        expect(r.status, r.texto).toBe(507);
+        expect(r.json.erro?.codigo).toBe('COTA_ARMAZENAMENTO');
+        expect(await fotosDe()).toBe(n);
+      }
+      await a.adm.query(`UPDATE balcao.cota SET usado = 94 WHERE recurso IN ('banco','arquivos')`);
+      expect((await subir(A, v, JPEG())).status).toBe(201);
+    } finally {
+      for (const c of antes.rows) await a.adm.query(`UPDATE balcao.cota SET usado = $2, reservado = $3, teto = $4, medido_em = $5, fonte = $6 WHERE recurso = $1`, [c.recurso, c.usado, c.reservado, c.teto, c.medido_em, c.fonte]);
+    }
+  });
+});
+
 describe('negativos: os testes pegam erros', () => {
   it('um BFF que pulasse a conferência do banco serviria foto de anúncio retirado (o BFF real não); link vencido dá 403', async () => {
     const x = await anuncio(dono, { titulo: 'Negativo mutante de midia' });

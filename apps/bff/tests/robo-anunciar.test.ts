@@ -76,6 +76,9 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(ops({ textos: [textoFotos({ f: [F[0]!] })] })).toEqual([OP.refazer, OP.cancelar]);
     expect(ops({ textos: [textoFotos({ f: F })] })).toEqual([OP.continuar, OP.refazer, OP.cancelar]);
     expect(textoFotos({ f: F, e: 1 })).toContain('não chegou');
+    expect(textoFotos({ f: F, e: 2 })).toContain('espaço para fotos do Balcão está cheio');
+    expect(lerCtx({ f: F, e: 2 }).e).toBe(2);
+    expect(lerCtx({ f: F, e: 3 }).e).toBeUndefined();
     expect(resp(passoAnunciar('anunciar_fotos', { f: [F[0]!] }, 'Continuar')).textos[0]).toContain('pelo menos 2 fotos');
     expect(passoAnunciar('anunciar_fotos', { f: F, e: 1 }, 'Continuar')).toEqual({ acao: 'identificar', contexto: { f: F } });
     expect(passoAnunciar('anunciar_fotos', { f: F }, 'pronto').acao).toBe('identificar');

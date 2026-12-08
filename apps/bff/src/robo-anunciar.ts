@@ -20,8 +20,8 @@ type Campos = Record<string, string | number>;
 export interface CtxAnunciar {
   /** ids das fotos, na ordem (a 1ª é a capa) */
   f: string[];
-  /** 1 = uma foto do último lote não chegou (o resumo das fotos avisa) */
-  e?: 1;
+  /** 1 = uma foto do último lote não chegou; 2 = o espaço de fotos do Balcão está cheio (trava de 95%). O resumo das fotos avisa. */
+  e?: 1 | 2;
   /** tipo e campos do item (só da IA; sem ela o tipo sai do título), título, título sugerido pela IA */
   t?: TipoPeca;
   c?: Campos;
@@ -59,7 +59,8 @@ export const TEXTO_ANUNCIAR_CANCELADO = 'Pronto, cancelei o anúncio e apaguei a
 /** Resumo das fotos recebidas (depois do lote, ou quando a pessoa escreve algo na etapa das fotos). */
 export function textoFotos(x: CtxAnunciar): string {
   const n = x.f.length;
-  const falhou = x.e ? '\nUma das fotos não chegou. Se faltou alguma, mande de novo.' : '';
+  const falhou = x.e === 2 ? '\nO espaço para fotos do Balcão está cheio por agora: não consegui guardar todas. Tente de novo mais tarde.'
+    : x.e ? '\nUma das fotos não chegou. Se faltou alguma, mande de novo.' : '';
   if (n === 0) return comOpcoes(`Mande as fotos da peça (de 2 a 8, todas de uma vez).${falhou}`, [OP.cancelar, 'Voltar ao menu']);
   if (n < FOTOS_MIN) return comOpcoes(`Recebi ${n} foto. Mande pelo menos mais uma.${falhou}`, [OP.refazer, OP.cancelar]);
   const mais = n >= FOTOS_MAX ? 'Esse é o máximo.' : 'Se quiser, mande mais.';
@@ -151,7 +152,7 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const f = Array.isArray(v.f) ? v.f.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, FOTOS_MAX) : [];
   const x: CtxAnunciar = { f };
-  if (v.e === 1) x.e = 1;
+  if (v.e === 1 || v.e === 2) x.e = v.e;
   if (typeof v.t === 'string' && v.t in ROTULO_TIPO) x.t = v.t as TipoPeca;
   if (typeof v.ti === 'string') x.ti = v.ti.slice(0, 120);
   if (typeof v.s === 'string') x.s = v.s.slice(0, 120);

@@ -35,7 +35,7 @@ export const RPC_INTERNAS = ['tick_interno', 'nonce_usar', 'outbox_reservar', 'o
   'robo_sessao_abrir', 'robo_sessao_fechar', 'robo_conversa',
   'catalogo_enfileirar', 'robo_catalogo', 'fb_reservar', 'fb_resultado', 'canal_checagem',
   'fb_vitrine_reservar', 'fb_vitrine_resultado', 'fb_comentarios_reservar', 'fb_comentario_marcar', 'fb_comentario_resultado', 'fb_rotina_fim',
-  'numista_pendentes', 'numista_gravar', 'uso_medir'] as const;
+  'numista_pendentes', 'numista_gravar', 'uso_medir', 'cota_verificar'] as const;
 export type FuncaoInterna = (typeof RPC_INTERNAS)[number];
 export const ehInterna = (fn: FuncaoRpc): fn is FuncaoInterna => (RPC_INTERNAS as readonly string[]).includes(fn);
 

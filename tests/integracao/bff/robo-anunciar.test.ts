@@ -191,6 +191,26 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(r).toMatchObject({ tipo: 'cedula', replica: false });
   });
 
+  it('espaço a 95%: foto do robô é recusada sem gravar nada e o resumo do lote avisa uma vez que o espaço está cheio (foto que falha depois não troca o aviso)', async () => {
+    const de = '5562988883333';
+    const p = await vinculado('Vendedor Espaco Cheio', de);
+    await diz(de, 'ANUNCIAR');
+    const antes = await a.adm.query(`SELECT recurso, usado, reservado, teto, medido_em, fonte FROM balcao.cota WHERE recurso IN ('banco','arquivos')`);
+    try {
+      await a.adm.query(`UPDATE balcao.cota SET usado = CASE WHEN recurso = 'arquivos' THEN 96 ELSE 0 END, reservado = 0, teto = 100, medido_em = now(), fonte = 'teste' WHERE recurso IN ('banco','arquivos')`);
+      expect(await mandaFoto(de)).toBe('');
+      expect(await mandaFoto(de)).toBe('');
+      expect(await diz(de, '', 'imagem_falhou')).toBe('');
+      const resumo = await diz(de, '', 'fotos_fim');
+      expect(resumo).toContain('espaço para fotos do Balcão está cheio');
+      expect(resumo).not.toContain('não chegou');
+      expect(await fotosDa(p.id)).toEqual([]);
+    } finally {
+      for (const c of antes.rows) await a.adm.query(`UPDATE balcao.cota SET usado = $2, reservado = $3, teto = $4, medido_em = $5, fonte = $6 WHERE recurso = $1`, [c.recurso, c.usado, c.reservado, c.teto, c.medido_em, c.fonte]);
+    }
+    expect(await diz(de, 'Cancelar')).toContain('cancelei o anúncio');
+  });
+
   it('número sem vínculo não anuncia; rota da foto exige a assinatura do robô e recusa corpo fora do contrato', async () => {
     await canalPronto();
     const de = '5562988884444';

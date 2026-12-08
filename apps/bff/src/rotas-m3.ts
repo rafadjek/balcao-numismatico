@@ -362,7 +362,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         if (!emAnuncio(conv.estado)) return menu(cmd.midia.startsWith('imagem') ? TEXTO_FOTO_FORA : TEXTO_MIDIA_FORA);
         if (conv.estado !== 'anunciar_fotos') return { textos: [TEXTO_FOTOS_DEPOIS], estado: conv.estado, contexto: conv.contexto };
         // Foto que não chegou ou grande demais: marca e avisa no resumo do lote (fotos_fim), sem uma mensagem por foto.
-        if (cmd.midia === 'imagem_falhou' || cmd.midia === 'imagem_grande') return { textos: [], estado: conv.estado, contexto: { ...lerCtx(conv.contexto), e: 1 } as unknown as Obj };
+        if (cmd.midia === 'imagem_falhou' || cmd.midia === 'imagem_grande') return { textos: [], estado: conv.estado, contexto: (({ e, ...x }) => ({ ...x, e: e === 2 ? 2 : 1 }))(lerCtx(conv.contexto)) as unknown as Obj };
         return { textos: [textoFotos(lerCtx(conv.contexto))], estado: conv.estado, contexto: conv.contexto };
       }
       case 'menu': return menu(cmd.naoEntendi ? TEXTO_NAO_ENTENDI : undefined);
@@ -464,7 +464,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
       // Fotos chegam em lote (várias de uma vez): cada uma é guardada em silêncio e o resumo sai no fim do lote (midia 'fotos_fim').
       const x = lerCtx(contexto);
       const img = x.f.length >= FOTOS_MAX ? null : deBase64(corpo.imagem_b64);
-      const marcar = (): Resp => ({ textos: [], estado, contexto: { ...x, e: 1 } as unknown as Obj });
+      const marcar = (e: 1 | 2 = 1): Resp => ({ textos: [], estado, contexto: { ...x, e: x.e === 2 ? 2 : e } as unknown as Obj });
       if (x.f.length >= FOTOS_MAX) resp = { textos: [], estado, contexto: x as unknown as Obj };
       else if (!img || img.length === 0 || img.length > FOTO_MAX_BYTES) resp = marcar();
       else {
@@ -478,7 +478,7 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
             if (!(e instanceof ErroApi)) throw e;
             if (e.codigo === 'CONTA_SUSPENSA' || e.codigo === 'CONTA_BANIDA') return menuCom('A sua conta não pode anunciar agora. Veja os avisos no site.');
             if (e.codigo === 'LIMITE_ATINGIDO') return { textos: ['Você chegou ao limite de fotos por agora. Tente mais tarde.'], estado, contexto: x as unknown as Obj };
-            return marcar();
+            return marcar(e.codigo === 'COTA_ARMAZENAMENTO' ? 2 : 1);
           }
         }, cfg.siteOrigin);
       }

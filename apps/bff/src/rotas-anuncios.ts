@@ -43,7 +43,8 @@ const MSG: Partial<Record<CodigoErro, string>> = {
   VALIDACAO_INCOMPLETA: 'Faltam campos, fotos ou declarações para enviar.', LIMITE_ANUNCIOS: 'Limite de anúncios ativos e pendentes atingido.',
   CONTA_SUSPENSA: 'Esta ação não está disponível enquanto a conta estiver suspensa.', CONTA_BANIDA: 'Esta ação não está disponível para a sua conta.',
   IDEMPOTENCIA_CONFLITO: 'A mesma chave foi usada com outro conteúdo.', IMAGEM_INVALIDA: 'A imagem não pôde ser lida. Use JPEG, PNG ou WebP.',
-  PROCESSADOR_INDISPONIVEL: 'O processamento de fotos está indisponível. Tente mais tarde.', CSRF_INVALIDO: 'Não foi possível confirmar a requisição.'
+  PROCESSADOR_INDISPONIVEL: 'O processamento de fotos está indisponível. Tente mais tarde.',
+  COTA_ARMAZENAMENTO: 'O espaço para fotos do Balcão está cheio por agora. Tente mais tarde.', CSRF_INVALIDO: 'Não foi possível confirmar a requisição.'
 };
 const rotaDe = (id: string) => {
   const r = ROTAS_M1.find((x) => x.id === id);
@@ -96,11 +97,25 @@ export interface DepsFoto {
 }
 
 /**
+ * Trava de 95% (A46, 0160): banco ou fotos em 'bloqueio' (medidos de hora em hora pelo tick, 0490) recusam foto nova com 507
+ * COTA_ARMAZENAMENTO. Falha ao consultar não trava: sem medida não se bloqueia ('sem_dado'), e a reserva logo depois já falharia.
+ */
+export async function cotaBloqueia(banco: Banco, ctx: Record<string, unknown>, log: (e: Record<string, unknown>) => void): Promise<boolean> {
+  try {
+    const r = await banco.chamar('cota_verificar', null, ctx, {});
+    if (r.status !== 200) { log({ evento: 'cota_verificar_falhou', status: r.status }); return false; }
+    if (r.corpo.bloqueia === true) { log({ evento: 'cota_bloqueio', banco: r.corpo.banco, arquivos: r.corpo.arquivos }); return true; }
+    return false;
+  } catch { log({ evento: 'banco_indisponivel', fn: 'cota_verificar' }); return false; }
+}
+
+/**
  * Caminho único de uma foto nova (POST /api/fotos e o robô do WhatsApp): reserva no banco (limites da conta), processador
  * (assinatura, tamanho real e conteúdo; grava os dois WebP), conclusão. Falhas liberam a vaga como na rota do site e viram ErroApi.
  * `hash` = sessão da conta (cookie no site; sessão curta do robô, 0430). `tipo` declarado é só informativo.
  */
 export async function receberFoto(d: DepsFoto, hash: string, ctx: Record<string, unknown>, f: CorpoFluxo, tipo: string): Promise<{ id: string; largura: number; altura: number }> {
+  if (await cotaBloqueia(d.banco, ctx, d.log)) throw new ErroApi('COTA_ARMAZENAMENTO', MSG.COTA_ARMAZENAMENTO as string);
   let res: RespostaRpc;
   try { res = await d.banco.chamar('foto_reservar', hash, ctx, {}); } catch { d.log({ evento: 'banco_indisponivel', fn: 'foto_reservar' }); throw new ErroApi('INDISPONIVEL', MSG.INDISPONIVEL as string); }
   if (res.status !== 201) throw erroDe(res);
