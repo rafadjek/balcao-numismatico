@@ -126,13 +126,13 @@ test('lote de fotos: 1ª foto avisa lote novo; a espera conta da última chegada
   let t = 0;
   const l = new Lotes(1000, () => t);
   let fins = 0;
-  assert.equal(l.chegou('j'), true);   // lote novo: o "aguarde" sai já
-  assert.equal(l.chegou('j'), false);  // mesma leva
+  assert.equal(l.chegou('j'), 1);   // lote novo: o "aguarde" sai já
+  assert.equal(l.chegou('j'), 2);   // mesma leva
   t = 400; l.terminou('j', () => fins++);
   t = 5000; l.terminou('j', () => fins++);   // já passou 1 s da última chegada: sai sem esperar mais
   await new Promise((ok) => setTimeout(ok, 5));
   assert.equal(fins, 1);
-  assert.equal(l.chegou('j'), true);   // depois do fim, é um lote novo
+  assert.equal(l.chegou('j'), 1);   // depois do fim, é um lote novo
 });
 
 test('mensagem vazia (voto cifrado, reação) não vai ao site; imagem conta para o lote', () => {

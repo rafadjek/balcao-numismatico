@@ -66,7 +66,7 @@ const salvarEnquetes = () => {
     }
   }, 1000);
 };
-const lotes = new Lotes(2500); // 08/12/2026: era 3,5 s (o anúncio sai mais rápido)
+const lotes = new Lotes(3000); // 08/12/2026: 3 s contados da última chegada (antes 2,5 s depois do tratamento; folga para celular lento)
 
 async function informar(estado, qr) {
   estadoAtual = estado;
@@ -127,8 +127,16 @@ async function conectar() {
       if (ehImagem(m)) {
         // 08/12/2026 (Rafael: "demora com várias fotos"): a 1ª foto do lote já pede o "aguarde" ao site, antes de qualquer download,
         // e todas as fotos começam a baixar na hora, em paralelo; a fila só espera o download que ainda não terminou.
-        if (lotes.chegou(m.key.remoteJid)) emOrdem(() => avisarInicio(m, sock));
-        baixando.set(m, baixarFoto(m, sock));
+        const pos = lotes.chegou(m.key.remoteJid);
+        if (pos === 1) emOrdem(() => avisarInicio(m, sock));
+        // Baixa antes só o que o site vai usar: conversa direta, imagem aceita, até a 5ª do lote, no máximo 5 ao mesmo tempo
+        // (revisão de 08/12/2026: a e2-micro tem 1 GB). O resto segue o caminho antigo, um por vez, dentro da fila.
+        if (pos <= FOTOS_ANUNCIO && baixandoAgora < FOTOS_ANUNCIO && midiaDe(m)?.tipo === 'imagem' && /@(s\.whatsapp\.net|lid)$/.test(m.key.remoteJid ?? '')) {
+          baixandoAgora += 1;
+          const p = baixarFoto(m, sock);
+          p.finally(() => { baixandoAgora -= 1; });
+          baixando.set(m, p);
+        }
       }
       emOrdem(() => tratar(m, sock));
     }
@@ -154,14 +162,23 @@ async function conectar() {
 
 /** Fotos baixadas (e WebP já em JPEG) desde a chegada: a fila pega daqui. */
 const baixando = new Map();
+const FOTOS_ANUNCIO = 5; // o site usa no máximo 5 fotos por anúncio
+let baixandoAgora = 0;
 async function baixarFoto(m, s) {
   const midia = midiaDe(m);
   let img;
+  let prazo;
   try {
-    img = await downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage });
+    // Download travado não pode parar a fila: 30 s e desiste (vira "foto não chegou").
+    img = await Promise.race([
+      downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage }),
+      new Promise((_, nao) => { prazo = setTimeout(() => nao(new Error('prazo do download')), 30_000); }),
+    ]);
   } catch (e) {
     log('foto_nao_baixou', { erro: String(e?.message ?? e).slice(0, 80) });
     return { img: null, tipo: midia?.mime };
+  } finally {
+    clearTimeout(prazo);
   }
   if (img && img.length <= FOTO_MAX_BYTES && midia?.mime === 'image/webp') {
     try {

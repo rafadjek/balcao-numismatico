@@ -166,16 +166,16 @@ export class Lotes {
     this.agora = agora;
     this.abertos = new Map(); // chave -> { n, timer, ultima }
   }
-  /** Devolve true na 1ª foto de um lote novo. */
+  /** Devolve a posição da foto no lote (1 = lote novo). */
   chegou(chave) {
-    const aberto = this.abertos.get(chave);
-    const l = aberto ?? { n: 0, timer: null, ultima: 0 };
+    const l = this.abertos.get(chave) ?? { n: 0, timer: null, ultima: 0, total: 0 };
     clearTimeout(l.timer);
     l.n += 1;
+    l.total += 1;
     l.timer = null;
     l.ultima = this.agora();
     this.abertos.set(chave, l);
-    return !aberto;
+    return l.total;
   }
   terminou(chave, fim) {
     const l = this.abertos.get(chave);
