@@ -157,19 +157,25 @@ export class Enquetes {
 
 /**
  * Lote de fotos (a pessoa manda várias de uma vez): conta as que chegaram e ainda estão sendo tratadas, por conversa; quando a
- * última termina e nada novo chega por `esperaMs`, chama `fim` (uma vez por lote). Assim o site responde um resumo só.
+ * última termina e já se passaram `esperaMs` desde a última CHEGADA, chama `fim` (uma vez por lote). Assim o site responde um
+ * resumo só. A espera conta da chegada (08/12/2026): o tratamento das fotos já cobre a espera, sem somar mais 2,5 s no fim.
  */
 export class Lotes {
-  constructor(esperaMs = 3500) {
+  constructor(esperaMs = 3500, agora = () => Date.now()) {
     this.esperaMs = esperaMs;
-    this.abertos = new Map(); // chave -> { n, timer }
+    this.agora = agora;
+    this.abertos = new Map(); // chave -> { n, timer, ultima }
   }
+  /** Devolve true na 1ª foto de um lote novo. */
   chegou(chave) {
-    const l = this.abertos.get(chave) ?? { n: 0, timer: null };
+    const aberto = this.abertos.get(chave);
+    const l = aberto ?? { n: 0, timer: null, ultima: 0 };
     clearTimeout(l.timer);
     l.n += 1;
     l.timer = null;
+    l.ultima = this.agora();
     this.abertos.set(chave, l);
+    return !aberto;
   }
   terminou(chave, fim) {
     const l = this.abertos.get(chave);
@@ -177,10 +183,11 @@ export class Lotes {
     l.n = Math.max(0, l.n - 1);
     if (l.n > 0) return;
     clearTimeout(l.timer);
+    const falta = Math.max(0, this.esperaMs - (this.agora() - l.ultima));
     l.timer = setTimeout(() => {
       this.abertos.delete(chave);
       fim();
-    }, this.esperaMs);
+    }, falta);
   }
 }
 

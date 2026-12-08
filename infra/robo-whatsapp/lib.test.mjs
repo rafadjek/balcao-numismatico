@@ -113,14 +113,26 @@ test('lote de fotos: o fim sai uma vez, depois da última foto, e uma foto nova 
   l.terminou('j', () => fins++);
   await new Promise((ok) => setTimeout(ok, 50));
   assert.equal(fins, 0); // ainda falta uma
+  l.chegou('j'); // chegou outra antes da última terminar
   l.terminou('j', () => fins++);
   await new Promise((ok) => setTimeout(ok, 10));
-  l.chegou('j'); // chegou outra antes do prazo: adia
-  await new Promise((ok) => setTimeout(ok, 50));
+  l.terminou('j', () => fins++); // todas tratadas, mas a última chegada foi há 10 ms: espera o resto do prazo
   assert.equal(fins, 0);
-  l.terminou('j', () => fins++);
   await new Promise((ok) => setTimeout(ok, 60));
   assert.equal(fins, 1);
+});
+
+test('lote de fotos: 1ª foto avisa lote novo; a espera conta da última chegada (tratamento demorado não soma espera)', async () => {
+  let t = 0;
+  const l = new Lotes(1000, () => t);
+  let fins = 0;
+  assert.equal(l.chegou('j'), true);   // lote novo: o "aguarde" sai já
+  assert.equal(l.chegou('j'), false);  // mesma leva
+  t = 400; l.terminou('j', () => fins++);
+  t = 5000; l.terminou('j', () => fins++);   // já passou 1 s da última chegada: sai sem esperar mais
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(fins, 1);
+  assert.equal(l.chegou('j'), true);   // depois do fim, é um lote novo
 });
 
 test('mensagem vazia (voto cifrado, reação) não vai ao site; imagem conta para o lote', () => {

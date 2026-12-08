@@ -147,6 +147,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
   it('Cancelar apaga as fotos, volta ao menu e NÃO é SAIR; Refazer as fotos recomeça; foto que falha entra no resumo; outras mídias recebem resposta educada', async () => {
     const de = '5562988882222';
     const p = await vinculado('Vendedor Desiste', de);
+    expect(await diz(de, '', 'fotos_inicio')).toBe('');   // fora do anúncio: o começo do lote não diz nada (a foto responde)
     expect(await mandaFoto(de)).toContain('escolha *Anunciar uma peça*');
     expect(await diz(de, '', 'audio')).toContain('Por aqui eu leio texto');
     await diz(de, 'ANUNCIAR');
@@ -165,10 +166,14 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await mandaFoto(de)).toContain('Aguarde');   // lote novo: "aguarde" de novo
     expect(await mandaFoto(de)).toBe('');
     expect(await diz(de, '', 'fotos_fim')).not.toContain('não chegou');
+    // 08/12/2026: a VM avisa o começo do lote antes de baixar a 1ª foto: o "aguarde" sai já, e as fotos não repetem.
+    expect(await diz(de, '', 'fotos_inicio')).toContain('Aguarde um instante');
+    expect(await diz(de, '', 'fotos_inicio')).toBe('');   // aviso repetido no mesmo lote: nada
+    expect(await mandaFoto(de)).toBe('');
     const cancelou = await diz(de, 'Cancelar');
     expect(cancelou).toContain('cancelei o anúncio e apaguei as fotos');
     expect(cancelou).toContain('O que você quer fazer?');
-    expect((await fotosDa(p.id)).map((f) => f.estado).sort()).toEqual(['apagar', 'apagar', 'apagar', 'apagar', 'reservada']);
+    expect((await fotosDa(p.id)).map((f) => f.estado).sort()).toEqual(['apagar', 'apagar', 'apagar', 'apagar', 'apagar', 'reservada']);
     expect(await anunciosDa(p.id)).toEqual([]);
     const contato = (await a.adm.query(`SELECT sair_em, conta_id FROM balcao.wa_contato WHERE conta_id = $1`, [p.id])).rows[0];
     expect(contato).toMatchObject({ sair_em: null, conta_id: p.id });

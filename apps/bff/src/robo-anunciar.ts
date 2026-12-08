@@ -1,6 +1,6 @@
 /**
  * "Anunciar pelo WhatsApp" (opção do menu): a conversa, sem banco e sem rede.
- * 08/12/2026 (pedido do Rafael depois de testar): fotos (1 a 8, todas de uma vez) → "aguarde" → a IA olha TODAS as fotos e escreve o
+ * 08/12/2026 (pedido do Rafael depois de testar): fotos (1 a 5, todas de uma vez) → "aguarde" → a IA olha TODAS as fotos e escreve o
  * texto do anúncio, no jeito dos vendedores de numismática → a pessoa confere e manda o preço (ou escreve outro texto) → resumo → Publicar.
  * Sem pergunta de título: o título do site sai da 1ª linha do texto (tituloDe). Sem a IA (sem consentimento, fora do ar, limite),
  * a pessoa escreve o texto. Tipo, país, denominação e os outros dados da peça não são perguntados: a IA os preenche por baixo quando
@@ -42,7 +42,7 @@ export interface CtxAnunciar {
 }
 
 export const FOTOS_MIN = 1;
-export const FOTOS_MAX = 8;
+export const FOTOS_MAX = 5; // 08/12/2026: era 8 (Rafael: menos fotos, anúncio mais rápido)
 export const DESCRICAO_MAX = 1000;
 const CONTEXTO_MAX = 1900; // a wa_sessao aceita 2000 bytes no texto do jsonb (que tem espaços a mais)
 
@@ -53,7 +53,7 @@ export const OP = {
 } as const;
 
 export const TEXTO_ANUNCIAR_INICIO = comOpcoes([
-  'Vamos anunciar! Mande as *fotos* da peça (de 1 a 8), *todas de uma vez* (pode selecionar várias na galeria).',
+  'Vamos anunciar! Mande as *fotos* da peça (de 1 a 5), *todas de uma vez* (pode selecionar várias na galeria).',
   'Eu olho as fotos e escrevo o anúncio para você conferir.'
 ].join('\n'), [OP.cancelar, 'Voltar ao menu']);
 export const TEXTO_ANUNCIAR_CANCELADO = 'Pronto, cancelei o anúncio e apaguei as fotos.';
@@ -68,7 +68,7 @@ export function textoFotos(x: CtxAnunciar): string {
   const n = x.f.length;
   const falhou = avisoFotos(x);
   const fim = falhou ? `\n${falhou}` : '';
-  if (n === 0) return comOpcoes(`Mande as fotos da peça (de 1 a 8, todas de uma vez).${fim}`, [OP.cancelar, 'Voltar ao menu']);
+  if (n === 0) return comOpcoes(`Mande as fotos da peça (de 1 a 5, todas de uma vez).${fim}`, [OP.cancelar, 'Voltar ao menu']);
   const mais = n >= FOTOS_MAX ? 'Esse é o máximo.' : 'Se quiser, mande mais.';
   return comOpcoes(`Recebi ${n} foto${n > 1 ? 's' : ''}. ${mais}${fim}\n\nToque em *Continuar* para seguir.`, [OP.continuar, OP.refazer, OP.cancelar]);
 }

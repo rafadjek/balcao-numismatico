@@ -62,8 +62,8 @@ function textoDe(j: unknown): string | null {
 
 const INSTRUCAO: Record<PedidoIa, string> = { anuncio: INSTRUCAO_IA_ANUNCIO, busca: INSTRUCAO_IA_BUSCA, anuncio_texto: INSTRUCAO_IA_ANUNCIO_TEXTO };
 const ESQUEMA: Record<PedidoIa, unknown> = { anuncio: ESQUEMA_GEMINI_ANUNCIO, busca: ESQUEMA_GEMINI_BUSCA, anuncio_texto: ESQUEMA_GEMINI_ANUNCIO_TEXTO };
-/** Até 8 fotos num pedido (o anúncio tem no máximo 8). */
-const IMAGENS_MAX = 8;
+/** Até 5 fotos num pedido (o anúncio tem no máximo 5 desde 08/12/2026). */
+const IMAGENS_MAX = 5;
 
 export function criarIaGemini(op: OpcoesGemini): IaPort {
   const f = op.fetch ?? fetch;

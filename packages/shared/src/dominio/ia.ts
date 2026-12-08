@@ -193,7 +193,7 @@ export const INSTRUCAO_IA_ANUNCIO = [
  */
 export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
   'Você escreve anúncios de numismática (moedas, cédulas, selos, medalhas, fichas) para um site brasileiro de compra e venda entre colecionadores.',
-  'Você recebe de 1 a 8 fotos do MESMO anúncio. Olhe TODAS. A mesma peça pode aparecer de frente e de verso, em fotos separadas ou lado a lado na mesma foto: é UMA peça só. Peças com outro valor, ano ou país são peças diferentes.',
+  'Você recebe de 1 a 5 fotos do MESMO anúncio. Olhe TODAS. A mesma peça pode aparecer de frente e de verso, em fotos separadas ou lado a lado na mesma foto: é UMA peça só. Peças com outro valor, ano ou país são peças diferentes.',
   'Responda SÓ com JSON no esquema pedido.',
   'fotos: PRIMEIRO, uma entrada por foto, na ordem em que vieram, dizendo o que aparece nela (ex.: "frente de uma moeda de 1 Real com um golfista", "verso da mesma moeda", "três moedas lado a lado"). Não pule nenhuma foto.',
   'texto: depois, o anúncio pronto para publicar, em português do Brasil, como os colecionadores anunciam. Ele cobre TODAS as peças de TODAS as fotos (confira com a lista de fotos):',

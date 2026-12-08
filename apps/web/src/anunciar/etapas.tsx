@@ -110,7 +110,7 @@ export function EtapaFotos({ f, erros, aoAdicionar, aoRemover, ia, dados }: Prop
           )}
         </ol>
         <input ref={entrada} hidden type="file" multiple accept={TIPOS_ACEITOS} data-slot="fotos" onChange={mudou} />
-        <p className="campo__ajuda">{cheio ? 'Limite de 8 fotos.' : 'Mínimo 2, até 8. A foto 1 é a capa.'}</p>
+        <p className="campo__ajuda">{cheio ? `Limite de ${FOTOS_MAX} fotos.` : `De 1 a ${FOTOS_MAX} fotos. A foto 1 é a capa.`}</p>
         {erros['fotos.geral'] && (
           <p className="campo__erro">
             <Icone nome="alertaCirculo" tamanho={20} />

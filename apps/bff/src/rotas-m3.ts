@@ -359,6 +359,12 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         return cancelar(p.contexto, num, site, ctx);
       }
       case 'midia': {
+        // Começo de um lote (a VM avisa na 1ª foto, antes de baixar): o "aguarde" sai já. Fora da etapa das fotos, nada (a foto responde).
+        if (cmd.midia === 'fotos_inicio') {
+          const x = lerCtx(conv.contexto);
+          if (!recebeFotos(conv.estado) || x.b) return { textos: [], estado: conv.estado, contexto: conv.contexto };
+          return { textos: [TEXTO_AGUARDE], estado: conv.estado, contexto: { ...x, b: 1 } as unknown as Obj, manter: true };
+        }
         // Fim de um lote de fotos (a VM avisa quando as fotos param de chegar): a IA escreve o anúncio na hora (sem Continuar).
         if (cmd.midia === 'fotos_fim') {
           if (!recebeFotos(conv.estado)) return { textos: [], estado: conv.estado, contexto: conv.contexto };

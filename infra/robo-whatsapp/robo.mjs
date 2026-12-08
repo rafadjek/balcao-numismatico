@@ -124,7 +124,12 @@ async function conectar() {
     for (const m of messages) {
       if (m.key?.fromMe || !m.message) continue;
       // Uma por vez, na ordem de chegada: as fotos de um anúncio não disputam o mesmo rascunho.
-      if (ehImagem(m)) lotes.chegou(m.key.remoteJid);
+      if (ehImagem(m)) {
+        // 08/12/2026 (Rafael: "demora com várias fotos"): a 1ª foto do lote já pede o "aguarde" ao site, antes de qualquer download,
+        // e todas as fotos começam a baixar na hora, em paralelo; a fila só espera o download que ainda não terminou.
+        if (lotes.chegou(m.key.remoteJid)) emOrdem(() => avisarInicio(m, sock));
+        baixando.set(m, baixarFoto(m, sock));
+      }
       emOrdem(() => tratar(m, sock));
     }
   });
@@ -147,12 +152,46 @@ async function conectar() {
   });
 }
 
+/** Fotos baixadas (e WebP já em JPEG) desde a chegada: a fila pega daqui. */
+const baixando = new Map();
+async function baixarFoto(m, s) {
+  const midia = midiaDe(m);
+  let img;
+  try {
+    img = await downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage });
+  } catch (e) {
+    log('foto_nao_baixou', { erro: String(e?.message ?? e).slice(0, 80) });
+    return { img: null, tipo: midia?.mime };
+  }
+  if (img && img.length <= FOTO_MAX_BYTES && midia?.mime === 'image/webp') {
+    try {
+      return { img: await webpParaJpeg(img), tipo: 'image/jpeg' };
+    } catch (e) {
+      log('webp_nao_converteu', { erro: String(e?.message ?? e).slice(0, 80) });
+      return { img: null, tipo: midia.mime };
+    }
+  }
+  return { img, tipo: midia?.mime };
+}
+
+/** 1ª foto de um lote: o site manda o "aguarde" já (só se a conversa estiver na etapa das fotos; senão não diz nada). */
+async function avisarInicio(m, s) {
+  const de = await numeroDe(m.key, (lid) => s.signalRepository?.lidMapping?.getPNForLID?.(lid));
+  if (!de) return;
+  const r = await chamar('/api/interno/robo/mensagem', { mensagem_id: `${String(m.key.id).slice(0, 110)}-i`, de, texto: '', midia: 'fotos_inicio' });
+  if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
+  ultimaMensagem = Date.now();
+  acordar?.();
+}
+
 const emOrdem = filaUnica((e) => log('erro_mensagem', { erro: String(e?.message ?? e).slice(0, 120) }));
 
 /** Uma mensagem recebida: foto vai para a rota da foto; texto e outras mídias para a rota da mensagem. Nada dela vai para o log. */
 async function tratar(m, s) {
   const imagem = ehImagem(m);
   const de = await numeroDe(m.key, (lid) => s.signalRepository?.lidMapping?.getPNForLID?.(lid));
+  const foto = imagem ? baixando.get(m) : null;
+  baixando.delete(m);
   if (!de) {
     if (imagem) lotes.terminou(m.key.remoteJid, () => {});
     return;
@@ -162,23 +201,7 @@ async function tratar(m, s) {
   if (!imagem && ehVazia(m)) return; // voto cifrado, reação, aviso do sistema: nada para o site
   let r;
   if (midia?.tipo === 'imagem') {
-    let img;
-    try {
-      img = await downloadMediaMessage(m, 'buffer', {}, { logger: s.logger, reuploadRequest: s.updateMediaMessage });
-    } catch (e) {
-      log('foto_nao_baixou', { erro: String(e?.message ?? e).slice(0, 80) });
-      img = null;
-    }
-    let tipo = midia.mime;
-    if (img && img.length <= FOTO_MAX_BYTES && tipo === 'image/webp') {
-      try {
-        img = await webpParaJpeg(img);
-        tipo = 'image/jpeg';
-      } catch (e) {
-        log('webp_nao_converteu', { erro: String(e?.message ?? e).slice(0, 80) });
-        img = null;
-      }
-    }
+    const { img, tipo } = (await (foto ?? baixarFoto(m, s))) ?? { img: null, tipo: midia.mime };
     if (img && img.length > 0 && img.length <= FOTO_MAX_BYTES) {
       r = await chamar('/api/interno/robo/foto', { mensagem_id: id, de, tipo, imagem_b64: Buffer.from(img).toString('base64') }, 60_000);
       if (r.status !== 200) log('foto_nao_aceita', { status: r.status });
@@ -192,7 +215,7 @@ async function tratar(m, s) {
     r = await chamar('/api/interno/robo/mensagem', { mensagem_id: id, de, texto: textoDe(m), ...(midia ? { midia: midia.tipo } : {}) });
   }
   if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
-  // Última foto do lote tratada: se nada mais chegar em 2,5 s, o site escreve o anúncio com todas as fotos (a 1ª foto já levou o "aguarde").
+  // Última foto do lote tratada e 2,5 s sem foto nova (contados da chegada): o site escreve o anúncio com todas as fotos (a 1ª foto já levou o "aguarde").
   if (imagem) {
     lotes.terminou(m.key.remoteJid, () =>
       emOrdem(async () => {
@@ -204,11 +227,8 @@ async function tratar(m, s) {
       })
     );
   }
-  try {
-    await s.readMessages([m.key]);
-  } catch {
-    /* marcar como lida é só cortesia */
-  }
+  // Marcar como lida é só cortesia: não segura a fila (cada uma levava uma ida ao WhatsApp).
+  s.readMessages([m.key]).catch(() => undefined);
   ultimaMensagem = Date.now();
   acordar?.();
 }

@@ -10,7 +10,7 @@ export const LADO_MAX = 1600;
 export const MEGAPIXELS_MAX = 40;
 /** Acima disto nem tentamos ler no aparelho: o celular pode travar. */
 export const ORIGINAL_MAX_BYTES = 60 * 1024 * 1024;
-export const FOTOS_MAX = 8;
+export const FOTOS_MAX = 5;
 
 export type TipoImagem = 'image/jpeg' | 'image/png' | 'image/webp';
 

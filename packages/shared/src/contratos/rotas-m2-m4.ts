@@ -9,7 +9,7 @@ import { rota, type Rota } from './rota';
 import { FOTO_MAX_BYTES, TIPOS_FOTO } from './rotas-m1';
 
 /** O que a VM manda no lugar de texto (o BFF responde com educação; nada disso é guardado). */
-export const MIDIAS_ROBO = ['video', 'audio', 'documento', 'outro', 'imagem_grande', 'imagem_falhou', 'fotos_fim'] as const;
+export const MIDIAS_ROBO = ['video', 'audio', 'documento', 'outro', 'imagem_grande', 'imagem_falhou', 'fotos_inicio', 'fotos_fim'] as const;
 /** Foto do robô em base64: 8 MiB decodificados (o mesmo teto do POST /fotos) = 4 * ceil(8 MiB / 3) caracteres. */
 export const FOTO_ROBO_B64_MAX = 4 * Math.ceil(FOTO_MAX_BYTES / 3);
 

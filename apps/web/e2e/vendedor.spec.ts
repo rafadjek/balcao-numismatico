@@ -554,20 +554,20 @@ test('Anunciar: HEIC e arquivos que não são foto são recusados com orientaç�
   await frio.page.context().close();
 });
 
-test('Anunciar: só o título nos dados, limite de 8 fotos e sem lote (tipo "outro" quando o título não dá pista)', async () => {
+test('Anunciar: só o título nos dados, limite de 5 fotos e sem lote (tipo "outro" quando o título não dá pista)', async () => {
   test.setTimeout(120_000);
   const s = await abrir(390, 844, 'light');
   await ir(s, '/anunciar');
   const p = s.page;
   // 07/12/2026: a tela não pergunta tipo, campos por tipo, conservação, lote nem réplica.
   await semCamposAntigos(p);
-  // Até 8 fotos: o botão de adicionar some no limite.
-  await fotos(p, Array.from({ length: 9 }, () => ({ buffer: PNG_PEQUENO })));
-  await expect(prontas(p)).toHaveCount(8, { timeout: 30_000 });
+  // Até 5 fotos: o botão de adicionar some no limite.
+  await fotos(p, Array.from({ length: 6 }, () => ({ buffer: PNG_PEQUENO })));
+  await expect(prontas(p)).toHaveCount(5, { timeout: 30_000 });
   await expect(p.getByRole('button', { name: /Mais fotos|Adicionar fotos/ })).toHaveCount(0);
-  await expect(p.getByText('Limite de 8 fotos.')).toBeVisible();
-  await expect(p.locator('.foto-n__numero')).toHaveText(['1', '2', '3', '4', '5', '6', '7', '8']);
-  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-oito-fotos-390.png`, fullPage: true });
+  await expect(p.getByText('Limite de 5 fotos.')).toBeVisible();
+  await expect(p.locator('.foto-n__numero')).toHaveText(['1', '2', '3', '4', '5']);
+  await p.screenshot({ path: `${CAPTURAS}/anunciar-1-cinco-fotos-390.png`, fullPage: true });
   // Lote: a tela não oferece mais. Mesmo com "Lote" no título, o anúncio vai como peça avulsa, sem preço por peça.
   await etapaPeca(s, 'Lote de peças antigas do Brasil');
   await semCamposAntigos(p);
