@@ -69,7 +69,9 @@ export function criarIaGemini(op: OpcoesGemini): IaPort {
       const imagens = (Array.isArray(imagem) ? imagem : [imagem]).slice(0, IMAGENS_MAX);
       // A53: sem garantia de imagem limpa, nada sai (basta uma das fotos estar fora).
       if (imagens.length === 0 || !imagens.every(webpSemMetadados)) return { tipo: 'nao_enviado' };
-      const partes = [...imagens.map((b) => ({ inline_data: { mime_type: 'image/webp', data: base64(b) } })), { text: INSTRUCAO[pedido] }];
+      // Várias fotos: cada uma vai numerada ("Foto 2 de 5:"); sem o número, o modelo pulava fotos (prova de 08/12/2026).
+      const img = (b: Uint8Array) => ({ inline_data: { mime_type: 'image/webp', data: base64(b) } });
+      const partes = [...(imagens.length > 1 ? imagens.flatMap((b, k) => [{ text: `Foto ${k + 1} de ${imagens.length}:` }, img(b)]) : [img(imagens[0] as Uint8Array)]), { text: INSTRUCAO[pedido] }];
       // maxOutputTokens corta resposta que desanda (vira inválida e é tentada de novo dentro dos 10 s); raciocínio mínimo só nos
       // modelos "lite" (o flash comum recusa 'minimal' com 400).
       const corpoDe = (modelo: string) => JSON.stringify({

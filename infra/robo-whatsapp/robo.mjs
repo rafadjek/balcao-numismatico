@@ -66,7 +66,7 @@ const salvarEnquetes = () => {
     }
   }, 1000);
 };
-const lotes = new Lotes(3500);
+const lotes = new Lotes(2500); // 08/12/2026: era 3,5 s (o anúncio sai mais rápido)
 
 async function informar(estado, qr) {
   estadoAtual = estado;
@@ -192,11 +192,12 @@ async function tratar(m, s) {
     r = await chamar('/api/interno/robo/mensagem', { mensagem_id: id, de, texto: textoDe(m), ...(midia ? { midia: midia.tipo } : {}) });
   }
   if (r.status !== 200) log('mensagem_nao_aceita', { status: r.status });
-  // Última foto do lote tratada: se nada mais chegar em 3,5 s, o site manda um resumo só ("Recebi 3 fotos" + Continuar).
+  // Última foto do lote tratada: se nada mais chegar em 2,5 s, o site escreve o anúncio com todas as fotos (a 1ª foto já levou o "aguarde").
   if (imagem) {
     lotes.terminou(m.key.remoteJid, () =>
       emOrdem(async () => {
-        const f = await chamar('/api/interno/robo/mensagem', { mensagem_id: `${id}-fim`, de, texto: '', midia: 'fotos_fim' });
+        // O site escreve o anúncio com a IA nessa hora (até ~20 s): prazo maior que o das outras chamadas.
+        const f = await chamar('/api/interno/robo/mensagem', { mensagem_id: `${id}-fim`, de, texto: '', midia: 'fotos_fim' }, 30_000);
         if (f.status !== 200) log('mensagem_nao_aceita', { status: f.status });
         ultimaMensagem = Date.now();
         acordar?.();

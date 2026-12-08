@@ -15,6 +15,11 @@ const PROIBIDA = {
   ...SUGESTAO, titulo: 'Moeda rara de 1 Real, ótima oportunidade', preco: 'R$ 50,00', valor_mercado: 120, raridade: 'R3', autentica: true, oportunidade: 'compre já',
   campos: { ...SUGESTAO.campos, material: 'prata autêntica' }
 };
+/** Robô do WhatsApp (0500): várias fotos e o texto do anúncio; traz um indício de variante (o banco precisa aceitar a chave). */
+export const SUGESTAO_TEXTO = {
+  ...SUGESTAO, fotos: ['frente de uma moeda de 1 Real', 'verso da mesma moeda'], texto: 'Moeda 1 Real 1994\nBrasil, Plano Real\nAço inoxidável\nEstado: MBC',
+  variante: { texto: 'Possível cunho descentralizado' }
+};
 const resposta = (texto: string) => ({ candidates: [{ content: { role: 'model', parts: [{ text: texto }] }, finishReason: 'STOP' }] });
 
 export async function iniciarSimulador(porta = 0): Promise<Simulador & { detalhe: () => { requisicoes: number; ultimo: PedidoIa | null }; cenario: (c: CenarioIa) => void; zerar: () => void }> {
@@ -45,7 +50,9 @@ export async function iniciarSimulador(porta = 0): Promise<Simulador & { detalhe
       return;
     }
     if (cenario === 'json_invalido') return responder(p.res, 200, resposta('isto não é JSON { "tipo": '));
-    const texto = JSON.stringify(corpo)?.includes('procurar') ? JSON.stringify({ termos: ['1 Real', 'Brasil', '1994', 'moeda rara', 'preço de mercado'] })
+    const pedido = JSON.stringify(corpo) ?? '';
+    const texto = pedido.includes('procurar') ? JSON.stringify({ termos: ['1 Real', 'Brasil', '1994', 'moeda rara', 'preço de mercado'] })
+      : pedido.includes('Você escreve anúncios') ? JSON.stringify(SUGESTAO_TEXTO)
       : JSON.stringify(cenario === 'campos_proibidos' ? PROIBIDA : SUGESTAO);
     return responder(p.res, 200, resposta(texto));
   }, porta);

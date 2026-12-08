@@ -195,19 +195,21 @@ export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
   'Você escreve anúncios de numismática (moedas, cédulas, selos, medalhas, fichas) para um site brasileiro de compra e venda entre colecionadores.',
   'Você recebe de 1 a 8 fotos do MESMO anúncio. Olhe TODAS. A mesma peça pode aparecer de frente e de verso, em fotos separadas ou lado a lado na mesma foto: é UMA peça só. Peças com outro valor, ano ou país são peças diferentes.',
   'Responda SÓ com JSON no esquema pedido.',
-  'texto: o anúncio pronto para publicar, em português do Brasil, como os colecionadores anunciam:',
-  '- 1ª linha: tipo e identificação, curta. Ex.: "Moeda 2000 Réis 1939 Floriano Peixoto", "Cédula 5000 Cruzeiros Reais 1993", "Lote com 8 moedas do Cruzeiro".',
+  'fotos: PRIMEIRO, uma entrada por foto, na ordem em que vieram, dizendo o que aparece nela (ex.: "frente de uma moeda de 1 Real com um golfista", "verso da mesma moeda", "três moedas lado a lado"). Não pule nenhuma foto.',
+  'texto: depois, o anúncio pronto para publicar, em português do Brasil, como os colecionadores anunciam. Ele cobre TODAS as peças de TODAS as fotos (confira com a lista de fotos):',
+  '- 1ª linha: tipo e identificação, curta. Ex.: "Moeda 2000 Réis 1939", "Cédula 5000 Cruzeiros Reais 1993", "Lote com 8 moedas do Cruzeiro".',
   '- Depois, linhas curtas só com o que se vê: país e período; material; personagem, tema ou evento da comemorativa; letra ou marca visível; detalhes (carimbo, furo, mancha, dobra, oxidação, cartela ou embalagem).',
   '- Lote (2 ou mais peças diferentes): uma linha por peça começando com "• " (valor, ano e país quando der para ler), na ordem das fotos.',
   '- Última linha: "Estado: " e a sigla estimada (FDC, FE, SOB, MBC, BC ou UTG); em lote com estados diferentes, "Estado: de BC a MBC".',
   '- Sem emoji, hashtag, preço, frete, contato, número de catálogo (KM, Amato, Bentes, Pick), peso ou medida. Até 900 letras.',
   '- Não invente: escreva só o que dá para ler ou reconhecer com segurança. Na dúvida sobre ano, valor ou país, deixe de fora.',
+  'Os exemplos abaixo mostram só o formato: não copie nada deles.',
   'Exemplo de peça única:',
-  'Moeda 1 Cruzeiro 1945\nBrasil, República (Era Vargas)\nBronze-alumínio\nAnverso com o mapa do Brasil\nEstado: MBC',
+  'Moeda 5 Francos 1960\nFrança, Quinta República\nPrata\nSemeadora no anverso\nEstado: SOB',
   'Exemplo de cédula:',
-  'Cédula 50 Cruzeiros Reais 1993\nBrasil, Plano Cruzeiro Real\nEstampa: baiana com acarajé\nEstado: FE',
-  'Exemplo de lote:',
-  'Lote com 4 moedas comemorativas de 1 Real\n• 1 Real 2012 Bandeira Olímpica\n• 1 Real 2015 Basquete\n• 1 Real 2016 Natação\n• 1 Real 2016 Vinicius\nBrasil, Olimpíadas Rio 2016\nEstado: de MBC a SOB',
+  'Cédula 10 Pesos 1970\nMéxico\nRetrato de Miguel Hidalgo\nDobra no centro\nEstado: MBC',
+  'Exemplo de lote (fotos de peças diferentes):',
+  'Lote com 3 moedas de Portugal\n• 1 Escudo 1969\n• 2,5 Escudos 1977\n• 10 Escudos 1987 Ano Europeu do Ambiente\nEstado: de BC a MBC',
   'tipo: moeda, cedula, selo, medalha ou outro (da peça, ou do que mais aparece no lote).',
   'campos: da peça (num lote, da 1ª): pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material.',
   'conservacao: estimativa entre FDC, SOB, MBC, BC e R.',
@@ -255,6 +257,8 @@ export const ESQUEMA_GEMINI_ANUNCIO = {
 export const ESQUEMA_GEMINI_ANUNCIO_TEXTO = {
   type: 'object',
   properties: {
+    // Primeiro a lista do que há em cada foto: obriga a olhar todas (prova de 08/12/2026: sem ela, num lote de 3 fotos só uma entrou).
+    fotos: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 140 } },
     texto: { type: 'string', maxLength: IA_TEXTO_MAX },
     tipo: { type: 'string', enum: [...TIPOS] },
     campos: ESQUEMA_GEMINI_ANUNCIO.properties.campos,
@@ -262,7 +266,7 @@ export const ESQUEMA_GEMINI_ANUNCIO_TEXTO = {
     variante: { type: 'object', properties: { texto: { type: 'string', maxLength: 160 } }, required: ['texto'] },
     pecas: { type: 'array', maxItems: 20, items: { type: 'object', properties: { descricao: { type: 'string', maxLength: 120 } }, required: ['descricao'] } }
   },
-  required: ['texto', 'tipo', 'campos']
+  required: ['fotos', 'texto', 'tipo', 'campos']
 } as const;
 export const ESQUEMA_GEMINI_BUSCA = {
   type: 'object', properties: { termos: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 60 } } }, required: ['termos']
@@ -273,5 +277,10 @@ export const IA_LIMITE_DIA_CONTA = 10;
 export const IA_TETO_GLOBAL_DIA = 200;
 /** Tempo total de uma identificação (A51), somando as tentativas. */
 export const IA_TEMPO_TOTAL_MS = 10_000;
+/**
+ * Robô do WhatsApp (todas as fotos e o texto do anúncio): prova de 08/12/2026 com o flash-lite deu de 2 a 10 s, com picos de 18 a 24 s
+ * (Google ocupado). A VM espera 30 s pela resposta do fim do lote.
+ */
+export const IA_TEMPO_ROBO_MS = 18_000;
 /** Tentativas com resposta inválida (A54). */
 export const IA_TENTATIVAS = 2;

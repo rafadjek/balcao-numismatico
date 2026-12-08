@@ -106,10 +106,11 @@ export function textoPrecoPorPeca(f: Formulario): string | null {
 
 export function validarFotos(f: Formulario, tipo?: TipoCatalogo): Erros {
   const e: Erros = {};
-  const minimas = Math.max(2, tipo?.fotos_minimas ?? 2);
+  // 0500 (08/12/2026): uma foto já basta (frente e verso juntos); o catálogo do tipo pode pedir mais.
+  const minimas = Math.max(1, tipo?.fotos_minimas ?? 1);
   if (f.fotos.some((x) => x.estado === 'preparando' || x.estado === 'enviando')) e['fotos.geral'] = 'Espere as fotos terminarem de enviar.';
   else if (f.fotos.some((x) => x.estado === 'erro')) e['fotos.geral'] = 'Uma foto não foi enviada. Remova ou troque a foto marcada.';
-  else if (f.fotos.length < minimas) e['fotos.geral'] = f.fotos.length === 0 ? `Adicione pelo menos ${minimas} fotos da peça.` : `Falta${minimas - f.fotos.length > 1 ? 'm' : ''} ${minimas - f.fotos.length} foto${minimas - f.fotos.length > 1 ? 's' : ''}: o mínimo é ${minimas}.`;
+  else if (f.fotos.length < minimas) e['fotos.geral'] = f.fotos.length === 0 ? (minimas === 1 ? 'Adicione pelo menos uma foto da peça.' : `Adicione pelo menos ${minimas} fotos da peça.`) : `Falta${minimas - f.fotos.length > 1 ? 'm' : ''} ${minimas - f.fotos.length} foto${minimas - f.fotos.length > 1 ? 's' : ''}: o mínimo é ${minimas}.`;
   if (f.fotos.length > FOTOS_MAX) e['fotos.geral'] = 'O limite é de 8 fotos por anúncio.';
   return e;
 }

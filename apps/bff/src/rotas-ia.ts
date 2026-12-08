@@ -8,7 +8,7 @@
 import type { Hono } from 'hono';
 import { Aceito, CODIGOS_ERRO, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
 import {
-  IA_CONSENTIMENTO_VERSAO, IA_MSG_INDISPONIVEL, IA_MSG_LIMITE, IA_NAO_SABE, IA_ROTULO, IA_TEMPO_TOTAL_MS, IA_TENTATIVAS, filtrarSugestaoIa, filtrarTermosIa
+  IA_CONSENTIMENTO_VERSAO, IA_MSG_INDISPONIVEL, IA_MSG_LIMITE, IA_NAO_SABE, IA_ROTULO, IA_TEMPO_ROBO_MS, IA_TEMPO_TOTAL_MS, IA_TENTATIVAS, filtrarSugestaoIa, filtrarTermosIa
 } from '@balcao/shared/dominio';
 import type { z } from 'zod';
 import type { Config, Env } from './config.ts';
@@ -53,7 +53,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `enviado` = alguma tentativa chegou a sair para a IA (0241: só isso conta no teto global e no limite de falhas da conta).
  */
 async function perguntar(ia: IaPort, imagem: Uint8Array | Uint8Array[], tipo: PedidoIa): Promise<{ valor: unknown } | { tecnica: boolean; enviado: boolean }> {
-  const sinal = AbortSignal.timeout(IA_TEMPO_TOTAL_MS);
+  const sinal = AbortSignal.timeout(tipo === 'anuncio_texto' ? IA_TEMPO_ROBO_MS : IA_TEMPO_TOTAL_MS);
   let enviado = false;
   for (let i = 0; i < IA_TENTATIVAS; i++) {
     if (sinal.aborted) return { tecnica: true, enviado };

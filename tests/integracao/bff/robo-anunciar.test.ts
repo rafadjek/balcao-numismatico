@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assinarChamada } from '../../../apps/agendador/src/assinatura.ts';
+import { IA_CONSENTIMENTO_VERSAO, INSTRUCAO_IA_ANUNCIO_TEXTO } from '@balcao/shared/dominio';
+import { criarIaGemini } from '../../../apps/bff/src/ia-gemini.ts';
+import * as iaSim from '../../simuladores/ia/servidor.ts';
 import { ORIGEM, criarConta, entrar, http, montarAmbiente, novoIp, type Ambiente, type Bff, type Resp } from './ambiente.ts';
 
 /**
@@ -9,6 +12,8 @@ import { ORIGEM, criarConta, entrar, http, montarAmbiente, novoIp, type Ambiente
  * As fotos passam pelo processador simulado (o mesmo caminho do POST /api/fotos) e o anúncio é criado pelas RPCs do site.
  */
 let a: Ambiente; let A: Bff;
+/** O mesmo robô com a IA ligada (simulador do Gemini): 0500, todas as fotos e o texto do anúncio. */
+let B: Bff; let sim: Awaited<ReturnType<typeof iaSim.iniciarSimulador>>;
 const ROBO_HMAC = 'chave-de-teste-robo-0123456789abcdef0123456789';
 const ROBO_NUMERO = '5561999990000';
 let seq = 0;
@@ -22,18 +27,18 @@ const pessoa = async (nome: string): Promise<Pessoa> => {
 const h = (metodo: string, caminho: string, p: Pessoa, corpo?: unknown): Promise<Resp> =>
   http(A.url, metodo, caminho, { cookie: p.cookie, csrf: p.csrf, ip: novoIp(), ...(corpo !== undefined ? { corpo } : {}) });
 
-async function vm(caminho: string, corpo: unknown, chave = ROBO_HMAC): Promise<Resp> {
+async function vm(caminho: string, corpo: unknown, chave = ROBO_HMAC, bff: Bff = A): Promise<Resp> {
   const txt = JSON.stringify(corpo);
   const cab = await assinarChamada({ chave, metodo: 'POST', caminho, corpo: txt, agora: Date.now() });
-  const r = await fetch(`${A.url}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', ...cab }, body: txt });
+  const r = await fetch(`${bff.url}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', ...cab }, body: txt });
   const texto = await r.text();
   let json: Record<string, unknown> = {};
   try { json = JSON.parse(texto) as Record<string, unknown>; } catch { /* sem corpo */ }
   return { status: r.status, headers: r.headers, texto, json } as Resp;
 }
 const id = (): string => `m-${crypto.randomUUID()}`;
-const mandar = (de: string, texto: string, midia?: string): Promise<Resp> => vm('/api/interno/robo/mensagem', { mensagem_id: id(), de, texto, ...(midia ? { midia } : {}) });
-const foto = (de: string, img: Buffer = JPEG(), tipo = 'image/jpeg'): Promise<Resp> => vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo, imagem_b64: img.toString('base64') });
+const mandar = (de: string, texto: string, midia?: string, bff: Bff = A): Promise<Resp> => vm('/api/interno/robo/mensagem', { mensagem_id: id(), de, texto, ...(midia ? { midia } : {}) }, ROBO_HMAC, bff);
+const foto = (de: string, img: Buffer = JPEG(), tipo = 'image/jpeg', bff: Bff = A): Promise<Resp> => vm('/api/interno/robo/foto', { mensagem_id: id(), de, tipo, imagem_b64: img.toString('base64') }, ROBO_HMAC, bff);
 
 /** Opções (enquete) da última resposta entregue a cada número. */
 const opcoesDe = new Map<string, string[] | undefined>();
@@ -52,8 +57,8 @@ async function saida(de: string): Promise<string[]> {
   return textos;
 }
 /** Manda e devolve a última resposta. */
-async function diz(de: string, texto: string, midia?: string): Promise<string> {
-  const r = await mandar(de, texto, midia);
+async function diz(de: string, texto: string, midia?: string, bff: Bff = A): Promise<string> {
+  const r = await mandar(de, texto, midia, bff);
   expect(r.status, r.texto).toBe(200);
   return (await saida(de)).join('\n---\n');
 }
@@ -84,11 +89,13 @@ const anunciosDa = async (conta: string): Promise<Array<Record<string, unknown>>
 beforeAll(async () => {
   a = await montarAmbiente();
   A = await a.criarBff({ env: { ROBO_HMAC, WHATSAPP_ROBO_NUMERO: ROBO_NUMERO } });
+  sim = await iaSim.iniciarSimulador();
+  B = await a.criarBff({ env: { ROBO_HMAC, WHATSAPP_ROBO_NUMERO: ROBO_NUMERO }, ia: criarIaGemini({ chave: 'chave-de-teste-gemini', modelos: ['gemini-flash-lite-latest'], base: sim.url }) });
 }, 300_000);
-afterAll(async () => { await a?.encerrar(); });
+afterAll(async () => { await sim?.encerrar(); await a?.encerrar(); });
 
 describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2026)', () => {
-  it('fluxo completo: Anunciar → fotos de uma vez (resumo único) → Continuar → título → preço → Pular → Publicar = anúncio ativo; Voltar em cada etapa', async () => {
+  it('fluxo completo: Anunciar → fotos de uma vez ("aguarde" na 1ª) → texto do anúncio → preço → resumo → Publicar = anúncio ativo; Mudar volta ao texto', async () => {
     const de = '5562988881111';
     const p = await vinculado('Vendedor Robo', de);
     expect(await diz(de, 'menu')).toContain('O que você quer fazer?');
@@ -96,38 +103,39 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await diz(de, 'Quero vender também')).toContain('*todas de uma vez*');   // já ligado: vai direto para o anúncio
     expect(await diz(de, 'Cancelar anúncio')).toContain('cancelei');
     expect(await diz(de, 'Anunciar uma peça')).toContain('*todas de uma vez*');
-    expect(await diz(de, 'Continuar')).toContain('Preciso de pelo menos 2 fotos');
-    // Cada foto do lote é guardada em silêncio; o resumo sai uma vez, no fim do lote.
-    expect(await mandaFoto(de)).toBe('');
-    expect(await mandaFoto(de)).toBe('');
-    expect(await diz(de, '', 'fotos_fim')).toContain('Recebi 2 fotos');
-    expect(opcoesDe.get(de)).toEqual(['Continuar', 'Refazer as fotos', 'Cancelar anúncio']);
-    expect(await diz(de, 'Continuar')).toContain('Escreva o *título*');   // a conta não aceitou a IA: pede o título
-    expect(opcoesDe.get(de)).toEqual(['Voltar', 'Cancelar anúncio']);
-    expect(await diz(de, 'Voltar')).toContain('Recebi 2 fotos');
-    expect(await diz(de, 'Continuar')).toContain('Escreva o *título*');
-    expect(await diz(de, 'Fale comigo 61 99999-0000')).toContain('não pode ter telefone');
-    expect(await diz(de, 'Moeda 960 Reis 1868 Imperio')).toContain('Qual é o *preço*?');
-    expect(opcoesDe.get(de)).toEqual(['A combinar', 'Voltar', 'Cancelar anúncio']);
+    expect(await diz(de, 'Continuar')).toContain('pelo menos uma foto');
+    // A 1ª foto do lote leva o "aguarde"; as outras são guardadas em silêncio; o anúncio sai no fim do lote, sem Continuar.
+    // Sem ler a fila entre as fotos: a resposta do fim do lote NÃO cancela o "aguarde" que ainda não saiu (0500, manter).
+    expect((await foto(de)).status).toBe(200);
+    expect((await foto(de)).status).toBe(200);
+    const fim = await diz(de, '', 'fotos_fim');
+    expect(fim).toContain('Aguarde um instante, estou processando as fotos');
+    expect(fim).toContain('Escreva o *texto do anúncio*');   // a conta não aceitou a IA: a pessoa escreve
+    expect(fim.indexOf('Aguarde')).toBeLessThan(fim.indexOf('texto do anúncio'));
+    expect(opcoesDe.get(de)).toEqual(['Refazer as fotos', 'Cancelar anúncio']);
+    expect(await diz(de, '35')).toContain('Primeiro o texto');
+    expect(await diz(de, 'Moeda antiga, fale comigo 61 99999-0000')).toContain('não pode ter telefone');
+    expect(await diz(de, 'Moeda 960 Reis 1868 Imperio\nBom estado geral, prata')).toContain('Mande o *preço*');
+    expect(opcoesDe.get(de)).toEqual(['A combinar', 'Refazer as fotos', 'Cancelar anúncio']);
     expect(await diz(de, 'caro')).toContain('Não entendi o preço');
-    expect(await diz(de, 'Voltar')).toContain('O título está assim');
-    expect(await diz(de, 'Usar este título')).toContain('Qual é o *preço*?');
-    expect(await diz(de, '35,90')).toContain('*descrição*');
-    const resumo = await diz(de, 'Pular');
+    let resumo = await diz(de, '35,90');
     expect(resumo).toContain('Confira o anúncio');
+    expect(resumo).toContain('Moeda 960 Reis 1868 Imperio\nBom estado geral, prata');
     expect(resumo).toContain('*Preço:* R$ 35,90');
     expect(resumo).toContain('*Fotos:* 2');
-    expect(resumo).not.toContain('⟦');
-    expect(opcoesDe.get(de)).toEqual(['Publicar', 'Voltar', 'Cancelar anúncio']);
-    const fim = await diz(de, 'Publicar');
+    expect(resumo).not.toMatch(/⟦|título/i);
+    expect(opcoesDe.get(de)).toEqual(['Publicar', 'Mudar texto ou preço', 'Cancelar anúncio']);
+    expect(await diz(de, 'Mudar texto ou preço')).toContain('Preço agora: *R$ 35,90*');
+    resumo = await diz(de, '40');
+    expect(resumo).toContain('*Preço:* R$ 40,00');
+    const pronto = await diz(de, 'Publicar');
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);
     const an = lista[0]!;
-    // 0440: moeda sem país e sem denominação vai direto para a vitrine (o tipo saiu do título).
-    expect(an).toMatchObject({ estado: 'ativo', origem: 'robo', titulo: 'Moeda 960 Reis 1868 Imperio', preco_centavos: 3590 });
+    // 0440: moeda sem país e sem denominação vai direto para a vitrine (o tipo saiu do título = 1ª linha do texto).
+    expect(an).toMatchObject({ estado: 'ativo', origem: 'robo', titulo: 'Moeda 960 Reis 1868 Imperio', preco_centavos: 4000, descricao: 'Moeda 960 Reis 1868 Imperio\nBom estado geral, prata' });
     expect((await a.adm.query(`SELECT tipo FROM balcao.anuncio WHERE id = $1`, [an.id])).rows[0].tipo).toBe('moeda');
-    expect(String(an.descricao)).toContain('Anúncio feito pelo WhatsApp');
-    expect(fim).toContain(`${ORIGEM}/anuncio/NUM-${an.numero}`);
+    expect(pronto).toContain(`${ORIGEM}/anuncio/NUM-${an.numero}`);
     const fotos = await fotosDa(p.id);
     expect(fotos.map((f) => [f.estado, f.anuncio_id, f.papel])).toEqual([['vinculada', an.id, 'anverso'], ['vinculada', an.id, 'reverso']]);
     // A sessão curta do robô foi fechada no fim de cada pedido; a conversa voltou ao menu.
@@ -143,18 +151,19 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await diz(de, '', 'audio')).toContain('Por aqui eu leio texto');
     await diz(de, 'ANUNCIAR');
     expect(await diz(de, '', 'video')).toContain('Mande as fotos da peça');
-    expect(await diz(de, '', 'imagem_grande')).toBe('');
+    expect(await diz(de, '', 'imagem_grande')).toContain('Aguarde um instante');   // 1º item do lote, mesmo que falhe
     expect(await mandaFoto(de, Buffer.from('<html>nao e foto</html>'))).toBe('');
     expect(await mandaFoto(de)).toBe('');
     expect(await mandaFoto(de)).toBe('');
     const resumo = await diz(de, '', 'fotos_fim');
-    expect(resumo).toContain('Recebi 2 fotos');
     expect(resumo).toContain('Uma das fotos não chegou');
+    expect(resumo).toContain('Escreva o *texto do anúncio*');
     // a imagem recusada fica como no site: a linha conta no limite diário (0200) e a limpeza a apaga
     expect((await fotosDa(p.id)).map((f) => f.estado).sort()).toEqual(['privada', 'privada', 'reservada']);
     expect(await diz(de, 'Refazer as fotos')).toContain('*todas de uma vez*');
     expect((await fotosDa(p.id)).map((f) => f.estado).sort()).toEqual(['apagar', 'apagar', 'reservada']);
-    await mandaFoto(de); await mandaFoto(de);
+    expect(await mandaFoto(de)).toContain('Aguarde');   // lote novo: "aguarde" de novo
+    expect(await mandaFoto(de)).toBe('');
     expect(await diz(de, '', 'fotos_fim')).not.toContain('não chegou');
     const cancelou = await diz(de, 'Cancelar');
     expect(cancelou).toContain('cancelei o anúncio e apaguei as fotos');
@@ -168,27 +177,57 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     expect(await diz(de, '', 'fotos_fim')).toBe('');
   });
 
-  it('cédula pelo título, A combinar, descrição escrita, sem réplica e Voltar no resumo: publica com os dados certos', async () => {
+  it('UMA foto só (0500): cédula, A combinar, texto trocado no resumo; publica ativa com a foto como anverso', async () => {
     const de = '5562988883333';
     const p = await vinculado('Vendedor Cedula', de);
     await diz(de, '6');
-    await mandaFoto(de); await mandaFoto(de);
+    expect(await mandaFoto(de)).toContain('Aguarde');
     await diz(de, '', 'fotos_fim');
-    await diz(de, 'Continuar');
-    await diz(de, 'Cedula 1 Cruzeiro 1944');
-    await diz(de, 'A combinar');
-    expect(await diz(de, 'curta')).toContain('de 10 a 500 letras');
-    const resumo = await diz(de, 'Nota guardada em album desde 1980, bom estado');
+    expect(await diz(de, 'curta')).toContain('de 10 a 1000 letras');
+    expect(await diz(de, 'Cedula 1 Cruzeiro 1944\nNota guardada em album desde 1980, bom estado')).toContain('Mande o *preço*');
+    const resumo = await diz(de, 'A combinar');
     expect(resumo).toContain('*Preço:* A combinar');
+    expect(resumo).toContain('*Fotos:* 1');
     expect(resumo).not.toContain('Réplica');   // sem pergunta de réplica (pedido do Rafael, 07/12/2026)
-    expect(await diz(de, 'Voltar')).toContain('*descrição*');
-    await diz(de, 'Nota guardada em album desde 1980, ótimo estado');
+    await diz(de, 'Mudar texto ou preço');
+    expect(await diz(de, 'Cedula 1 Cruzeiro 1944\nNota guardada em album desde 1980, ótimo estado')).toContain('Texto trocado');   // preço já dado: direto ao resumo
     await diz(de, 'Publicar');
     const lista = await anunciosDa(p.id);
     expect(lista).toHaveLength(1);
-    expect(lista[0]).toMatchObject({ estado: 'ativo', origem: 'robo', titulo: 'Cedula 1 Cruzeiro 1944', preco_centavos: null, descricao: 'Nota guardada em album desde 1980, ótimo estado' });
+    expect(lista[0]).toMatchObject({ estado: 'ativo', origem: 'robo', titulo: 'Cedula 1 Cruzeiro 1944', preco_centavos: null, descricao: 'Cedula 1 Cruzeiro 1944\nNota guardada em album desde 1980, ótimo estado' });
     const r = (await a.adm.query(`SELECT tipo, replica FROM balcao.anuncio WHERE id = $1`, [lista[0]!.id])).rows[0];
     expect(r).toMatchObject({ tipo: 'cedula', replica: false });
+    expect((await fotosDa(p.id)).map((f) => [f.estado, f.papel])).toEqual([['vinculada', 'anverso']]);
+  });
+
+  it('com a IA (0500): todas as fotos num pedido só, numeradas; o texto dela vem pronto; publica com os dados e a conferência; o banco guarda texto e variante', async () => {
+    const de = '5562988885555';
+    const p = await vinculado('Vendedor Com IA', de);
+    const r = await http(B.url, 'POST', '/api/conta/consentimentos', { cookie: p.cookie, csrf: p.csrf, ip: novoIp(), corpo: { tipo: 'ia', versao: IA_CONSENTIMENTO_VERSAO, acao: 'aceitou' }, cab: { 'idempotency-key': crypto.randomUUID() } });
+    expect(r.status, r.texto).toBe(201);
+    await a.adm.query(`INSERT INTO balcao.canal (nome, ligado, estado) VALUES ('ia', true, 'ok') ON CONFLICT (nome) DO UPDATE SET ligado = true, estado = 'ok', falhas = 0, aberto_ate = NULL, erro_codigo = NULL`);
+    sim.zerar();
+    await diz(de, 'Anunciar uma peça', undefined, B);
+    for (let i = 0; i < 3; i++) expect((await foto(de, undefined, undefined, B)).status).toBe(200);
+    const fim = await diz(de, '', 'fotos_fim', B);
+    expect(fim).toContain('Aguarde um instante');
+    expect(fim).toContain('escrito pelas fotos: confira, principalmente o estado');
+    expect(fim).toContain('Moeda 1 Real 1994\nBrasil, Plano Real\nAço inoxidável\nEstado: MBC');
+    expect(sim.detalhe().requisicoes).toBe(1);
+    const partes = ((sim.detalhe().ultimo as iaSim.PedidoIa).corpo as { contents: Array<{ parts: Array<{ text?: string; inline_data?: unknown }> }> }).contents[0]!.parts;
+    expect(partes.filter((x) => x.inline_data)).toHaveLength(3);
+    expect(partes.filter((x) => x.text?.startsWith('Foto ')).map((x) => x.text)).toEqual(['Foto 1 de 3:', 'Foto 2 de 3:', 'Foto 3 de 3:']);
+    expect(partes.at(-1)?.text).toBe(INSTRUCAO_IA_ANUNCIO_TEXTO);
+    const sug = (await a.adm.query(`SELECT sugestao FROM balcao.sugestao_ia WHERE conta_id = $1`, [p.id])).rows;
+    expect(sug).toHaveLength(1);
+    expect(sug[0].sugestao).toMatchObject({ texto: expect.stringContaining('Moeda 1 Real 1994'), variante: { texto: 'Possível cunho descentralizado' } });
+    expect(await diz(de, '50', undefined, B)).toContain('também preenchi por baixo');
+    await diz(de, 'Publicar', undefined, B);
+    const lista = await anunciosDa(p.id);
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ estado: 'ativo', titulo: 'Moeda 1 Real 1994', preco_centavos: 5000, descricao: 'Moeda 1 Real 1994\nBrasil, Plano Real\nAço inoxidável\nEstado: MBC' });
+    expect(lista[0]!.campos_dominio).toMatchObject({ pais: 'Brasil', denominacao: '1 Real', ano: 1994 });
+    expect(Number((await a.adm.query(`SELECT count(*) AS n FROM balcao.conferencia_ia WHERE anuncio_id = $1`, [lista[0]!.id])).rows[0].n)).toBe(1);
   });
 
   it('espaço a 95%: foto do robô é recusada sem gravar nada e o resumo do lote avisa uma vez que o espaço está cheio (foto que falha depois não troca o aviso)', async () => {
@@ -198,7 +237,7 @@ describe('Robô: anunciar uma peça pelo WhatsApp (opções por enquete, 07/12/2
     const antes = await a.adm.query(`SELECT recurso, usado, reservado, teto, medido_em, fonte FROM balcao.cota WHERE recurso IN ('banco','arquivos')`);
     try {
       await a.adm.query(`UPDATE balcao.cota SET usado = CASE WHEN recurso = 'arquivos' THEN 96 ELSE 0 END, reservado = 0, teto = 100, medido_em = now(), fonte = 'teste' WHERE recurso IN ('banco','arquivos')`);
-      expect(await mandaFoto(de)).toBe('');
+      expect(await mandaFoto(de)).toContain('Aguarde');
       expect(await mandaFoto(de)).toBe('');
       expect(await diz(de, '', 'imagem_falhou')).toBe('');
       const resumo = await diz(de, '', 'fotos_fim');

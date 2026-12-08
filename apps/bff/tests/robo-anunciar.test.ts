@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ROTAS_M1 } from '@balcao/shared/contratos';
-import { tipoPeloTitulo } from '@balcao/shared/dominio';
+import { filtrarSugestaoIa, filtrarTextoIa, tipoPeloTitulo } from '@balcao/shared/dominio';
 import {
-  DESCRICAO_PADRAO, FOTOS_MAX, OP, aposIdentificar, corpoAnuncio, descricaoSugerida, faltando, lerCtx, lerPreco, passoAnunciar, textoFotos, textoResumo,
-  type CtxAnunciar, type Passo
+  DESCRICAO_MAX, FOTOS_MAX, OP, aposIdentificar, caber, corpoAnuncio, faltando, lerCtx, lerPreco, passoAnunciar, textoAnuncioOk, textoDosCampos, textoFotos,
+  textoResumo, tituloDe, type CtxAnunciar, type Passo
 } from '../src/robo-anunciar.ts';
 import { OPCOES_MENU, TEXTO_MENU, comOpcoes, ehCancelar, ehSair, emAnuncio, interpretar, semMarca, separarOpcoes } from '../src/robo-menu.ts';
 
@@ -40,16 +40,16 @@ describe('robô: opções para tocar (enquete)', () => {
   it('dentro do anúncio: Cancelar, MENU e 0 desistem; VOLTAR é passo (volta uma etapa); mídia vira aviso', () => {
     expect(emAnuncio('anunciar_fotos')).toBe(true);
     expect(ehCancelar(' cancelar! ')).toBe(true);
-    for (const t of ['Cancelar', 'Cancelar anúncio', 'menu', '0', 'Voltar ao menu']) expect(interpretar(t, 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_cancelar' });
+    for (const t of ['Cancelar', 'Cancelar anúncio', 'menu', '0', 'Voltar ao menu']) expect(interpretar(t, 'anunciar_texto', {})).toEqual({ tipo: 'anunciar_cancelar' });
     // enquete velha (a conversa expirou): "Cancelar anúncio" só mostra o menu e não é SAIR
     expect(interpretar('Cancelar anúncio', 'inicio', {})).toEqual({ tipo: 'menu', naoEntendi: false });
     expect(ehSair('Cancelar anúncio')).toBe(false);
     // texto de fora com a marca não vira opção falsa
     expect(separarOpcoes(comOpcoes('Busca ⟦Sim|Pix⟧', ['A', 'B']))).toEqual({ texto: 'Busca Sim|Pix', opcoes: ['A', 'B'] });
     expect(separarOpcoes(`Título\n\n${semMarca('⟦Sim|Pix⟧')}`)).toEqual({ texto: 'Título\n\nSim|Pix' });
-    expect(interpretar('Voltar', 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_passo', texto: 'Voltar' });
+    expect(interpretar('Mudar texto ou preço', 'anunciar_confirmar', {})).toEqual({ tipo: 'anunciar_passo', texto: 'Mudar texto ou preço' });
     expect(interpretar('', 'anunciar_fotos', {}, false, 'fotos_fim')).toEqual({ tipo: 'midia', midia: 'fotos_fim' });
-    expect(interpretar('35', 'anunciar_preco', {})).toEqual({ tipo: 'anunciar_passo', texto: '35' });
+    expect(interpretar('35', 'anunciar_texto', {})).toEqual({ tipo: 'anunciar_passo', texto: '35' });
   });
 });
 
@@ -72,112 +72,140 @@ describe('robô: conversa do anúncio (sem banco)', () => {
     expect(tipoPeloTitulo('Álbum antigo')).toBe('outro');
   });
 
-  it('fotos: o resumo do lote oferece Continuar só com 2 ou mais; Continuar vai para a IA; Refazer apaga', () => {
-    expect(ops({ textos: [textoFotos({ f: [F[0]!] })] })).toEqual([OP.refazer, OP.cancelar]);
-    expect(ops({ textos: [textoFotos({ f: F })] })).toEqual([OP.continuar, OP.refazer, OP.cancelar]);
+  it('fotos: 1 foto já basta; Continuar (se o fim do lote não chegou) vai para a IA; Refazer apaga', () => {
+    expect(ops({ textos: [textoFotos({ f: [F[0]!] })] })).toEqual([OP.continuar, OP.refazer, OP.cancelar]);
+    expect(textoFotos({ f: [F[0]!] })).toContain('Recebi 1 foto.');
+    expect(ops({ textos: [textoFotos({ f: [] })] })).toEqual([OP.cancelar, 'Voltar ao menu']);
     expect(textoFotos({ f: F, e: 1 })).toContain('não chegou');
     expect(textoFotos({ f: F, e: 2 })).toContain('espaço para fotos do Balcão está cheio');
-    expect(lerCtx({ f: F, e: 2 }).e).toBe(2);
+    expect(lerCtx({ f: F, e: 2, b: 1 })).toMatchObject({ e: 2, b: 1 });
     expect(lerCtx({ f: F, e: 3 }).e).toBeUndefined();
-    expect(resp(passoAnunciar('anunciar_fotos', { f: [F[0]!] }, 'Continuar')).textos[0]).toContain('pelo menos 2 fotos');
-    expect(passoAnunciar('anunciar_fotos', { f: F, e: 1 }, 'Continuar')).toEqual({ acao: 'identificar', contexto: { f: F } });
+    expect(resp(passoAnunciar('anunciar_fotos', { f: [] }, 'Continuar')).textos[0]).toContain('pelo menos uma foto');
+    expect(passoAnunciar('anunciar_fotos', { f: [F[0]!], e: 1 }, 'Continuar')).toEqual({ acao: 'identificar', contexto: { f: [F[0]] } });
     expect(passoAnunciar('anunciar_fotos', { f: F }, 'pronto').acao).toBe('identificar');
     expect(passoAnunciar('anunciar_fotos', { f: F }, 'Refazer as fotos').acao).toBe('refazer');
   });
 
-  it('sem IA: título, preço, descrição (Pular = texto padrão), resumo; Voltar recua uma etapa em cada ponto', () => {
+  it('sem IA: pede o texto do anúncio; depois o preço na mesma etapa; resumo; Mudar volta ao texto; sem pergunta de título', () => {
     let r = resp(aposIdentificar({ f: F }, null, false));
-    expect([r.estado, ops(r)]).toEqual(['anunciar_titulo', [OP.voltar, OP.cancelar]]);
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'abc')).textos[0]).toContain('de 5 a 120 letras');
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'me liga 61 99999 0000 ok')).textos[0]).toContain('não pode ter telefone');
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'Voltar')).estado).toBe('anunciar_fotos');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Cédula 1 Cruzeiro 1944'));
-    expect([r.estado, r.contexto.t, ops(r)]).toEqual(['anunciar_preco', 'cedula', [OP.combinar, OP.voltar, OP.cancelar]]);
-    expect(resp(passoAnunciar(r.estado, r.contexto, '0,10')).textos[0]).toContain('Não entendi o preço');
-    const volta = resp(passoAnunciar(r.estado, r.contexto, 'Voltar'));
-    expect([volta.estado, ops(volta)[0]]).toEqual(['anunciar_titulo', OP.usarTitulo]);
+    expect([r.estado, ops(r)]).toEqual(['anunciar_texto', [OP.refazer, OP.cancelar]]);
+    expect(r.textos.at(-1)).toContain('*texto do anúncio*');
+    expect(r.textos.join('\n')).not.toMatch(/título/i);
+    expect(resp(passoAnunciar(r.estado, r.contexto, '35')).textos[0]).toContain('Primeiro o texto');
+    expect(resp(passoAnunciar(r.estado, r.contexto, 'abc')).textos[0]).toContain('de 10 a');
+    expect(resp(passoAnunciar(r.estado, r.contexto, 'Cédula antiga, me liga 61 99999 0000')).textos[0]).toContain('não pode ter telefone');
+    expect(passoAnunciar(r.estado, r.contexto, 'Refazer as fotos').acao).toBe('refazer');
+    r = resp(passoAnunciar(r.estado, r.contexto, 'Cédula 1 Cruzeiro 1944\nBrasil   Estado:  MBC'));
+    expect([r.estado, r.contexto.t, r.contexto.m, r.contexto.d, ops(r)]).toEqual(['anunciar_texto', 'cedula', 1, 'Cédula 1 Cruzeiro 1944\nBrasil Estado: MBC', [OP.combinar, OP.refazer, OP.cancelar]]);
+    expect(r.textos.at(-1)).toContain('Mande o *preço*');
+    expect(resp(passoAnunciar(r.estado, r.contexto, 'caro')).textos[0]).toContain('Não entendi o preço');
     r = resp(passoAnunciar(r.estado, r.contexto, 'A combinar'));
-    expect([r.estado, r.contexto.p, ops(r)]).toEqual(['anunciar_descricao', null, [OP.pular, OP.voltar, OP.cancelar]]);
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'Voltar')).estado).toBe('anunciar_preco');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Pular'));
-    expect([r.estado, r.contexto.d]).toEqual(['anunciar_confirmar', DESCRICAO_PADRAO]);
-    expect(ops(r)).toEqual([OP.publicar, OP.voltar, OP.cancelar]);
+    expect([r.estado, r.contexto.p]).toEqual(['anunciar_confirmar', null]);
+    expect(ops(r)).toEqual([OP.publicar, OP.mudar, OP.cancelar]);
+    expect(r.textos.at(-1)).toContain('Cédula 1 Cruzeiro 1944');
     expect(faltando(r.contexto)).toEqual([]);
     // Sem pergunta de réplica nem "frente/verso" no resumo (pedido do Rafael, 07/12/2026)
     expect(r.textos.at(-1)).not.toMatch(/Réplica|capa|verso/);
-    expect(resp(passoAnunciar(r.estado, r.contexto, 'Voltar')).estado).toBe('anunciar_descricao');
+    const volta = resp(passoAnunciar(r.estado, r.contexto, 'Mudar texto ou preço'));
+    expect([volta.estado, volta.textos.at(-1)]).toEqual(['anunciar_texto', expect.stringContaining('Preço agora: *A combinar*')]);
+    // texto novo com o preço já dado: volta direto ao resumo
+    const outro = resp(passoAnunciar(volta.estado, volta.contexto, 'Cédula 2 Cruzeiros 1944 com dobra'));
+    expect([outro.estado, outro.contexto.d, outro.contexto.p]).toEqual(['anunciar_confirmar', 'Cédula 2 Cruzeiros 1944 com dobra', null]);
     expect(passoAnunciar(r.estado, r.contexto, 'Publicar').acao).toBe('publicar');
+    expect(corpoAnuncio(r.contexto, 1, false)).toMatchObject({ titulo: 'Cédula 1 Cruzeiro 1944', descricao: 'Cédula 1 Cruzeiro 1944\nBrasil Estado: MBC', tipo: 'cedula' });
   });
 
-  it('com a IA: guarda tipo e dados por baixo, oferece o título dela e a descrição sugerida; dá para apagar o que ela pôs', () => {
-    let r = resp(aposIdentificar({ f: F }, { tipo: 'moeda', titulo: '960 Réis 1868 Império', campos: { pais: 'Brasil', periodo: 'Inventado', ano: 1868 } } as never, true));
-    expect(r.contexto).toMatchObject({ t: 'moeda', s: '960 Réis 1868 Império', c: { pais: 'Brasil', ano: 1868 }, g: 1, ia: ['tipo', 'pais', 'ano'] });
+  it('com a IA: mostra o texto que ela escreveu e pede o preço numa mensagem só; guarda tipo e dados por baixo; dá para apagar', () => {
+    const sug = { tipo: 'moeda', titulo: '960 Réis 1868', campos: { pais: 'Brasil', periodo: 'Inventado', ano: 1868 }, pecas: [],
+      texto: 'Moeda 960 Réis 1868\nBrasil, Império\nPrata\nEstado: MBC' };
+    let r = resp(aposIdentificar({ f: F }, sug as never, true));
+    expect(r.contexto).toMatchObject({ t: 'moeda', c: { pais: 'Brasil', ano: 1868 }, g: 1, ia: ['tipo', 'pais', 'ano'], d: sug.texto });
     expect(r.contexto.c).not.toHaveProperty('periodo');   // fora da lista de opções
-    expect([r.estado, ops(r)]).toEqual(['anunciar_titulo', [OP.usarTitulo, OP.voltar, OP.cancelar]]);
-    expect(r.textos.join('\n')).toContain('a IA sugeriu');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Usar este título'));
-    expect([r.contexto.ti, r.contexto.ia]).toEqual(['960 Réis 1868 Império', ['tipo', 'pais', 'ano', 'titulo']]);
-    r = resp(passoAnunciar(r.estado, r.contexto, '35'));
-    expect(ops(r)[0]).toBe(OP.usarDescricao);
-    expect(descricaoSugerida(r.contexto)).toBe('Moeda. País: Brasil. Ano: 1868. Estado de conservação conforme as fotos.');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Usar a descrição sugerida'));
-    expect(r.contexto.d).toContain('País: Brasil');
-    expect(r.textos.at(-1)).toContain('a IA também preencheu');
-    expect(ops(r)).toContain(OP.apagarIa);
+    expect(r.contexto.m).toBeUndefined();
+    expect([r.estado, ops(r), r.textos.length]).toEqual(['anunciar_texto', [OP.combinar, OP.refazer, OP.cancelar], 1]);
+    expect(r.textos[0]).toContain('confira, principalmente o estado');
+    expect(r.textos[0]).toContain('Moeda 960 Réis 1868\nBrasil, Império');
+    r = resp(passoAnunciar(r.estado, r.contexto, 'R$ 350,00'));
+    expect([r.estado, r.contexto.p]).toEqual(['anunciar_confirmar', 35000]);
+    expect(r.textos.at(-1)).toContain('também preenchi por baixo');
+    expect(ops(r)).toEqual([OP.publicar, OP.mudar, OP.apagarIa, OP.cancelar]);
+    expect(corpoAnuncio(r.contexto, 1, false)).toMatchObject({ titulo: 'Moeda 960 Réis 1868', descricao: sug.texto, campos_dominio: { pais: 'Brasil', ano: 1868 } });
     const sem = resp(passoAnunciar(r.estado, r.contexto, 'Apagar os dados da IA'));
-    expect([sem.contexto.c, sem.contexto.ia, sem.contexto.t, sem.contexto.g]).toEqual([{}, [], 'moeda', 1]);
+    expect([sem.contexto.c, sem.contexto.ia, sem.contexto.t, sem.contexto.g, sem.contexto.d]).toEqual([{}, [], 'moeda', 1, sug.texto]);
     expect(ops(sem)).not.toContain(OP.apagarIa);
-    const nada = resp(aposIdentificar({ f: F }, { campos: {} } as never, true));
-    expect([nada.estado, nada.contexto.g, nada.textos[0]]).toEqual(['anunciar_titulo', 1, expect.stringContaining('não reconheceu')]);
+    // IA sem texto mas com campos: o texto é montado com eles
+    const campos = resp(aposIdentificar({ f: F }, { tipo: 'moeda', campos: { denominacao: '1 Real', ano: 1994, pais: 'Brasil' }, conservacao: 'SOB', pecas: [] } as never, true));
+    expect(campos.contexto.d).toBe('Moeda 1 Real 1994\nBrasil\nEstado: SOB');
+    // IA rodou e não reconheceu nada: pede o texto
+    const nada = resp(aposIdentificar({ f: F }, { campos: {}, pecas: [] } as never, true));
+    expect([nada.estado, nada.contexto.g, nada.contexto.d, nada.textos[0]]).toEqual(['anunciar_texto', 1, undefined, expect.stringContaining('Não consegui reconhecer')]);
+    // o preço dado antes (fotos novas depois do texto) fica
+    expect(resp(aposIdentificar({ f: F, p: 900 }, sug as never, true)).contexto.p).toBe(900);
   });
 
-  it('várias peças na foto (IA): avisa a lista, vira lote de coleção com a quantidade, descrição com as peças; "É uma peça só" desfaz', () => {
-    const s = { tipo: 'moeda', titulo: 'Lote de moedas do Império', campos: {}, pecas: [
-      { n: 1, descricao: '960 Réis 1810', caixa: [0, 0, 500, 500] }, { n: 2, descricao: '80 Réis 1830', caixa: [0, 500, 500, 1000] },
+  it('várias peças nas fotos (IA): vira lote de coleção com a quantidade; "É uma peça só" desfaz', () => {
+    const s = { tipo: 'moeda', campos: {}, texto: 'Lote com 3 moedas do Império\n• 960 Réis 1810\n• 80 Réis 1830\n• 40 Réis 1825\nEstado: de BC a MBC', pecas: [
+      { n: 1, descricao: '960 Réis 1810', caixa: null }, { n: 2, descricao: '80 Réis 1830', caixa: null },
       { n: 3, descricao: 'Ligue 11 99999-8888 para comprar', caixa: null }, { n: 4, descricao: '40 Réis 1825', caixa: null }
     ] };
     let r = resp(aposIdentificar({ f: F }, s as never, true));
-    expect(r.contexto).toMatchObject({ q: 3, lp: '1. 960 Réis 1810\n2. 80 Réis 1830\n3. 40 Réis 1825' });   // a peça com telefone sai
-    expect(r.textos.join('\n')).toContain('a IA viu *3 peças*');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Usar este título'));
+    expect(r.contexto.q).toBe(3);   // a peça com telefone não conta
+    expect(r.textos.join('\n')).toContain('Vi *3 peças*: vai como *lote*');
     r = resp(passoAnunciar(r.estado, r.contexto, '120'));
-    expect(ops(r)).toContain(OP.usarDescricao);
-    expect(descricaoSugerida(r.contexto)).toContain('Peças na foto:\n1. 960 Réis 1810');
-    r = resp(passoAnunciar(r.estado, r.contexto, 'Pular'));
-    expect(r.contexto.d).toContain('3. 40 Réis 1825');
     expect(r.textos.at(-1)).toContain('*Peças:* 3 (lote de coleção)');
     expect(ops(r)).toContain(OP.umaPeca);
     const corpo = corpoAnuncio(r.contexto, 1, true);
-    expect(corpo).toMatchObject({ categoria: 'lote_colecao', quantidade: 3 });
+    expect(corpo).toMatchObject({ categoria: 'lote_colecao', quantidade: 3, titulo: 'Lote com 3 moedas do Império' });
     expect(ROTAS_M1.find((x) => x.id === 'PUT /meus-anuncios/:id')?.entrada.corpo?.safeParse(corpo).success).toBe(true);
     const uma = resp(passoAnunciar(r.estado, r.contexto, 'É uma peça só'));
     expect([uma.contexto.q, corpoAnuncio(uma.contexto, 1, false).categoria]).toEqual([undefined, 'peca_avulsa']);
-    expect(uma.contexto.d).not.toContain('Lote');   // a descrição sugerida deixa de falar em lote
-    // uma peça só: nada de lote
     expect(resp(aposIdentificar({ f: F }, { ...s, pecas: s.pecas.slice(0, 1) } as never, true)).contexto.q).toBeUndefined();
   });
 
-  it('o corpo do anúncio passa no contrato do site (PUT /meus-anuncios/:id) e as fotos levam anverso, reverso e detalhe', () => {
-    const x: CtxAnunciar = { f: [...F, '33333333-3333-4333-8333-333333333333'], ti: 'Moeda 960 Reis 1868', p: null, d: DESCRICAO_PADRAO };
+  it('texto da IA: linha com preço, raridade ou autenticidade cai, as outras ficam; só no pedido do robô', () => {
+    const bruto = { tipo: 'moeda', campos: {}, texto: 'Moeda 1 Real 1994\nBrasil\nPeça rara, ótima oportunidade\nValor de face 1 Real\n\n\n\nEstado: SOB' };
+    expect(filtrarSugestaoIa(bruto, { texto: true })?.texto).toBe('Moeda 1 Real 1994\nBrasil\n\nEstado: SOB');
+    expect(filtrarSugestaoIa(bruto)?.texto).toBeUndefined();   // pedido do site: sem texto (contrato fechado)
+    expect(filtrarTextoIa('Raro')).toBeUndefined();
+    expect(filtrarTextoIa('x'.repeat(2000))).toBeUndefined();   // linha longa demais cai
+    expect((filtrarTextoIa(Array.from({ length: 80 }, (_, i) => `Linha número ${i} da lista`).join('\n')) ?? '').length).toBeLessThanOrEqual(900);
+    expect(textoAnuncioOk('  abc  \n\n\n\n def ghi jkl ')).toEqual({ ok: true, v: 'abc\n\ndef ghi jkl' });
+    expect(textoAnuncioOk('x'.repeat(DESCRICAO_MAX + 1)).ok).toBe(false);
+    expect(textoDosCampos(null)).toBeNull();
+  });
+
+  it('título do site: 1ª linha do texto, sem marcador, até 120 letras cortadas numa palavra', () => {
+    expect(tituloDe('Moeda 2 Cruzeiros 1945\nBrasil')).toBe('Moeda 2 Cruzeiros 1945');
+    expect(tituloDe('\n• Lote com 3 moedas\n• 1 Real')).toBe('Lote com 3 moedas');
+    expect(tituloDe('Raro\nmoeda antiga de prata')).toBe('Raro moeda antiga de prata');   // 1ª linha curta demais: usa o texto todo
+    const longo = tituloDe(`${'Palavra '.repeat(30)}fim`);
+    expect(longo.length).toBeLessThanOrEqual(120);
+    expect(longo.endsWith('Palavra')).toBe(true);
+  });
+
+  it('o corpo do anúncio passa no contrato do site (PUT /meus-anuncios/:id); 1 foto = anverso; 3 fotos = anverso, reverso e detalhe', () => {
+    const x: CtxAnunciar = { f: [...F, '33333333-3333-4333-8333-333333333333'], p: null, d: 'Moeda 960 Reis 1868\nBrasil, Império' };
     const corpo = corpoAnuncio(x, 1, true);
     const rota = ROTAS_M1.find((r) => r.id === 'PUT /meus-anuncios/:id');
     expect(rota?.entrada.corpo?.safeParse(corpo).success).toBe(true);
     expect((corpo.fotos as Array<{ papel: string }>).map((f) => f.papel)).toEqual(['anverso', 'reverso', 'detalhe']);
-    expect(corpo).toMatchObject({ tipo: 'moeda', declaracao_itens_proibidos: true, preco_centavos: null, replica: false, campos_dominio: {} });
+    expect(corpo).toMatchObject({ tipo: 'moeda', titulo: 'Moeda 960 Reis 1868', declaracao_itens_proibidos: true, preco_centavos: null, replica: false, campos_dominio: {} });
+    expect((corpoAnuncio({ f: [F[0]!], d: x.d }, 1, true).fotos as Array<{ papel: string }>).map((f) => f.papel)).toEqual(['anverso']);
     expect(textoResumo(x)).toContain('*Preço:* A combinar');
   });
 
   it('o contexto lido do banco é limpo e o contexto gravado cabe nos 2000 bytes da conversa', () => {
-    const lido = lerCtx({ f: [...F, 'nao-e-uuid', ...Array(20).fill(F[0])], t: 'arma', ti: 5, c: { pais: 'Brasil', 'x-y': 'z', o: { a: 1 } }, p: 1.5, g: 2, r: 'sim', e: 3 });
+    const lido = lerCtx({ f: [...F, 'nao-e-uuid', ...Array(20).fill(F[0])], t: 'arma', ti: 5, c: { pais: 'Brasil', 'x-y': 'z', o: { a: 1 } }, p: 1.5, g: 2, r: 'sim', e: 3, m: 1, d: 'curto' });
     expect(lido.f).toHaveLength(FOTOS_MAX);
     expect(lido).toEqual({ f: lido.f, c: { pais: 'Brasil' } });
     const cheio: CtxAnunciar = {
-      f: Array.from({ length: FOTOS_MAX }, (_, i) => `${String(i).repeat(8)}-1111-4111-8111-111111111111`), t: 'moeda', ti: 'T'.repeat(120), s: 'S'.repeat(120),
-      c: { pais: 'P'.repeat(60), denominacao: 'D'.repeat(80), material: 'M'.repeat(60) }, ia: ['tipo', 'titulo', 'pais', 'denominacao', 'material'], g: 1, r: true, p: 123456
+      f: Array.from({ length: FOTOS_MAX }, (_, i) => `${String(i).repeat(8)}-1111-4111-8111-111111111111`), t: 'moeda',
+      c: { pais: 'P'.repeat(60), denominacao: 'D'.repeat(80), material: 'M'.repeat(60) }, ia: ['tipo', 'pais', 'denominacao', 'material'], g: 1, r: true, p: 123456, q: 20
     };
-    const r = resp(passoAnunciar('anunciar_descricao', cheio, 'á'.repeat(500)));
+    const r = resp(passoAnunciar('anunciar_texto', cheio, Array.from({ length: 40 }, () => 'á'.repeat(24)).join('\n')));
     expect(r.estado).toBe('anunciar_confirmar');
     expect(bytesBanco(r.contexto)).toBeLessThanOrEqual(2000);
     expect((r.contexto.d ?? '').length).toBeGreaterThanOrEqual(10);
+    expect(bytesBanco(caber({ ...cheio, d: 'é'.repeat(DESCRICAO_MAX) }))).toBeLessThanOrEqual(1900);
   });
 });

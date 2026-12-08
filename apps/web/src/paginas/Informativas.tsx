@@ -17,7 +17,7 @@ export const REGRAS = `O anúncio entra no ar assim que você publica. A modera�
 - Ofensas, discriminação ou dados pessoais de outras pessoas.
 
 ## Fotos
-- De 2 a 8 fotos por anúncio. Frente e verso da peça são obrigatórios.
+- De 1 a 8 fotos por anúncio. Mostre a frente e o verso da peça (podem estar na mesma foto).
 - Fotos da sua própria peça. Imagem de catálogo, de outro anúncio ou da internet é recusada.
 - Luz natural, fundo liso e a peça inteira no quadro. Evite o flash: ele cria reflexo e esconde o desgaste.
 - Fotos de detalhe ajudam: borda, data, marca de casa da moeda, defeitos.
