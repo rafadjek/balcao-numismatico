@@ -198,6 +198,7 @@ export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
   'fotos: PRIMEIRO, uma entrada por foto, na ordem em que vieram, dizendo o que aparece nela (ex.: "frente de uma moeda de 1 Real com um golfista", "verso da mesma moeda", "três moedas lado a lado"). Não pule nenhuma foto.',
   'texto: depois, o anúncio pronto para publicar, em português do Brasil, como os colecionadores anunciam. Ele cobre TODAS as peças de TODAS as fotos (confira com a lista de fotos):',
   '- 1ª linha: tipo e identificação, curta. Ex.: "Moeda 2000 Réis 1939", "Cédula 5000 Cruzeiros Reais 1993", "Lote com 8 moedas do Cruzeiro".',
+  '- Lote: a 1ª linha diz quantas peças e de que tipo (moedas, cédulas), com o país ou período que elas têm em comum quando der para ler. Nunca use termos vagos como "itens variados", "diversos" ou "de numismática".',
   '- Depois, linhas curtas só com o que se vê: país e período; material; personagem, tema ou evento da comemorativa; letra ou marca visível; detalhes (carimbo, furo, mancha, dobra, oxidação, cartela ou embalagem).',
   '- Lote (2 ou mais peças diferentes): uma linha por peça começando com "• " (valor, ano e país quando der para ler), na ordem das fotos.',
   '- Última linha: "Estado: " e a sigla estimada (FDC, FE, SOB, MBC, BC ou UTG); em lote com estados diferentes, "Estado: de BC a MBC".',
