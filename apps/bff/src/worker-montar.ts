@@ -77,7 +77,7 @@ export function montarWorker(extra?: (env: Env, base: Omit<OpcoesApp, 'ipConfiav
     fetch(request: Request, env: Env): Response | Promise<Response> {
       if (!app || envDoApp !== env) {
         const base = opcoesReais(env);
-        app = criarApp({ ipConfiavel: (c) => c.req.raw.headers.get('cf-connecting-ip'), limiteIp: LIMITE_IP_PADRAO, ...base, ...(extra?.(env, base) ?? {}) });
+        app = criarApp({ metal: {}, ipConfiavel: (c) => c.req.raw.headers.get('cf-connecting-ip'), limiteIp: LIMITE_IP_PADRAO, ...base, ...(extra?.(env, base) ?? {}) });
         envDoApp = env;
       }
       return app.fetch(request, env);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import type { GarimpoAnuncio, IndicioDono as IndicioDonoS, TiposPeca } from '@balcao/shared/contratos';
 import { carregarApi } from '../conta/comum';
-import { formatarReais } from '@balcao/shared/formatos';
+import { formatarFaixa, formatarReais } from '@balcao/shared/formatos';
 import { Aviso, FaixaEstado } from '../ui/Faixas';
 import { Icone } from '../ui/Icone';
 import { Link } from '../ui/Link';
@@ -77,6 +77,7 @@ export function Medidas({ anuncio, tipos }: { anuncio: DetalheAnuncio; tipos: Ti
 
 interface Referencia {
   suficiente: boolean;
+  estimativa: Mercado | null;
   n: number;
   minimo: number;
   menor_centavos?: number;
@@ -86,6 +87,7 @@ interface Referencia {
   ate?: string;
 }
 type Garimpo = z.infer<typeof GarimpoAnuncio>;
+type Mercado = NonNullable<Garimpo['mercado']>;
 type IndicioDono = z.infer<typeof IndicioDonoS>;
 const CONSERVACOES = new Set(['FDC', 'SOB', 'MBC', 'BC', 'R']);
 const mesAno = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric', timeZone: 'America/Sao_Paulo' });
@@ -97,19 +99,19 @@ export function posicaoNaFaixa(valor: number, menor: number, maior: number): num
 }
 
 /** A régua do termômetro: faixa das vendas, a média e onde está o preço deste anúncio. Posições por variável CSS (CSP). */
-function Regua({ menor, medio, maior, preco }: { menor: number; medio: number; maior: number; preco: number | null }) {
+function Regua({ menor, medio, maior, preco }: { menor: number; medio: number | null; maior: number; preco: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.setProperty('--medio', `${posicaoNaFaixa(medio, menor, maior)}%`);
+    if (medio !== null) el.style.setProperty('--medio', `${posicaoNaFaixa(medio, menor, maior)}%`);
     if (preco !== null) el.style.setProperty('--preco', `${posicaoNaFaixa(preco, menor, maior)}%`);
   }, [menor, medio, maior, preco]);
   const lado = preco === null ? '' : preco < menor ? ' termometro__preco--abaixo' : preco > maior ? ' termometro__preco--acima' : '';
   return (
     <div ref={ref} className="termometro__regua" aria-hidden="true">
       <span className="termometro__faixa" />
-      <span className="termometro__medio" />
+      {medio !== null && <span className="termometro__medio" />}
       {preco !== null && <span className={`termometro__preco${lado}`} />}
     </div>
   );
@@ -119,10 +121,44 @@ function Regua({ menor, medio, maior, preco }: { menor: number; medio: number; m
  * Termômetro de preços (M4, A94; 0460): mínimo, médio e máximo das vendas confirmadas pelas duas partes. Só peça avulsa, não
  * réplica, com denominação, ano e conservação. Abaixo de 5 vendas mostra só a contagem. Nunca "preço justo" nem avaliação.
  */
+/** Sem 5 vendas aqui: a faixa estimada do mercado (0510) e, em prata ou ouro, quanto vale o metal. */
+function FaixaMercado({ m, preco, peca }: { m: Mercado; preco: number | null; peca: string }) {
+  const alto = m.alto_centavos;
+  return (
+    <>
+      <dl className="termometro__valores termometro__valores--faixa">
+        {alto !== null && (
+          <div>
+            <dt>Mercado</dt>
+            <dd className="medida">{formatarFaixa(m.baixo_centavos, alto)}</dd>
+          </div>
+        )}
+        {m.metal && m.metal_centavos !== null && (
+          <div>
+            <dt>{m.metal === 'prata' ? 'Só a prata' : 'Só o ouro'}</dt>
+            <dd className="medida">{formatarFaixa(m.metal_centavos, m.metal_centavos).split(' a ')[0]}</dd>
+          </div>
+        )}
+      </dl>
+      {alto !== null && <Regua menor={m.baixo_centavos} medio={null} maior={alto} preco={preco} />}
+      {alto !== null && preco !== null && (
+        <p className="termometro__este">
+          <span className="termometro__marca" aria-hidden="true" />
+          <span>
+            Este anúncio: <strong className="medida">{formatarReais(preco)}</strong>
+            {preco < m.baixo_centavos ? ', abaixo da faixa' : preco > alto ? ', acima da faixa' : ', dentro da faixa'}
+          </span>
+        </p>
+      )}
+      <p className="detalhe__nota">Estimativa para {peca}. Não é avaliação.</p>
+    </>
+  );
+}
+
 export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
   const c = anuncio.campos_dominio as Record<string, unknown>;
   const ok = anuncio.categoria === 'peca_avulsa' && !anuncio.replica && typeof c.denominacao === 'string' && typeof c.ano === 'number' && typeof c.conservacao === 'string' && CONSERVACOES.has(c.conservacao);
-  const query = ok ? { tipo: anuncio.tipo, denominacao: c.denominacao as string, ano: c.ano as number, conservacao: c.conservacao as string } : null;
+  const query = ok ? { tipo: anuncio.tipo, denominacao: c.denominacao as string, ano: c.ano as number, conservacao: c.conservacao as string, titulo: anuncio.titulo, ...(typeof c.pais === 'string' ? { pais: c.pais } : {}) } : null;
   const { estado } = useCargaPublica<Referencia>(query ? JSON.stringify(query) : null, (api, sinal) => api.chamar<Referencia>('GET /referencias-preco', { query: query ?? {}, sinal }));
   if (!query || estado.fase !== 'ok') return null;
   const r = estado.dados;
@@ -167,6 +203,8 @@ export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
             {r.de && r.ate ? `, de ${mesAno(r.de)} a ${mesAno(r.ate)}` : ''}. Referência desta plataforma, não é avaliação.
           </p>
         </>
+      ) : r.estimativa ? (
+        <FaixaMercado m={r.estimativa} preco={preco} peca={peca} />
       ) : (
         <p className="detalhe__nota">
           Sem amostras suficientes ({r.n} de {r.minimo}) de {peca}. O termômetro aparece quando houver {r.minimo} vendas confirmadas pelas duas partes.
@@ -245,11 +283,14 @@ function SinaisGarimpo({ g }: { g: Garimpo }) {
         )}
         {g.abaixo && (
           <li>
-            <strong>{g.abaixo.percentual}% abaixo</strong> da média de <span className="medida">{formatarReais(g.abaixo.medio_centavos)}</span> em {g.abaixo.n} vendas confirmadas aqui.
+            <strong>{g.abaixo.percentual}% abaixo</strong>{' '}
+            {g.abaixo.base === 'vendas' ? 'da média de ' : g.abaixo.base === 'metal' ? 'do valor do metal, ' : 'da faixa de mercado, que começa em '}
+            <span className="medida">{formatarReais(g.abaixo.medio_centavos)}</span>
+            {g.abaixo.base === 'vendas' ? ` em ${g.abaixo.n} vendas confirmadas aqui.` : '.'}
           </li>
         )}
       </ul>
-      <p className="detalhe__nota">É um indício, confira. A IA pode errar: peça fotos de perto ao vendedor antes de negociar.</p>
+      <p className="detalhe__nota">É um indício, confira. Peça fotos de perto e o peso ao vendedor antes de negociar.</p>
     </section>
   );
 }

@@ -45,6 +45,8 @@ export interface OpcoesApp {
   facebook?: (cfg: ConfigFacebook) => FacebookPort;
   /** Só os testes: endereço e fetch do Numista simulado (a chave vem sempre da config). */
   numista?: { base?: string; fetch?: typeof fetch };
+  /** 0510: cotação do metal. Só liga quando informada (o Worker liga; os testes passam a deles ou nenhuma). */
+  metal?: { base?: string; fetch?: typeof fetch };
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
   /** Limite de pedidos por IP e por minuto (só no Worker de produção; os testes locais compartilham um IP). */
@@ -136,7 +138,8 @@ export function criarApp(op: OpcoesApp) {
       ? await executarTick({
         banco: op.banco, auth: op.auth, armazenamento: op.armazenamento, log: op.log ?? (() => undefined), site: c.get('config').siteOrigin, midiaHmac: c.get('config').midiaHmac, agora,
         ...(c.get('config').facebook ? { facebook: { cfg: c.get('config').facebook as ConfigFacebook, porta: fabricaFacebook(c.get('config').facebook as ConfigFacebook) } } : {}),
-        ...(c.get('config').numista ? { numista: { chave: (c.get('config').numista as { chave: string }).chave, ...op.numista } } : {})
+        ...(c.get('config').numista ? { numista: { chave: (c.get('config').numista as { chave: string }).chave, ...op.numista } } : {}),
+        ...(op.metal ? { metal: op.metal } : {})
       }, c.get('reqId'), lote)
       : { processados: 0 };
     return c.json(ContagensTick.parse({ contagens }));

@@ -557,6 +557,20 @@
   border: 1px solid var(--linha);
   border-radius: var(--raio);
 }
+.faixa-mercado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  border-color: var(--linha-ouro);
+}
+.faixa-mercado svg {
+  flex: none;
+  color: var(--ouro);
+}
+.faixa-mercado small {
+  color: var(--texto-2);
+  font-size: 0.875rem;
+}
 .dica {
   padding-top: var(--e-1);
 }

@@ -256,9 +256,9 @@ describe('termômetro e Radar de Garimpo', () => {
     expect(cods).not.toContain(`#NUM-${replica.numero}`);
     expect((await rpcS('anuncio_garimpo', null, { numero: replica.numero })).corpo.abaixo).toBeNull();
     const it1 = lista.corpo.itens.find((i: { codigo: string }) => i.codigo === `#NUM-${barato.numero}`);
-    expect(it1.garimpo).toEqual({ variante: null, abaixo_percentual: 33 });
+    expect(it1.garimpo).toEqual({ variante: null, abaixo_percentual: 33, base: 'vendas' });
     const it2 = lista.corpo.itens.find((i: { codigo: string }) => i.codigo === `#NUM-${variante.numero}`);
-    expect(it2.garimpo).toEqual({ variante: 'Possível data repintada (5 sobre 4)', abaixo_percentual: null });
+    expect(it2.garimpo).toEqual({ variante: 'Possível data repintada (5 sobre 4)', abaixo_percentual: null, base: null });
     expect(JSON.stringify(lista.corpo)).not.toMatch(/email|telefone|raro|autentic/i);
     const d = await rpcS('anuncio_garimpo', null, { numero: variante.numero });
     expect(d.corpo.indicio).toMatchObject({ texto: expect.stringContaining('repintada'), foto_id: variante.fotos[1], ordem: 1, caixa: [100, 100, 300, 300] });

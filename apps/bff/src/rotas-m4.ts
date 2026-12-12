@@ -94,11 +94,12 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     const r0 = (rotaDe('GET /referencias-preco').entrada.query as z.ZodType).safeParse(Object.fromEntries(new URL(c.req.url).searchParams));
     if (!r0.success) throw new ErroApi('VALIDACAO', MSG.VALIDACAO as string);
     const qy = r0.data as Obj;
-    const r = await rpc('referencia_preco', null, { req_id: c.get('reqId'), ip_hmac: ip }, { tipo: qy.tipo, denominacao: qy.denominacao, ano: qy.ano, conservacao: qy.conservacao });
+    const r = await rpc('referencia_preco', null, { req_id: c.get('reqId'), ip_hmac: ip }, { tipo: qy.tipo, denominacao: qy.denominacao, ano: qy.ano, conservacao: qy.conservacao,
+      ...(qy.pais ? { pais: qy.pais } : {}), ...(qy.titulo ? { titulo: qy.titulo } : {}) });
     if (r.status !== 200) throw erroDe(r);
     const b = r.corpo;
     return c.json(saida('GET /referencias-preco', 200, {
-      suficiente: b.suficiente === true, n: int(b.n), minimo: int(b.minimo) || 5,
+      suficiente: b.suficiente === true, n: int(b.n), minimo: int(b.minimo) || 5, estimativa: b.estimativa ?? null,
       ...(b.suficiente === true ? { menor_centavos: int(b.menor_centavos), maior_centavos: int(b.maior_centavos), medio_centavos: int(b.medio_centavos), de: b.de, ate: b.ate } : {})
     }));
   });
@@ -152,7 +153,7 @@ export function registrarRotasM4(app: App, d: DepsM4): void {
     const r = await rpc('anuncio_garimpo', null, { req_id: c.get('reqId'), ip_hmac: ip }, { numero: Number(m[1]) });
     if (r.status === 404) throw new ErroApi('NAO_ENCONTRADO', 'Anúncio não encontrado.');
     if (r.status !== 200) throw erroDe(r);
-    return c.json(saida('GET /anuncios/:codigo/garimpo', 200, { indicio: r.corpo.indicio ?? null, abaixo: r.corpo.abaixo ?? null }));
+    return c.json(saida('GET /anuncios/:codigo/garimpo', 200, { indicio: r.corpo.indicio ?? null, abaixo: r.corpo.abaixo ?? null, mercado: r.corpo.mercado ?? null }));
   });
 
   // ------------------------------------------------------------------ Indício da IA no anúncio do vendedor (F7)

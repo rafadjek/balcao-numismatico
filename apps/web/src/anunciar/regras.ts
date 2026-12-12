@@ -63,6 +63,17 @@ export const FORM_VAZIO: Formulario = {
   declaracao: false,
 };
 
+/** Consulta da faixa de mercado a partir do formulário; null quando falta dado ou a peça não tem referência (lote, réplica). */
+export function consultaDeMercado(f: Formulario): { tipo: string; denominacao: string; ano: number; conservacao: string; pais?: string; titulo?: string } | null {
+  const t = (k: string): string => (f.campos[k] ?? '').trim();
+  const ano = Number(t('ano'));
+  if (f.categoria !== 'peca_avulsa' || f.replica === 'sim' || (f.tipo !== 'moeda' && f.tipo !== 'cedula') || !t('denominacao') || t('denominacao').length > 60) return null;
+  if (!Number.isInteger(ano) || ano < 1 || ano > 2100 || !(CONSERVACOES as readonly string[]).includes(f.conservacao) || t('certificadora')) return null;
+  const titulo = f.titulo.trim().slice(0, 160);
+  const pais = t('pais').slice(0, 60);
+  return { tipo: f.tipo, denominacao: t('denominacao'), ano, conservacao: f.conservacao, ...(pais ? { pais } : {}), ...(titulo ? { titulo } : {}) };
+}
+
 export const ROTULO_CATEGORIA: Record<Categoria, string> = {
   peca_avulsa: 'Peça avulsa',
   lote_colecao: 'Lote de coleção',

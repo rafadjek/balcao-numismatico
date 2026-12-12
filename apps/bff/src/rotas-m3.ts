@@ -8,6 +8,7 @@
 import type { Hono } from 'hono';
 import { Aceito, CODIGOS_ERRO, ROTAS_M1, ROTAS_M2_M4, type CodigoErro } from '@balcao/shared/contratos';
 import { IA_CONSENTIMENTO_VERSAO, type SugestaoIa } from '@balcao/shared/dominio';
+import { formatarFaixa } from '@balcao/shared/formatos';
 import type { z } from 'zod';
 import type { Config, Env } from './config.ts';
 import { bytes, cifrarAes, decifrarAes, hmacHex, sha256Hex } from './cripto.ts';
@@ -17,7 +18,7 @@ import { ipHmac } from './ip.ts';
 import type { ArmazenamentoPort, Banco, FuncaoRpc, IaPort, ProcessadorPort, RespostaRpc } from './portas.ts';
 import {
   FOTOS_MAX, TEXTO_AGUARDE, TEXTO_ANUNCIAR_CANCELADO, TEXTO_ANUNCIAR_INICIO, TEXTO_FOTO_FORA, TEXTO_FOTOS_DEPOIS,
-  TEXTO_MIDIA_FORA, aposIdentificar, avisoFotos, categoriaDe, corpoAnuncio, faltando, lerCtx, passoAnunciar, perguntaTexto, textoFotos, type CtxAnunciar, type Passo
+  TEXTO_MIDIA_FORA, aposIdentificar, avisoFotos, categoriaDe, contarPecas, corpoAnuncio, faltando, lerCtx, passoAnunciar, perguntaTexto, textoFotos, type CtxAnunciar, type Passo
 } from './robo-anunciar.ts';
 import { receberFoto } from './rotas-anuncios.ts';
 import { criarPortaIa, identificarComIa } from './rotas-ia.ts';
@@ -254,6 +255,19 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
    * Fim do lote de fotos (ou Continuar): a IA olha TODAS as fotos num pedido só e escreve o texto do anúncio, quando a conta aceitou o
    * aviso e o canal está ligado; senão (ou se falhar) a pessoa escreve. A resposta não cancela o "aguarde" que ainda não saiu.
    */
+  /** 0510: faixa de mercado da peça que a IA reconheceu (uma peça só, do Brasil). Sem referência ou banco fora: nada. */
+  async function faixaDaPeca(s: SugestaoIa | null, ctx: Record<string, unknown>): Promise<string | undefined> {
+    const k = s?.campos;
+    if (!s || !k?.denominacao || !k.ano || !s.conservacao || contarPecas(s) || k.denominacao.length > 60 || (s.tipo !== 'moeda' && s.tipo !== 'cedula')) return undefined;
+    const titulo = [(s.texto ?? s.titulo ?? '').split('\n').slice(0, 4).join(' '), s.variante?.texto ?? ''].join(' ').trim().slice(0, 160);
+    try {
+      const r = await d.banco.chamar('referencia_preco', null, ctx, { tipo: s.tipo, denominacao: k.denominacao, ano: k.ano, conservacao: s.conservacao,
+        ...(k.pais ? { pais: k.pais } : {}), ...(titulo ? { titulo } : {}) });
+      const e = r.status === 200 ? (r.corpo.estimativa as { baixo_centavos: number; alto_centavos: number | null } | null) : null;
+      return e ? formatarFaixa(e.baixo_centavos, e.alto_centavos) : undefined;
+    } catch { return undefined; }
+  }
+
   async function identificar(x: CtxAnunciar, num: string, cfg: Config, ctx: Record<string, unknown>, pre: string[] = []): Promise<Resp> {
     const r = await comSessao(num, ctx, async (hash) => {
       let s: SugestaoIa | null = null;
@@ -262,7 +276,8 @@ export function registrarRotasM3(app: App, d: DepsM3): void {
         const r = await identificarComIa({ banco: d.banco, log: d.log, armazenamento: d.armazenamento, portaIa }, cfg, hash, ctx, 'anuncio', x.f[0] as string, IA_CONSENTIMENTO_VERSAO, x.f.slice(1));
         if (r.tipo === 'ok') { s = r.valor as SugestaoIa; rodou = true; }
       } catch { /* banco fora na IA: segue à mão */ }
-      return doPasso(aposIdentificar(x, s, rodou, pre) as Extract<Passo, { acao: 'responder' }>);
+      const v = rodou ? await faixaDaPeca(s, ctx) : undefined;
+      return doPasso(aposIdentificar(x, s, rodou, pre, v) as Extract<Passo, { acao: 'responder' }>);
     }, cfg.siteOrigin);
     return { ...r, manter: true };
   }

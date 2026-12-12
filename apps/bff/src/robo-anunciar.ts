@@ -37,6 +37,8 @@ export interface CtxAnunciar {
   /** 1 = a IA rodou nas fotos (a conferência é obrigatória ao publicar, A55); campos que vieram dela */
   g?: 1;
   ia?: string[];
+  /** faixa de mercado da peça, pronta para mostrar ("R$ 73 a R$ 94", 0510); some quando a pessoa troca o texto */
+  v?: string;
   /** várias peças nas fotos (IA): quantas; o anúncio vira lote de coleção */
   q?: number;
 }
@@ -186,6 +188,7 @@ export function lerCtx(v: Record<string, unknown>): CtxAnunciar {
   if (v.p === null || (typeof v.p === 'number' && Number.isSafeInteger(v.p))) x.p = v.p as number | null;
   if (v.r === true) x.r = true;
   if (v.g === 1) x.g = 1;
+  if (typeof v.v === 'string' && /^(a partir de )?R\$ [\d.]{1,12}( a R\$ [\d.]{1,12})?$/.test(v.v)) x.v = v.v;
   if (typeof v.q === 'number' && Number.isInteger(v.q) && v.q >= 2 && v.q <= 20) x.q = v.q;
   return x;
 }
@@ -204,7 +207,7 @@ export function perguntaTexto(x: CtxAnunciar, pre: string[] = []): Passo {
     return responder([...pre, comOpcoes(`Escreva o *texto do anúncio*: o que é a peça, ano, país, detalhes e estado. Por exemplo:\n\n${EXEMPLO_TEXTO}`, [OP.refazer, OP.cancelar])], 'anunciar_texto', x);
   }
   const agora = x.p !== undefined ? `\nValor agora: *${formatarPreco(x.p)}*.` : '';
-  return responder([...(pre.length ? [pre.join('\n')] : []), semMarca(x.d), comOpcoes(`${PERGUNTA_PRECO}${agora}`, OPS_TEXTO)], 'anunciar_texto', x);
+  return responder([...(pre.length ? [pre.join('\n')] : []), semMarca(x.d), comOpcoes(`${x.v && !x.q ? `Mercado (estimativa): *${x.v}*\n` : ''}${PERGUNTA_PRECO}${agora}`, OPS_TEXTO)], 'anunciar_texto', x);
 }
 /** Resposta que não deu para usar na etapa do texto: o motivo e o que é aceito, sem mostrar o anúncio de novo. */
 const naoEntendiTexto = (x: CtxAnunciar, motivo: string): Passo => responder([comOpcoes(`${motivo}\n${ACEITO_TEXTO}`, OPS_TEXTO)], 'anunciar_texto', x);
@@ -249,7 +252,7 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
         return naoEntendiTexto(x, texto.replace(/\s/g, '').length < 10 ? 'Não entendi o valor (mínimo R$ 1,00).' : v.msg);
       }
       // Texto novo da pessoa: com preço já dado (voltou do resumo), vai direto ao resumo.
-      const y: CtxAnunciar = { ...x, d: v.v, m: 1 };
+      const y: CtxAnunciar = { ...x, d: v.v, m: 1 }; delete y.v;
       if (!x.ia?.includes('tipo')) y.t = tipoPeloTitulo(tituloDe(v.v));
       return x.p !== undefined ? perguntaResumo(y, ['Texto trocado.']) : perguntaTexto(y);
     }
@@ -278,14 +281,14 @@ export function passoAnunciar(estado: string, x: CtxAnunciar, texto: string): Pa
  * montado com os campos); sem ela (sem consentimento, IA fora, limite), pede o texto. `iaRodou`: a sugestão ficou gravada (A55).
  * Fotos novas depois do texto: a IA escreve de novo, a menos que a pessoa já tenha escrito o texto dela (m) — aí só soma as fotos.
  */
-export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: boolean, pre: string[] = []): Passo {
+export function aposIdentificar(x: CtxAnunciar, s: SugestaoIa | null, iaRodou: boolean, pre: string[] = [], mercado?: string): Passo {
   // Fotos a mais depois do texto e a IA não respondeu desta vez (limite, tempo, resposta inválida): fica tudo como estava (texto, dados
   // e a marca de que a IA já rodou, senão a conferência obrigatória da 1ª rodada travaria o Publicar); só as fotos novas entram.
   if ((!iaRodou || !s || (!s.tipo && !s.texto)) && x.d) {
     const y: CtxAnunciar = { ...x }; delete y.b; delete y.e;
     return perguntaTexto(y, [...pre, `Juntei as fotos: agora são ${x.f.length}.`]);
   }
-  const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(x.p !== undefined ? { p: x.p } : {}), ...(iaRodou || x.g ? { g: 1 as const } : {}) };
+  const base: CtxAnunciar = { f: x.f, ...(x.r ? { r: true } : {}), ...(x.p !== undefined ? { p: x.p } : {}), ...(iaRodou || x.g ? { g: 1 as const } : {}), ...(mercado ? { v: mercado } : {}) };
   const q = contarPecas(s);
   if (q) base.q = q;
   const texto = s?.texto ? textoAnuncioOk(s.texto) : null;

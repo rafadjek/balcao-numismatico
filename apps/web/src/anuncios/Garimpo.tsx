@@ -29,7 +29,7 @@ export function SinalGarimpo({ g }: { g: Item['garimpo'] }) {
         <span className="sinal-garimpo">
           <Icone nome="termometro" tamanho={16} />
           <span>
-            <strong>{g.abaixo_percentual}% abaixo</strong> da média das vendas confirmadas aqui
+            <strong>{g.abaixo_percentual}% abaixo</strong> {g.base === 'metal' ? 'do valor do metal' : g.base === 'estimativa' ? 'da faixa de mercado' : 'da média das vendas daqui'}
           </span>
         </span>
       )}
@@ -51,12 +51,12 @@ export default function Garimpo() {
         </span>
         <div>
           <h1 id="garimpo-titulo">Garimpo</h1>
-          <p>Anúncios em que a IA viu um indício de variante ou de erro de cunhagem numa foto, ou com preço bem abaixo da média das vendas confirmadas aqui.</p>
+          <p>Peças com indício de variante na foto ou preço bem abaixo do mercado.</p>
         </div>
       </header>
       <p className="aviso-fixo garimpo__aviso">
         <Icone nome="info" tamanho={20} />
-        <span>São indícios, não certezas. A IA pode errar e a média vem só das vendas confirmadas no Balcão. Confira a peça com o vendedor antes de negociar.</span>
+        <span>São indícios, não certezas. Confira a peça com o vendedor antes de negociar.</span>
       </p>
 
       {estado.fase === 'carregando' && (
@@ -82,7 +82,7 @@ export default function Garimpo() {
       {estado.fase === 'ok' && estado.dados.itens.length === 0 && (
         <EstadoVazio
           titulo="Nenhum indício agora"
-          texto="Quando a IA apontar um indício numa foto, ou um preço ficar bem abaixo da média das vendas confirmadas, o anúncio aparece aqui."
+          texto="Quando a IA apontar um indício numa foto, ou um preço ficar bem abaixo do mercado, o anúncio aparece aqui."
           acoes={
             <Link href="/" className="botao botao--secundario">
               Ver todas as peças

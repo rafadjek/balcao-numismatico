@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { executar } from '../../scripts/migrar-nucleo.ts';
+import { carregarMercado, type LinhaMercado } from '../../scripts/mercado.ts';
 import type { RemotoConferido } from '../../scripts/lib/remoto.ts';
 import { CONTATO_PENDENTE } from '../../apps/bff/src/textos-legais.ts';
 
@@ -122,6 +123,15 @@ const etapas: Record<string, () => Promise<void>> = {
     } finally {
       await m.end().catch(() => {});
     }
+  },
+
+  /** 0510: faixas de mercado, de um arquivo privado fora do repositório (BALCAO_MERCADO ou a skill numismatica ao lado). */
+  async mercado() {
+    const arq = process.env.BALCAO_MERCADO ?? path.resolve(RAIZ, '../../apoio/skills/numismatica/dados/mercado.json');
+    const linhas = JSON.parse(fs.readFileSync(arq, 'utf8')) as LinhaMercado[];
+    let n = 0;
+    await comoApp(async (db) => { n = await carregarMercado(db, linhas); });
+    console.log(`mercado: ${n} faixas carregadas`);
   },
 
   /** Data API expõe só o schema `api` (regra da R2). */

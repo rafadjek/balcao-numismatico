@@ -3,11 +3,14 @@ import { AreaTexto } from '../ui/AreaTexto';
 import { Campo } from '../ui/Campo';
 import { Caixa } from '../ui/Caixa';
 import { Icone } from '../ui/Icone';
+import { formatarFaixa } from '@balcao/shared/formatos';
+import { useCargaPublica } from '../anuncios/dados';
 import { FOTOS_MAX } from './fotos';
 import {
   ETAPAS,
   ROTULO_CATEGORIA,
   ehLote,
+  consultaDeMercado,
   resumoPreco,
   textoPrecoPorPeca,
   tipoFinal,
@@ -208,6 +211,24 @@ export function DadosPeca({ f, erros, set, rodada = 0 }: { f: Formulario; erros:
   );
 }
 
+/** Faixa de mercado da peça (0510), só quando há referência: peça avulsa do Brasil com denominação, ano e conservação. */
+function FaixaDaPeca({ f }: { f: Formulario }) {
+  const q = consultaDeMercado(f);
+  const { estado } = useCargaPublica<{ estimativa: { baixo_centavos: number; alto_centavos: number | null } | null }>(q ? JSON.stringify(q) : null, (api, sinal) =>
+    api.chamar('GET /referencias-preco', { query: q ?? {}, sinal }),
+  );
+  if (!q || estado.fase !== 'ok' || !estado.dados.estimativa) return null;
+  const e = estado.dados.estimativa;
+  return (
+    <p className="preco-por-peca faixa-mercado" role="status">
+      <Icone nome="termometro" tamanho={20} />
+      <span>
+        <strong>Mercado:</strong> <span className="medida">{formatarFaixa(e.baixo_centavos, e.alto_centavos)}</span> <small>estimativa, {q.conservacao}</small>
+      </span>
+    </p>
+  );
+}
+
 /* ------------------------------------------------------------------ Etapa 2: descrição e preço */
 export function EtapaDescricaoPreco({ f, erros, set }: { f: Formulario; erros: Erros; set: (p: Partial<Formulario>) => void }) {
   const porPeca = textoPrecoPorPeca(f);
@@ -231,6 +252,7 @@ export function EtapaDescricaoPreco({ f, erros, set }: { f: Formulario; erros: E
           A combinar
         </Caixa>
       </div>
+      <FaixaDaPeca f={f} />
       {porPeca && (
         <p className="preco-por-peca" role="status">
           <strong>Por peça:</strong> {porPeca}

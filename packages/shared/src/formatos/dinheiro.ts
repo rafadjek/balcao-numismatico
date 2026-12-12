@@ -16,6 +16,12 @@ export function formatarReais(centavos: number): string {
   return `R$ ${milhar},${cent}`;
 }
 
+/** Faixa de mercado em reais inteiros: "R$ 73 a R$ 94", ou "a partir de R$ 11.302" quando só há o piso (metal). */
+export function formatarFaixa(baixo: number, alto: number | null): string {
+  const r = (c: number): string => formatarReais(Math.round(c / 100) * 100).slice(0, -3);
+  return alto === null ? `a partir de ${r(baixo)}` : `${r(baixo)} a ${r(alto)}`;
+}
+
 /** Preço do anúncio para exibição: valor ou "A combinar". */
 export function formatarPreco(centavos: number | null | undefined): string {
   return centavos === null || centavos === undefined ? ROTULO_A_COMBINAR : formatarReais(centavos);

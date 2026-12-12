@@ -90,14 +90,14 @@ describe('referência de preços (A94)', () => {
     await amostra(100, ITEM, { amostra_valida: false });             // réplica/lote/sem valor: não vale
     let r = await rpcS('referencia_preco', null, PERG);
     expect(r.status).toBe(200);
-    expect(r.corpo).toEqual({ suficiente: false, n: 4, minimo: 5 });
+    expect(r.corpo).toEqual({ suficiente: false, n: 4, minimo: 5, estimativa: null });
     await amostra(20000, { ...ITEM, denominacao: '  2000   RÉIS ' });   // mesma denominação escrita diferente
     r = await rpcS('referencia_preco', null, PERG);
     expect(r.corpo).toMatchObject({ suficiente: true, n: 5, menor_centavos: 9000, maior_centavos: 20000 });
     // período só com o mês (início do mês em Brasília), nunca a data e a hora de uma negociação
     expect(r.corpo.de).toMatch(/-01T03:00:00(\.0+)?Z$/);
     expect(r.corpo.ate).toMatch(/-01T03:00:00(\.0+)?Z$/);
-    expect(JSON.stringify(r.corpo)).not.toMatch(/justo|mercado/i);
+    expect(JSON.stringify(r.corpo)).not.toMatch(/justo/i);
   });
 
   it('entrada inválida é recusada', async () => {

@@ -300,6 +300,19 @@
     font-size: 1rem;
   }
 }
+.termometro__valores--faixa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-5);
+}
+.termometro__valores--faixa > div:nth-child(2) {
+  text-align: right;
+}
+.termometro__valores--faixa > div:first-child dd {
+  color: var(--ouro-claro);
+  font-size: 1.375rem;
+}
 .termometro__regua {
   position: relative;
   height: 28px;

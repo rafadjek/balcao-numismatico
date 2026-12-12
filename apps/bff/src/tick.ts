@@ -9,6 +9,7 @@ import { hmacHex } from './cripto.ts';
 import { ErroApi } from './erros.ts';
 import { comentarioGatilho, textoPost, textoResposta, textoVitrine, type ConfigFacebook, type FacebookPort } from './facebook.ts';
 import { montarLink } from './midia.ts';
+import { buscarMetal, type OpcoesMetal } from './metal.ts';
 import { procurarFicha, type OpcoesNumista } from './numista.ts';
 import { limparFotos } from './rotas-anuncios.ts';
 import type { ArmazenamentoPort, AuthPort, Banco } from './portas.ts';
@@ -25,6 +26,8 @@ export interface DepsTick {
   midiaHmac?: string;
   /** 0480: ficha técnica pelo Numista (só com NUMISTA_API_KEY). */
   numista?: OpcoesNumista;
+  /** 0510: cotação da prata e do ouro, 2 vezes por dia. */
+  metal?: OpcoesMetal;
   agora?: () => number;
 }
 
@@ -236,6 +239,18 @@ export async function executarNumista(d: { banco: Banco; log: DepsTick['log']; n
   return achadas;
 }
 
+/** 0510: se a cotação do metal passou de 12 h, busca outra. Falhou: tenta no próximo tick; a guardada vale até 7 dias. */
+export async function executarMetal(d: { banco: Banco; log: DepsTick['log']; metal: OpcoesMetal }, reqId: string): Promise<number> {
+  const ctx = { req_id: reqId };
+  const p = await d.banco.chamar('metal_pendente', null, ctx, {});
+  if (p.status !== 200 || p.corpo.pendente !== true) return 0;
+  const q = await buscarMetal(d.metal);
+  if (!q) { d.log({ evento: 'metal_sem_cotacao' }); return 0; }
+  const r = await d.banco.chamar('metal_gravar', null, ctx, { ...q });
+  if (r.status !== 200) { d.log({ evento: 'metal_recusado' }); return 0; }
+  return 1;
+}
+
 export async function executarTick(d: DepsTick, reqId: string, lote: number): Promise<Record<string, number>> {
   let r;
   try {
@@ -306,6 +321,10 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
       d.log({ evento: 'numista_falhou' });
       contagens.erros = (contagens.erros ?? 0) + 1;
     }
+  }
+  // Sem somar em "erros": cotação fora do ar não é falha do site.
+  if (d.metal) {
+    try { contagens.metal_cotacao = await executarMetal({ ...d, metal: d.metal }, reqId); } catch { d.log({ evento: 'metal_falhou' }); }
   }
   return contagens;
 }

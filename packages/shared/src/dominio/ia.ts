@@ -174,6 +174,18 @@ export function filtrarTermosIa(bruto: unknown): string[] | null {
   return termos.length ? termos : null;
 }
 
+/**
+ * O que olhar na peça (0510): conservação pelo desgaste e os detalhes que separam uma variante da moeda comum. Vem dos catálogos e da
+ * pesquisa de 12/12/2026 (skill numismatica). Só o que dá para VER numa foto parada: giro do reverso, peso e ímã ficam de fora.
+ */
+export const INSTRUCAO_OLHAR_PECA = [
+  'Conservação, pelo desgaste do relevo (na dúvida, escolha o estado pior): FDC = nenhum desgaste e brilho de nova; SOB = 90% dos detalhes, desgaste só nos pontos mais altos; MBC = 70% dos detalhes, circulada e nítida; BC = 50%, muito gasta com data legível; R = quase tudo gasto. Moeda do dia a dia com riscos e sem brilho é MBC ou BC, nunca FDC. Cédula: FDC = sem nenhuma dobra; SOB = uma dobra leve; MBC = várias dobras e papel firme; BC = mole, suja ou com rasgo pequeno.',
+  'Leia a data dígito por dígito e a letra ao lado dela. Não troque 1998 por 1999, nem 3 por 8. Se não der para ler, deixe o ano de fora. Na moeda, a denominação é o número e a unidade escritos nela (réis, centavos, cruzeiros, cruzados, real).',
+  'Detalhes que podem ser variante ou erro em moeda: letra, data, mapa ou globo com contorno duplo; disco descentrado com uma meia-lua lisa na borda (boné); linha em relevo cortando o desenho (cunho trincado); número ou letra por baixo de outro (sobredata); 50 centavos de 2012 em que se lê só "5"; letra A perto da data em 2019; "BBASIL" em moeda de 1922; inscrição "ALIMENTOS PARA TODOS" (FAO 1995).',
+  'Detalhes em cédula: asterisco antes do número de série; falta da frase "DEUS SEJA LOUVADO" no Real; assinatura à mão; carimbo com outro valor; impressão ou corte fora do lugar; número de série muito baixo ou que se lê igual nos dois sentidos.',
+  'Não é variante: risco, mancha, sujeira, oxidação, batida, furo, reflexo da luz, sombra, plástico da embalagem ou desgaste comum. Nunca diga que o reverso está invertido ou inclinado: a foto não mostra o giro da peça.'
+] as const;
+
 /** Instrução fixa (A53): nada do usuário entra no pedido além da imagem. */
 export const INSTRUCAO_IA_ANUNCIO = [
   'Você ajuda a preencher um anúncio de numismática (moedas, cédulas, selos, medalhas).',
@@ -182,7 +194,8 @@ export const INSTRUCAO_IA_ANUNCIO = [
   'campos: pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material (ex.: aço inoxidável, papel).',
   'conservacao: só uma estimativa entre FDC, SOB, MBC, BC e R.',
   'Se houver várias peças na foto, liste cada uma em pecas com uma descricao curta e a caixa [ymin, xmin, ymax, xmax] de 0 a 1000.',
-  'variante: SÓ se você enxergar um indício concreto de variante ou erro de cunhagem (sobredata, data repintada, letra monetária diferente, reverso invertido, cunho descentralizado, cunho trincado). texto: o que se vê, curto e técnico (ex.: "Possível sobredata: 6 sobre 5 no ano"); caixa: a área do indício. Na dúvida, não preencha.',
+  ...INSTRUCAO_OLHAR_PECA,
+  'variante: SÓ se você enxergar um indício concreto da lista acima. texto: o que se vê, curto e técnico (ex.: "Possível sobredata: 6 sobre 5 no ano"); caixa: a área do indício. Na dúvida, não preencha.',
   'NUNCA fale de preço, valor, raridade, oportunidade, autenticidade ou falsificação.'
 ].join('\n');
 
@@ -215,7 +228,8 @@ export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
   'campos: da peça (num lote, da 1ª): pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material.',
   'conservacao: estimativa entre FDC, SOB, MBC, BC e R.',
   'pecas: num lote, uma descricao curta por peça; peça única = lista vazia.',
-  'variante: SÓ com indício concreto de variante ou erro de cunhagem (sobredata, letra monetária diferente, reverso invertido, cunho descentralizado ou trincado). texto curto e técnico. Na dúvida, não preencha.',
+  ...INSTRUCAO_OLHAR_PECA,
+  'variante: SÓ com indício concreto da lista acima. texto curto e técnico. Na dúvida, não preencha.',
   'NUNCA fale de preço, valor de mercado, raridade, oportunidade, investimento, autenticidade ou falsificação. Não use as palavras "valor", "raro", "original", "garantia" nem "certificado".'
 ].join('\n');
 

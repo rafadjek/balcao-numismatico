@@ -35,7 +35,13 @@ const AdminWhatsapp = z.strictObject({
   fila: z.strictObject({ pendentes: z.number().int().min(0), enviados_hora: z.number().int().min(0), enviados_dia: z.number().int().min(0), falhas_dia: z.number().int().min(0), por_hora: z.number().int().min(0), por_dia: z.number().int().min(0) }),
   contatos: z.number().int().min(0), vinculados: z.number().int().min(0)
 });
+/** 0510: faixa de mercado estimada (leilões de 2026 e o metal do dia). `alto` nulo = só o piso do metal. Nunca avaliação. */
+export const EstimativaMercado = z.strictObject({
+  baixo_centavos: z.number().int().min(1), alto_centavos: z.number().int().min(1).nullable(),
+  metal_centavos: z.number().int().min(1).nullable(), metal: z.enum(['prata', 'ouro']).nullable()
+});
 const ReferenciaPreco = z.strictObject({
+  estimativa: EstimativaMercado.nullable(),
   suficiente: z.boolean(), n: z.number().int().min(0), minimo: z.number().int().min(1),
   menor_centavos: z.number().int().min(0).optional(), maior_centavos: z.number().int().min(0).optional(), medio_centavos: z.number().int().min(0).optional(),
   de: Instante.optional(), ate: Instante.optional()
@@ -57,12 +63,15 @@ const AdminFacebook = z.strictObject({
   verificacao: z.strictObject({ ok: z.boolean(), codigo: z.string().max(40).nullable(), pagina_nome: z.string().max(120).nullable() }).optional()
 });
 /** Radar de Garimpo (0460): o que fez o anúncio entrar. Sempre "indício, confira". */
-const SinalGarimpo = z.strictObject({ variante: z.string().min(3).max(160).nullable(), abaixo_percentual: z.number().int().min(20).max(100).nullable() });
+/** Com o que o preço foi comparado: 5 ou mais vendas daqui, a faixa de mercado estimada ou o valor do metal (0510). */
+const BaseGarimpo = z.enum(['vendas', 'estimativa', 'metal']);
+const SinalGarimpo = z.strictObject({ variante: z.string().min(3).max(160).nullable(), abaixo_percentual: z.number().int().min(10).max(100).nullable(), base: BaseGarimpo.nullable() });
 export const CartaoGarimpo = CartaoAnuncio.extend({ garimpo: SinalGarimpo });
 const Caixa = z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]).nullable();
 export const GarimpoAnuncio = z.strictObject({
   indicio: z.strictObject({ texto: z.string().min(3).max(160), foto_id: Id, ordem: z.number().int().min(0).max(19), caixa: Caixa }).nullable(),
-  abaixo: z.strictObject({ medio_centavos: z.number().int().min(1), n: z.number().int().min(5), percentual: z.number().int().min(20).max(100) }).nullable()
+  abaixo: z.strictObject({ base: BaseGarimpo, medio_centavos: z.number().int().min(1), n: z.number().int().min(0), percentual: z.number().int().min(10).max(100) }).nullable(),
+  mercado: EstimativaMercado.nullable()
 });
 /** Indício da IA no anúncio do próprio vendedor: ele decide se mostra aos compradores (F7). */
 export const IndicioDono = z.strictObject({ indicio: GarimpoAnuncio.shape.indicio, mostrar: z.boolean() });
@@ -153,7 +162,8 @@ export const ROTAS_M2_M4: Rota[] = [
   // M4: referência de preços (6.6, A94). Abaixo de 5 amostras só a contagem; nunca "preço justo".
   rota({
     marco: 'M4', m: 'GET', p: '/referencias-preco', papel: 'V', publica: true,
-    query: z.strictObject({ tipo: TipoPeca, denominacao: z.string().trim().min(1).max(60), ano: z.coerce.number().int().min(1).max(2100), conservacao: z.enum(['FDC', 'SOB', 'MBC', 'BC', 'R']) }),
+    query: z.strictObject({ tipo: TipoPeca, denominacao: z.string().trim().min(1).max(60), ano: z.coerce.number().int().min(1).max(2100), conservacao: z.enum(['FDC', 'SOB', 'MBC', 'BC', 'R']),
+      pais: z.string().trim().min(1).max(60).optional(), titulo: z.string().trim().min(1).max(160).optional() }),
     saidas: { 200: ReferenciaPreco }
   }),
   // M4: catálogo do dia (A92): anúncios aprovados nas últimas 24 h, sem contato; 404 sem novidade.
@@ -166,7 +176,7 @@ export const ROTAS_M2_M4: Rota[] = [
   // 0460 (07/12/2026): Radar de Garimpo e Meu Álbum.
   rota({
     marco: 'M4', m: 'GET', p: '/garimpo', papel: 'V', publica: true, query: z.strictObject({ limite: z.coerce.number().int().min(1).max(60).optional() }),
-    saidas: { 200: z.strictObject({ itens: z.array(CartaoGarimpo).max(60) }) }, nota: 'Indício de variante da IA ou preço 20% abaixo da média (mínimo 5 vendas). Sempre "indício, confira".'
+    saidas: { 200: z.strictObject({ itens: z.array(CartaoGarimpo).max(60) }) }, nota: 'Indício de variante da IA ou preço bem abaixo das vendas, da estimativa ou do metal. Sempre "indício, confira".'
   }),
   rota({ marco: 'M4', m: 'GET', p: '/anuncios/:codigo/garimpo', papel: 'V', publica: true, params: z.strictObject({ codigo: z.string().regex(/^NUM-\d{4,9}$/) }), saidas: { 200: GarimpoAnuncio } }),
   rota({ marco: 'M4', m: 'GET', p: '/meus-anuncios/:id/indicio', papel: 'D', params: IdParam, saidas: { 200: IndicioDono }, erros: ['NAO_ENCONTRADO'] }),
