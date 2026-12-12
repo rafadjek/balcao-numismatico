@@ -120,7 +120,7 @@ test('catálogo do dia: peças novas com link, imprimir e compartilhar; sem novi
 test('referência de preços no anúncio: faixa com n e período rotulada; abaixo de 5 só a contagem; réplica nem pergunta (A94)', async () => {
   const s = await abrir(1280, {
     'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1042': ok(detalhe()),
-    'GET /referencias-preco': ok({ suficiente: true, n: 7, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, medio_centavos: 14000, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' })
+    'GET /referencias-preco': ok({ estimativa: null, suficiente: true, n: 7, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, medio_centavos: 14000, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' })
   });
   await ir(s, '/anuncio/NUM-1042');
   const ref = s.page.getByRole('region', { name: 'Termômetro de preços' });
@@ -133,12 +133,12 @@ test('referência de preços no anúncio: faixa com n e período rotulada; abaix
   await expect(ref).toContainText('não é avaliação');
   await expect(ref).not.toContainText(/justo|mercado/i);
   const q = s.chamadas.find((c) => c.chave === 'GET /referencias-preco')!.url.searchParams;
-  expect(Object.fromEntries(q)).toEqual({ tipo: 'moeda', denominacao: '2000 Réis', ano: '1935', conservacao: 'SOB' });
+  expect(Object.fromEntries(q)).toEqual({ tipo: 'moeda', denominacao: '2000 Réis', ano: '1935', conservacao: 'SOB', pais: 'Brasil', titulo: TIT[2] });
   await limpo(s.page);
   expect(await axe(s.page)).toEqual([]);
   await s.page.context().close();
 
-  const p = await abrir(390, { 'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1042': ok(detalhe()), 'GET /referencias-preco': ok({ suficiente: false, n: 3, minimo: 5 }) });
+  const p = await abrir(390, { 'GET /sessao': VISITANTE, 'GET /anuncios/NUM-1042': ok(detalhe()), 'GET /referencias-preco': ok({ estimativa: null, suficiente: false, n: 3, minimo: 5 }) });
   await ir(p, '/anuncio/NUM-1042');
   await expect(p.page.getByText(/Sem amostras suficientes \(3 de 5\)/)).toBeVisible();
   await p.page.context().close();

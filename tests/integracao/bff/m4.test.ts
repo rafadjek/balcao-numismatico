@@ -87,7 +87,7 @@ describe('M4: referência de preços e catálogo do dia', () => {
     const url = '/api/referencias-preco?tipo=moeda&denominacao=2000%20reis&ano=1935&conservacao=SOB';
     let r = await h('GET', url, null);
     expect(r.status, r.texto).toBe(200);
-    expect(r.json).toEqual({ suficiente: false, n: 0, minimo: 5 });
+    expect(r.json).toEqual({ suficiente: false, n: 0, minimo: 5, estimativa: null });
     for (const v of [10000, 12000, 14000, 16000, 30000]) {
       await a.adm.query(`INSERT INTO balcao.negociacao (valor_declarado, estado, confirmada_em, dados_comparacao) VALUES ($1, 'confirmada', now() - interval '1 day', $2::jsonb)`,
         [v, JSON.stringify({ tipo: 'moeda', categoria: 'peca_avulsa', quantidade: 1, replica: false, amostra_valida: true, item: { denominacao: '2000 Réis', ano: 1935, conservacao: 'SOB' } })]);

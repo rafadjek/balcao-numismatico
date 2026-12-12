@@ -57,8 +57,8 @@ const detalhe = (i: number, extra: Json = {}) => ({
   fotos: [foto(200 + i * 2, `Anverso, ${TITULOS[i]}`, 0, 'anverso'), foto(201 + i * 2, `Reverso, ${TITULOS[i]}`, 1, 'reverso')],
   preco_por_peca: null, publicado_em: '2026-12-06T20:00:00Z', faixa: null, ...extra
 });
-const REFERENCIA = ok({ suficiente: true, n: 8, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, medio_centavos: 14500, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' });
-const GARIMPO_1 = ok({ indicio: { texto: 'Possível data repetida no ano (o 5 parece ter um traço por baixo)', foto_id: U(203), ordem: 1, caixa: [420, 520, 520, 640] }, abaixo: { medio_centavos: 14500, n: 8, percentual: 37 } });
+const REFERENCIA = ok({ estimativa: null, suficiente: true, n: 8, minimo: 5, menor_centavos: 11000, maior_centavos: 19000, medio_centavos: 14500, de: '2026-03-10T12:00:00Z', ate: '2026-11-28T12:00:00Z' });
+const GARIMPO_1 = ok({ indicio: { texto: 'Possível data repetida no ano (o 5 parece ter um traço por baixo)', foto_id: U(203), ordem: 1, caixa: [420, 520, 520, 640] }, abaixo: { base: 'vendas', medio_centavos: 14500, n: 8, percentual: 37 }, mercado: null });
 
 type Resp = { status: number; body?: unknown } | ((u: URL, body: any) => { status: number; body?: unknown });
 interface Sessao { page: Page; chamadas: { chave: string; url: URL; body: any }[] }
@@ -140,12 +140,38 @@ test('anúncio: setas e contador, pino dourado do indício com o motivo, termôm
   }
 });
 
+test('0510: faixa de mercado no termômetro (dentro, abaixo e só o metal), sem "preço justo" nem rolagem lateral', async () => {
+  const semVendas = (estimativa: Json) => ok({ estimativa, suficiente: false, n: 2, minimo: 5 });
+  const casos: { nome: string; est: Json; preco: number; abaixo: Json | null; tem: string[]; naoTem: RegExp }[] = [
+    { nome: 'dentro', est: { baixo_centavos: 11000, alto_centavos: 18000, metal_centavos: 3200, metal: 'prata' }, preco: 15000, abaixo: null, tem: ['MercadoR$ 110 a R$ 180', 'Só a prataR$ 32', 'dentro da faixa', 'Estimativa para 2000 Réis 1935', 'Não é avaliação'], naoTem: /justo|Sem amostras/i },
+    { nome: 'abaixo', est: { baixo_centavos: 1250000, alto_centavos: 1890000, metal_centavos: 1184900, metal: 'ouro' }, preco: 900000, abaixo: { base: 'metal', medio_centavos: 1184900, n: 0, percentual: 24 }, tem: ['R$ 12.500 a R$ 18.900', 'Só o ouroR$ 11.849', 'abaixo da faixa'], naoTem: /justo/i },
+    { nome: 'so-metal', est: { baixo_centavos: 560000, alto_centavos: null, metal_centavos: 560000, metal: 'ouro' }, preco: 800000, abaixo: null, tem: ['Só o ouroR$ 5.600'], naoTem: /justo|faixa|MercadoR/i }
+  ];
+  for (const w of [360, 1280]) {
+    for (const c of casos) {
+      const s = await abrir(w, {
+        'GET /sessao': VISITANTE, 'GET /referencias-preco': semVendas(c.est), 'GET /anuncios/NUM-1051/garimpo': ok({ indicio: null, abaixo: c.abaixo, mercado: c.est }),
+        'GET /anuncios/NUM-1051': ok(detalhe(1, { preco_centavos: c.preco, preco_formatado: `R$ ${(c.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` }))
+      });
+      await ir(s, '/anuncio/NUM-1051');
+      const termo = s.page.getByRole('region', { name: 'Termômetro de preços' });
+      for (const t of c.tem) await expect(termo).toContainText(t);
+      await expect(termo).not.toContainText(c.naoTem);
+      if (c.abaixo) await expect(s.page.getByRole('region', { name: 'Radar de garimpo' })).toContainText('24% abaixo do valor do metal, R$ 11.849,00.');
+      await s.page.screenshot({ path: `${CAPTURAS}/mercado-${c.nome}-${w}.png`, fullPage: true });
+      await limpo(s.page);
+      expect(await axe(s.page)).toEqual([]);
+      await s.page.context().close();
+    }
+  }
+});
+
 test('vendedor: vê o indício da IA só para ele e decide mostrar aos compradores (F7)', async () => {
   let mostrar = false;
   const IND = { texto: 'Possível data repetida no ano', foto_id: U(203), ordem: 1, caixa: [420, 520, 520, 640] };
   const s = await abrir(390, {
     'GET /sessao': USUARIO, 'GET /anuncios/NUM-1051': ok(detalhe(1, { vendedor: { id: U(1), nome: 'Rafael Teste', uf: 'SP' } })),
-    'GET /anuncios/NUM-1051/garimpo': () => ok({ indicio: mostrar ? IND : null, abaixo: null }), 'GET /referencias-preco': REFERENCIA,
+    'GET /anuncios/NUM-1051/garimpo': () => ok({ indicio: mostrar ? IND : null, abaixo: null, mercado: null }), 'GET /referencias-preco': REFERENCIA,
     [`GET /meus-anuncios/${U(501)}/indicio`]: () => ok({ indicio: IND, mostrar }),
     [`PUT /meus-anuncios/${U(501)}/indicio`]: (_u, b) => { mostrar = b.mostrar; return ok({ indicio: IND, mostrar }); }
   });
@@ -166,9 +192,9 @@ test('vendedor: vê o indício da IA só para ele e decide mostrar aos comprador
 
 test('Radar de garimpo: cartelas com o motivo, aviso fixo de indício; vazio explica', async () => {
   const itens = [
-    { ...cartao(1, TITULOS[1]!, 9000), garimpo: { variante: 'Possível data repetida no ano', abaixo_percentual: 37 } },
-    { ...cartao(2, TITULOS[2]!, 22000), garimpo: { variante: 'Possível reverso invertido (eixo girado)', abaixo_percentual: null } },
-    { ...cartao(3, TITULOS[3]!, 4500), garimpo: { variante: null, abaixo_percentual: 25 } }
+    { ...cartao(1, TITULOS[1]!, 9000), garimpo: { variante: 'Possível data repetida no ano', abaixo_percentual: 37, base: 'vendas' } },
+    { ...cartao(2, TITULOS[2]!, 22000), garimpo: { variante: 'Possível reverso invertido (eixo girado)', abaixo_percentual: null, base: null } },
+    { ...cartao(3, TITULOS[3]!, 4500), garimpo: { variante: null, abaixo_percentual: 25, base: 'metal' } }
   ];
   for (const w of LARGURAS) {
     const s = await abrir(w, { 'GET /sessao': VISITANTE, 'GET /garimpo': ok({ itens }) });
@@ -177,6 +203,7 @@ test('Radar de garimpo: cartelas com o motivo, aviso fixo de indício; vazio exp
     await expect(s.page.getByText('São indícios, não certezas.')).toBeVisible();
     await expect(s.page.locator('.cartela')).toHaveCount(3);
     await expect(s.page.locator('.cartela').first()).toContainText('37% abaixo');
+    await expect(s.page.locator('.cartela').nth(2)).toContainText('25% abaixo do valor do metal');
     await expect(s.page.locator('body')).not.toContainText(/raro|autêntic/i);
     expect(s.chamadas.find((c) => c.chave === 'GET /garimpo')!.url.searchParams.get('limite')).toBe('60');
     await s.page.screenshot({ path: `${CAPTURAS}/garimpo-${w}.png`, fullPage: true });

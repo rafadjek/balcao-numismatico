@@ -2,6 +2,7 @@
 import { PRECO_MINIMO_CENTAVOS, formatarReais, lerReais, precoPorPeca } from '@balcao/shared/formatos';
 import { tipoPeloTitulo } from '@balcao/shared/dominio';
 import { validarTextoPublico } from '@balcao/shared/texto';
+import { pecaDoTitulo } from '../anuncios/peca';
 import { FOTOS_MAX } from './fotos';
 
 export type Papel = 'anverso' | 'reverso' | 'detalhe';
@@ -66,6 +67,11 @@ export const FORM_VAZIO: Formulario = {
 /** Consulta da faixa de mercado a partir do formulário; null quando falta dado ou a peça não tem referência (lote, réplica). */
 export function consultaDeMercado(f: Formulario): { tipo: string; denominacao: string; ano: number; conservacao: string; pais?: string; titulo?: string } | null {
   const t = (k: string): string => (f.campos[k] ?? '').trim();
+  if (!t('denominacao') && !t('ano') && !t('certificadora') && f.categoria === 'peca_avulsa' && f.replica !== 'sim') {
+    const tipo = tipoFinal(f);
+    const p = tipo === 'moeda' || tipo === 'cedula' ? pecaDoTitulo(f.titulo) : null;
+    return p ? { tipo, ...p, titulo: f.titulo.trim().slice(0, 160) } : null;
+  }
   const ano = Number(t('ano'));
   if (f.categoria !== 'peca_avulsa' || f.replica === 'sim' || (f.tipo !== 'moeda' && f.tipo !== 'cedula') || !t('denominacao') || t('denominacao').length > 60) return null;
   if (!Number.isInteger(ano) || ano < 1 || ano > 2100 || !(CONSERVACOES as readonly string[]).includes(f.conservacao) || t('certificadora')) return null;

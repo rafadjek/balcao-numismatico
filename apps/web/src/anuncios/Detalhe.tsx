@@ -17,6 +17,7 @@ import { Favoritar } from '../negocio/Favoritar';
 import { Interesse } from '../negocio/Interesse';
 import { Reputacao } from '../negocio/Reputacao';
 import { useVisao, type Visao } from '../negocio/util';
+import { pecaDoTitulo } from './peca';
 import { ehNaoEncontrado, ROTULO_CAMPO, ROTULO_CONSERVACAO, useCargaPublica, type DetalheAnuncio, type Perfil } from './dados';
 
 type Tipos = z.infer<typeof TiposPeca>;
@@ -155,10 +156,17 @@ function FaixaMercado({ m, preco, peca }: { m: Mercado; preco: number | null; pe
   );
 }
 
+/** Sem os dados da peça preenchidos, lê denominação, ano e conservação do título. */
+function doTitulo(a: DetalheAnuncio, c: Record<string, unknown>) {
+  const p = a.quantidade === 1 && !c.denominacao && !c.ano && !c.certificadora && (a.tipo === 'moeda' || a.tipo === 'cedula') ? pecaDoTitulo(a.titulo) : null;
+  return p && { tipo: a.tipo, titulo: a.titulo, ...p };
+}
+
 export function ReferenciaPreco({ anuncio }: { anuncio: DetalheAnuncio }) {
   const c = anuncio.campos_dominio as Record<string, unknown>;
-  const ok = anuncio.categoria === 'peca_avulsa' && !anuncio.replica && typeof c.denominacao === 'string' && typeof c.ano === 'number' && typeof c.conservacao === 'string' && CONSERVACOES.has(c.conservacao);
-  const query = ok ? { tipo: anuncio.tipo, denominacao: c.denominacao as string, ano: c.ano as number, conservacao: c.conservacao as string, titulo: anuncio.titulo, ...(typeof c.pais === 'string' ? { pais: c.pais } : {}) } : null;
+  const avulsa = anuncio.categoria === 'peca_avulsa' && !anuncio.replica;
+  const ok = avulsa && typeof c.denominacao === 'string' && typeof c.ano === 'number' && typeof c.conservacao === 'string' && CONSERVACOES.has(c.conservacao);
+  const query = ok ? { tipo: anuncio.tipo, denominacao: c.denominacao as string, ano: c.ano as number, conservacao: c.conservacao as string, titulo: anuncio.titulo, ...(typeof c.pais === 'string' ? { pais: c.pais } : {}) } : avulsa ? doTitulo(anuncio, c) : null;
   const { estado } = useCargaPublica<Referencia>(query ? JSON.stringify(query) : null, (api, sinal) => api.chamar<Referencia>('GET /referencias-preco', { query: query ?? {}, sinal }));
   if (!query || estado.fase !== 'ok') return null;
   const r = estado.dados;
