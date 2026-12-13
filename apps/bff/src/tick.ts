@@ -323,7 +323,8 @@ export async function executarTick(d: DepsTick, reqId: string, lote: number): Pr
     }
   }
   // Sem somar em "erros": cotação fora do ar não é falha do site.
-  if (d.metal) {
+  // Só nos minutos 0, 10, 20...: com a fonte fora do ar, não insiste a cada minuto.
+  if (d.metal && new Date((d.agora ?? Date.now)()).getUTCMinutes() % 10 === 0) {
     try { contagens.metal_cotacao = await executarMetal({ ...d, metal: d.metal }, reqId); } catch { d.log({ evento: 'metal_falhou' }); }
   }
   return contagens;

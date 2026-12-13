@@ -7,23 +7,26 @@ import { aposIdentificar, lerCtx, passoAnunciar } from '../src/robo-anunciar.ts'
 
 const F = ['11111111-1111-4111-8111-111111111111'];
 const resposta = (corpo: unknown, status = 200): typeof fetch => (async () => new Response(typeof corpo === 'string' ? corpo : JSON.stringify(corpo), { status })) as typeof fetch;
-const BOA = { XAUBRL: { bid: '21409.1' }, XAGBRL: { bid: '251.03' } };
+const BOA: Record<string, unknown> = { XAG: { symbol: 'XAG', currency: 'USD', price: 43.8455 }, XAU: { symbol: 'XAU', currency: 'USD', price: 3731.42 }, latest: { base: 'USD', rates: { BRL: 5.7373 } } };
+const fontes = (m: Record<string, unknown>, status = 200): typeof fetch => (async (u: string) => resposta(m[/XAG|XAU|latest/.exec(u)![0]], status)('')) as unknown as typeof fetch;
 
 describe('cotação do metal', () => {
   it('converte onça em centavos por grama', async () => {
-    expect(await buscarMetal({ fetch: resposta(BOA) })).toEqual({ prata: 807.08, ouro: 68831.85 });
+    expect(await buscarMetal({ fetch: fontes(BOA) })).toEqual({ prata: 808.77, ouro: 68829.46 });
   });
   it('resposta estranha não vira cotação', async () => {
-    for (const r of [{}, { XAUBRL: BOA.XAUBRL }, { ...BOA, XAGBRL: { bid: '-1' } }, { ...BOA, XAGBRL: { bid: 'abc' } }, { ...BOA, XAGBRL: { bid: 251 } }, 'lixo', 'x'.repeat(6000), 'null']) expect(await buscarMetal({ fetch: resposta(r) }), JSON.stringify(r).slice(0, 40)).toBeNull();
-    expect(await buscarMetal({ fetch: resposta(BOA, 500) })).toBeNull();
+    const prata = BOA.XAG as object;
+    for (const r of [{}, 'lixo', 'null', 'x'.repeat(6000), { ...prata, price: -1 }, { ...prata, price: '43' }, { ...prata, currency: 'EUR' }, { ...prata, symbol: 'XAU' }]) expect(await buscarMetal({ fetch: fontes({ ...BOA, XAG: r }) }), JSON.stringify(r).slice(0, 40)).toBeNull();
+    for (const r of [{}, { base: 'EUR', rates: { BRL: 6 } }, { base: 'USD', rates: { BRL: 900 } }, { base: 'USD' }]) expect(await buscarMetal({ fetch: fontes({ ...BOA, latest: r }) }), JSON.stringify(r)).toBeNull();
+    expect(await buscarMetal({ fetch: fontes(BOA, 500) })).toBeNull();
   });
   it('só busca quando o banco pede, e não grava sem cotação', async () => {
     const chamar = vi.fn(async (fn: string) => ({ status: 200, corpo: fn === 'metal_pendente' ? { pendente: true } : { ok: true } }));
     const banco = { chamar } as never; const log = vi.fn();
-    expect(await executarMetal({ banco, log, metal: { fetch: resposta(BOA) } }, 'r1')).toBe(1);
-    expect(chamar).toHaveBeenLastCalledWith('metal_gravar', null, { req_id: 'r1' }, { prata: 807.08, ouro: 68831.85 });
+    expect(await executarMetal({ banco, log, metal: { fetch: fontes(BOA) } }, 'r1')).toBe(1);
+    expect(chamar).toHaveBeenLastCalledWith('metal_gravar', null, { req_id: 'r1' }, { prata: 808.77, ouro: 68829.46 });
     chamar.mockClear();
-    expect(await executarMetal({ banco, log, metal: { fetch: resposta({}) } }, 'r1')).toBe(0);
+    expect(await executarMetal({ banco, log, metal: { fetch: fontes({ ...BOA, latest: {} }) } }, 'r1')).toBe(0);
     expect(chamar).toHaveBeenCalledTimes(1);
     const naoPede = { chamar: vi.fn(async () => ({ status: 200, corpo: { pendente: false } })) } as never;
     const f = vi.fn(); expect(await executarMetal({ banco: naoPede, log, metal: { fetch: f as never } }, 'r1')).toBe(0); expect(f).not.toHaveBeenCalled();

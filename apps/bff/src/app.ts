@@ -46,7 +46,7 @@ export interface OpcoesApp {
   /** Só os testes: endereço e fetch do Numista simulado (a chave vem sempre da config). */
   numista?: { base?: string; fetch?: typeof fetch };
   /** 0510: cotação do metal. Só liga quando informada (o Worker liga; os testes passam a deles ou nenhuma). */
-  metal?: { base?: string; fetch?: typeof fetch };
+  metal?: { fetch?: typeof fetch };
   /** Como o corpo da foto segue em fluxo com tamanho fixo. Padrão: limitador em JS. O Worker usa o nativo (prova R4). */
   limitarFluxo?: LimitadorFluxo;
   /** Limite de pedidos por IP e por minuto (só no Worker de produção; os testes locais compartilham um IP). */
