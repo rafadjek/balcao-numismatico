@@ -15,6 +15,7 @@ describe('peça lida do título (0510)', () => {
   it.each([
     'Moeda 2000 réis', 'Moeda 2000 réis 1935', 'Moeda Brasil 1935 SOB', '2000 réis 1935 e 1000 réis 1935 SOB', '2000 réis 1934 1935 SOB',
     '2000 réis 1935 SOB/MBC', '2000 réis 1924-1934 SOB', 'Realce 1935 SOB', '100 realidades 1935 SOB', '',
+    '2000 réis 1935 sob encomenda', '2000 réis 1935 SOB ENCOMENDA', '1 real 2005 BC 40 anos', '1 real 2005 40 anos do BC', '1 real 2005 40 anos BC', '2000 réis 1935 não é SOB', 'Moeda 2000 réis 1935 quase FC',
   ])('sem palpite: %s', (t) => expect(pecaDoTitulo(t)).toBeNull());
 
   it('formulário: título completo manda; incompleto deixa os dados como estão; réplica, lote e graduada sem faixa', () => {

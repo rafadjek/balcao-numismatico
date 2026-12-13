@@ -9,15 +9,17 @@ export interface PecaDoTitulo {
 }
 const DENOMINACAO = /(?<![\d.,/])(\d{1,3}(?:\.\d{3})+|\d{1,6})\s*(r[ée]is|rea(?:l|is)|centavos?|cruzeiros? rea(?:l|is)|cruzeiros?|cruzados? novos?|cruzados?)(?![\p{L}\d])/iu;
 const CONSERVACAO: [RegExp, PecaDoTitulo['conservacao']][] = [
-  [/(?<![\p{L}\d])(?:FDC|FC|FE|flor de (?:cunho|estampa))(?![\p{L}\d])/iu, 'FDC'],
-  [/(?<![\p{L}\d])(?:SOB|soberba)(?![\p{L}\d])/iu, 'SOB'],
-  [/(?<![\p{L}\d])(?:MBC|muito bem conservada)(?![\p{L}\d])/iu, 'MBC'],
-  [/(?<![\p{L}\d])BC(?![\p{L}\d])/iu, 'BC'],
+  [/(?<![\p{L}\d])(?:FDC|FC|FE|[Ff]lor de [Cc]unho|[Ff]lor de [Ee]stampa)(?![\p{L}\d])/u, 'FDC'],
+  [/(?<![\p{L}\d])(?:SOB|[Ss]oberba)(?![\p{L}\d])/u, 'SOB'],
+  [/(?<![\p{L}\d])(?:MBC|[Mm]uito [Bb]em [Cc]onservada)(?![\p{L}\d])/u, 'MBC'],
+  [/(?<!\p{L})BC(?![\p{L}\d])(?!\s*(?:\d|anos))/u, 'BC'],
 ];
+/** Título em que a sigla pode não ser a conservação da peça: negação, "SOB encomenda", Banco Central. Na dúvida, não preenche. */
+const INCERTO = /(?<!\p{L})(?:n[ãa]o|nem|quase|sem|sob (?:encomenda|consulta|medida|reserva|press[ãa]o)|banco central|(?:d[eo]|no|pelo|anos) BC)(?!\p{L})/iu;
 
 export function pecaDoTitulo(titulo: string): PecaDoTitulo | null {
   const d = DENOMINACAO.exec(titulo);
-  if (!d) return null;
+  if (!d || INCERTO.test(titulo)) return null;
   const resto = titulo.replace(d[0], ' ');
   if (DENOMINACAO.test(resto)) return null; // duas denominações: lote ou conjunto
   const anos = new Set(resto.match(/(?<![\d.,/])1[5-9]\d\d(?![\d.,/])|(?<![\d.,/])20[0-4]\d(?![\d.,/])/g) ?? []);

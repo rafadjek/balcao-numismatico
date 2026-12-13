@@ -244,7 +244,9 @@ BEGIN
     -- sem 5 vendas confirmadas: a faixa de mercado (0510) e o valor do metal. MATERIALIZED: uma conta por anúncio.
     SELECT c.id, interno.mercado_abaixo(c.id) AS j FROM cand c
      WHERE c.categoria = 'peca_avulsa' AND NOT c.replica AND c.quantidade = 1 AND c.preco_centavos IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM ab WHERE ab.id = c.id)
+       -- peça com 5 vendas daqui (mesmo com preço normal) nunca usa a faixa: valem as vendas, como em garimpo_abaixo
+       AND NOT EXISTS (SELECT 1 FROM balcao.item i JOIN ref r ON r.tipo = c.tipo AND r.den = interno.denominacao_norm(i.denominacao)
+                        AND r.ano = i.ano::text AND r.cons = i.conservacao WHERE i.anuncio_id = c.id)
   ), sinais AS (
     SELECT c.*, COALESCE(ab.pct, (est.j ->> 'percentual')::integer) AS pct,
            CASE WHEN ab.pct IS NOT NULL THEN 'vendas' ELSE est.j ->> 'base' END AS base,

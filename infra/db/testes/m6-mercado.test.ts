@@ -114,6 +114,8 @@ describe('garimpo com estimativa (0510)', () => {
     }
     const a = await anuncio(5900);
     expect((await sinal(a.numero)).abaixo).toBeNull();
+    const lista = (await rpcS('garimpo_publicos', { limite: 60 })).corpo.itens as { codigo: string }[]; // a lista diz o mesmo que o anúncio
+    expect(lista.map((x) => x.codigo)).not.toContain(`#NUM-${a.numero}`);
     expect((await sinal((await anuncio(3000)).numero)).abaixo).toMatchObject({ base: 'vendas', n: 5, medio_centavos: 6000, percentual: 50 });
   });
   it('STRESS: 600 anúncios ativos e 4.000 faixas, lista em menos de 1,5 s', async () => {
