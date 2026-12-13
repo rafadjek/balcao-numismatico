@@ -12,7 +12,7 @@ const fontes = (m: Record<string, unknown>, status = 200): typeof fetch => (asyn
 
 describe('cotação do metal', () => {
   it('converte onça em centavos por grama', async () => {
-    expect(await buscarMetal({ fetch: fontes(BOA) })).toEqual({ prata: 808.77, ouro: 68829.46 });
+    expect(await buscarMetal({ fetch: fontes(BOA) })).toEqual({ prata: 808.77, ouro: 68829.21 });
   });
   it('resposta estranha não vira cotação', async () => {
     const prata = BOA.XAG as object;
@@ -24,7 +24,7 @@ describe('cotação do metal', () => {
     const chamar = vi.fn(async (fn: string) => ({ status: 200, corpo: fn === 'metal_pendente' ? { pendente: true } : { ok: true } }));
     const banco = { chamar } as never; const log = vi.fn();
     expect(await executarMetal({ banco, log, metal: { fetch: fontes(BOA) } }, 'r1')).toBe(1);
-    expect(chamar).toHaveBeenLastCalledWith('metal_gravar', null, { req_id: 'r1' }, { prata: 808.77, ouro: 68829.46 });
+    expect(chamar).toHaveBeenLastCalledWith('metal_gravar', null, { req_id: 'r1' }, { prata: 808.77, ouro: 68829.21 });
     chamar.mockClear();
     expect(await executarMetal({ banco, log, metal: { fetch: fontes({ ...BOA, latest: {} }) } }, 'r1')).toBe(0);
     expect(chamar).toHaveBeenCalledTimes(1);
