@@ -40,11 +40,12 @@ describe('lerNumero', () => {
 });
 
 describe('fotos', () => {
-  it('pede pelo menos 2 fotos, sem falar em frente ou verso', () => {
+  it('pede pelo menos uma foto (ou o mínimo do tipo), sem falar em frente ou verso', () => {
     const e = validarFotos(FORM_VAZIO);
-    expect(e['fotos.geral']).toMatch(/2 fotos/);
+    expect(e['fotos.geral']).toMatch(/uma foto/);
     expect(e['fotos.geral']).not.toMatch(/frente|verso/i);
-    expect(validarFotos({ ...BOM, fotos: [ok('anverso', ID_A)] })['fotos.geral']).toMatch(/Falta 1 foto/);
+    expect(validarFotos({ ...BOM, fotos: [ok('anverso', ID_A)] })['fotos.geral']).toBeUndefined();
+    expect(validarFotos({ ...BOM, fotos: [ok('anverso', ID_A)] }, MOEDA)['fotos.geral']).toMatch(/Falta 1 foto/);
   });
   it('bloqueia enquanto envia', () => {
     const e = validarFotos({ ...BOM, fotos: [{ chave: 'x', papel: 'anverso', estado: 'enviando' }, ok('reverso', ID_B)] });

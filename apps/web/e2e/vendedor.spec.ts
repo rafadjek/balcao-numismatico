@@ -584,7 +584,7 @@ test('Anunciar: só o título nos dados, limite de 5 fotos e sem lote (tipo "out
   const put = chamadas(s, 'PUT /meus-anuncios/:id')[0]?.body;
   expect(put).toMatchObject({ tipo: 'outro', categoria: 'peca_avulsa', quantidade: 1, preco_centavos: 2500 });
   expect(put.campos_dominio).toEqual({});
-  expect(put.fotos).toHaveLength(8);
+  expect(put.fotos).toHaveLength(5);
   await p.context().close();
 });
 
@@ -1066,6 +1066,32 @@ test('M2 Anunciar: consentimento, dados preenchidos pela foto com lápis, confer
     await limpo(p);
     await p.context().close();
   }
+});
+
+test('0510 Anunciar: faixa de mercado ao lado do preço, lida do título; sem referência não aparece nada', async () => {
+  for (const w of [360, 1280]) {
+    const s = await abrir(w, 844, 'dark', { custom: { 'GET /referencias-preco': ({ url }) => ({ status: 200, body: { suficiente: false, n: 0, minimo: 5, estimativa: url.searchParams.get('ano') === '1935' ? { baixo_centavos: 11000, alto_centavos: 18000, metal_centavos: 3200, metal: 'prata' } : null } }) } });
+    const p = s.page;
+    await ir(s, '/anunciar');
+    await etapaFotos(s);
+    await etapaPeca(s, 'Moeda 2000 réis 1935 SOB, Santos Dumont');
+    await continuar(p);
+    await expect(p.locator('.faixa-mercado')).toContainText('Mercado: R$ 110 a R$ 180');
+    await expect(p.locator('.faixa-mercado')).toContainText('SOB');
+    expect(Object.fromEntries(chamadas(s, 'GET /referencias-preco')[0]!.url.searchParams)).toEqual({ tipo: 'moeda', pais: 'Brasil', denominacao: '2000 réis', ano: '1935', conservacao: 'SOB', titulo: 'Moeda 2000 réis 1935 SOB, Santos Dumont' });
+    await p.screenshot({ path: `${CAPTURAS}/anunciar-2-faixa-mercado-${w}.png`, fullPage: true });
+    await limpo(p);
+    if (w === 360) expect(await axe(p)).toEqual([]);
+    await p.context().close();
+  }
+  const s = await abrir(390, 844, 'dark', { custom: { 'GET /referencias-preco': { status: 200, body: { suficiente: false, n: 0, minimo: 5, estimativa: null } } } });
+  await ir(s, '/anunciar');
+  await etapaFotos(s);
+  await etapaPeca(s, 'Moeda 2000 réis 1888 SOB Brasil');
+  await continuar(s.page);
+  await s.page.waitForLoadState('networkidle');
+  await expect(s.page.locator('.faixa-mercado')).toHaveCount(0);
+  await s.page.context().close();
 });
 
 test('M2 Anunciar: "Agora não" não envia nada; indisponível, limite e consentimento vencido seguem no manual', async () => {

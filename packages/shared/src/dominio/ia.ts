@@ -114,6 +114,9 @@ export function filtrarTextoIa(v: unknown): string | undefined {
   return t.replace(/\s/g, '').length >= 10 ? t : undefined;
 }
 
+/** O modelo às vezes escreve "Desconhecida", o tema ou só o ano no lugar do valor: melhor vazio do que errado. */
+const DENOMINACAO_VAZIA = /^(?:undefined|null|n\/?[ad]|desconhecid[ao]|n[ãa]o (?:identificad[ao]|leg[íi]vel|vis[íi]vel)|1[5-9]\d\d|20[0-4]\d)$|anivers[áa]rio|cinq[uü]enten[áa]rio|centen[áa]rio|declara[çc][ãa]o/i;
+
 export function filtrarSugestaoIa(bruto: unknown, opcoes: { texto?: boolean } = {}): SugestaoIa | null {
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
   const b = bruto as Record<string, unknown>;
@@ -127,7 +130,7 @@ export function filtrarSugestaoIa(bruto: unknown, opcoes: { texto?: boolean } = 
   const periodo = texto(c.periodo, 60);
   if (periodo) s.campos.periodo = periodo;
   const den = texto(c.denominacao, 80);
-  if (den) s.campos.denominacao = den;
+  if (den && !DENOMINACAO_VAZIA.test(den)) s.campos.denominacao = den;
   const mat = texto(c.material, 60);
   if (mat) s.campos.material = mat;
   const ano = typeof c.ano === 'string' && /^\d{3,4}$/.test(c.ano.trim()) ? Number(c.ano.trim()) : c.ano;
@@ -192,7 +195,7 @@ export const INSTRUCAO_IA_ANUNCIO = [
   'Você ajuda a preencher um anúncio de numismática (moedas, cédulas, selos, medalhas).',
   'Olhe a foto e responda SÓ com JSON no esquema pedido. Preencha apenas o que dá para ler ou reconhecer na imagem; deixe de fora o que não souber.',
   'tipo: moeda, cedula, selo, medalha ou outro.',
-  'campos: pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material (ex.: aço inoxidável, papel).',
+  'campos: pais, periodo (ex.: República, Império), denominacao (só número e unidade, ex.: 1 Real; nunca o tema nem o ano), ano (número), material (ex.: aço inoxidável, papel).',
   'conservacao: só uma estimativa entre FDC, SOB, MBC, BC e R.',
   'Se houver várias peças na foto, liste cada uma em pecas com uma descricao curta e a caixa [ymin, xmin, ymax, xmax] de 0 a 1000.',
   ...INSTRUCAO_OLHAR_PECA,
@@ -226,7 +229,7 @@ export const INSTRUCAO_IA_ANUNCIO_TEXTO = [
   'Exemplo de lote (fotos de peças diferentes):',
   'Lote com 3 moedas de Portugal\n• 1 Escudo 1969\n• 2,5 Escudos 1977\n• 10 Escudos 1987 Ano Europeu do Ambiente\nEstado: de BC a MBC',
   'tipo: moeda, cedula, selo, medalha ou outro (da peça, ou do que mais aparece no lote).',
-  'campos: da peça (num lote, da 1ª): pais, periodo (ex.: República, Império), denominacao (ex.: 1 Real), ano (número), material.',
+  'campos: da peça (num lote, da 1ª): pais, periodo (ex.: República, Império), denominacao (só número e unidade, ex.: 1 Real; nunca o tema nem o ano), ano (número), material.',
   'conservacao: estimativa entre FDC, SOB, MBC, BC e R.',
   'pecas: num lote, uma descricao curta por peça; peça única = lista vazia.',
   ...INSTRUCAO_OLHAR_PECA,

@@ -1,6 +1,5 @@
 /**
- * Denominação, ano e conservação escritos no título ("Moeda 2000 réis 1935 SOB"), para a faixa de mercado quando os dados da peça
- * não foram preenchidos (0510). Só lê o que está escrito: sem denominação com unidade, sem ano único ou sem conservação, devolve null.
+ * Denominação, ano e conservação escritos no título ("Moeda 2000 réis 1935 SOB"), para os dados da peça e a faixa de mercado (0510). Só lê o que está escrito: sem denominação com unidade, sem ano único ou sem conservação, devolve null.
  */
 export interface PecaDoTitulo {
   denominacao: string;

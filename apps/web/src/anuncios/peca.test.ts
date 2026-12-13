@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pecaDoTitulo } from './peca';
-import { FORM_VAZIO, consultaDeMercado } from '../anunciar/regras';
+import { FORM_VAZIO, consultaDeMercado, montarCorpo, type TipoCatalogo } from '../anunciar/regras';
 
 describe('peça lida do título (0510)', () => {
   it.each([
@@ -17,12 +17,16 @@ describe('peça lida do título (0510)', () => {
     '2000 réis 1935 SOB/MBC', '2000 réis 1924-1934 SOB', 'Realce 1935 SOB', '100 realidades 1935 SOB', '',
   ])('sem palpite: %s', (t) => expect(pecaDoTitulo(t)).toBeNull());
 
-  it('formulário: usa o título só quando os dados da peça estão vazios', () => {
+  it('formulário: título completo manda; incompleto deixa os dados como estão; réplica, lote e graduada sem faixa', () => {
     const f = { ...FORM_VAZIO, titulo: 'Moeda 2000 réis 1935 SOB' };
     expect(consultaDeMercado(f)).toEqual({ tipo: 'moeda', pais: 'Brasil', denominacao: '2000 réis', ano: 1935, conservacao: 'SOB', titulo: f.titulo });
-    expect(consultaDeMercado({ ...f, campos: { denominacao: '1000 réis' } })).toBeNull();
+    expect(consultaDeMercado({ ...f, tipo: 'moeda', conservacao: 'MBC', campos: { pais: 'Brasil', denominacao: '1000 Réis', ano: '1936' } })).toMatchObject({ denominacao: '2000 réis', ano: 1935, conservacao: 'SOB' });
+    expect(consultaDeMercado({ ...f, titulo: 'Moeda de prata', tipo: 'moeda', conservacao: 'MBC', campos: { pais: 'Brasil', denominacao: '1000 Réis', ano: '1936' } })).toMatchObject({ denominacao: '1000 Réis', ano: 1936, conservacao: 'MBC' });
     expect(consultaDeMercado({ ...f, replica: 'sim' })).toBeNull();
     expect(consultaDeMercado({ ...f, categoria: 'lote' })).toBeNull();
     expect(consultaDeMercado({ ...f, campos: { certificadora: 'NGC' } })).toBeNull();
+    const cat: TipoCatalogo = { tipo: 'moeda', rotulo: 'Moeda', fotos_minimas: 1, campos: [['pais', 'texto'], ['denominacao', 'texto'], ['ano', 'numero']].map(([chave, tipo]) => ({ chave: chave!, rotulo: chave!, tipo: tipo as 'texto' | 'numero', obrigatorio: false })) };
+    expect(montarCorpo(f, cat, 1).campos_dominio).toEqual({ pais: 'Brasil', denominacao: '2000 réis', ano: 1935, conservacao: 'SOB' });
+    expect(montarCorpo({ ...f, titulo: 'Moeda Brasil 1935' }, cat, 1).campos_dominio).toEqual({});
   });
 });

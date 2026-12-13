@@ -64,14 +64,21 @@ export const FORM_VAZIO: Formulario = {
   declaracao: false,
 };
 
+/**
+ * Título completo ("Moeda 2000 réis 1935 SOB") preenche denominação, ano e conservação da peça avulsa (0510): é o que a pessoa vê e
+ * edita, então vale mais que o dado antigo ou o da IA. Incompleto, não muda nada.
+ */
+function completarPeloTitulo(f: Formulario): Formulario {
+  const tipo = tipoFinal(f);
+  const p = !ehLote(f.categoria) && (tipo === 'moeda' || tipo === 'cedula') ? pecaDoTitulo(f.titulo) : null;
+  if (!p) return f;
+  return { ...f, tipo, conservacao: p.conservacao, campos: { ...f.campos, denominacao: p.denominacao, ano: String(p.ano), ...(p.pais && !f.campos.pais?.trim() ? { pais: p.pais } : {}) } };
+}
+
 /** Consulta da faixa de mercado a partir do formulário; null quando falta dado ou a peça não tem referência (lote, réplica). */
-export function consultaDeMercado(f: Formulario): { tipo: string; denominacao: string; ano: number; conservacao: string; pais?: string; titulo?: string } | null {
+export function consultaDeMercado(form: Formulario): { tipo: string; denominacao: string; ano: number; conservacao: string; pais?: string; titulo?: string } | null {
+  const f = completarPeloTitulo(form);
   const t = (k: string): string => (f.campos[k] ?? '').trim();
-  if (!t('denominacao') && !t('ano') && !t('certificadora') && f.categoria === 'peca_avulsa' && f.replica !== 'sim') {
-    const tipo = tipoFinal(f);
-    const p = tipo === 'moeda' || tipo === 'cedula' ? pecaDoTitulo(f.titulo) : null;
-    return p ? { tipo, ...p, titulo: f.titulo.trim().slice(0, 160) } : null;
-  }
   const ano = Number(t('ano'));
   if (f.categoria !== 'peca_avulsa' || f.replica === 'sim' || (f.tipo !== 'moeda' && f.tipo !== 'cedula') || !t('denominacao') || t('denominacao').length > 60) return null;
   if (!Number.isInteger(ano) || ano < 1 || ano > 2100 || !(CONSERVACOES as readonly string[]).includes(f.conservacao) || t('certificadora')) return null;
@@ -226,7 +233,8 @@ export interface CorpoCompleto {
 }
 
 /** Corpo do PUT /meus-anuncios/:id. Só vale com tipo, preço e fotos em ordem; o chamador valida antes. */
-export function montarCorpo(f: Formulario, catalogo: TipoCatalogo | undefined, versao: number): CorpoCompleto {
+export function montarCorpo(form: Formulario, catalogo: TipoCatalogo | undefined, versao: number): CorpoCompleto {
+  const f = completarPeloTitulo(form);
   const campos: Record<string, string | number> = {};
   for (const c of catalogo?.campos ?? []) {
     const v = (f.campos[c.chave] ?? '').trim();
