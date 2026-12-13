@@ -503,10 +503,7 @@
   margin-top: var(--e-4);
 }
 .etiqueta-preco-grande .etiqueta-preco {
-  min-height: 44px;
-  padding: 0 var(--e-3) 0 var(--e-5);
-  font-size: 1.5rem;
-  clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%);
+  font-size: 1.75rem;
 }
 .detalhe__por-peca {
   color: var(--texto-2);

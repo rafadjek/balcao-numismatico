@@ -253,6 +253,9 @@
   border: 1px solid var(--linha-ouro);
   border-radius: var(--raio);
 }
+.garimpo-detalhe__lista .medida {
+  white-space: nowrap;
+}
 .garimpo-detalhe__lista strong {
   color: var(--ouro-claro);
 }
@@ -303,11 +306,11 @@
 .termometro__valores--faixa {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--e-2) var(--e-5);
+  align-items: flex-end;
+  gap: var(--e-2) var(--e-6);
 }
 .termometro__valores--faixa > div:nth-child(2) {
-  text-align: right;
+  text-align: left;
 }
 .termometro__valores--faixa > div:first-child dd {
   color: var(--ouro-claro);
